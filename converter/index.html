@@ -1,0 +1,1781 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>FLAC Converter</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  :root{
+    --bg:#070b14; --bg2:#0b1220; --panel:#101a2c; --panel2:#0d1626;
+    --line:rgba(125,180,255,.16); --line2:rgba(125,180,255,.28);
+    --text:#eaf2ff; --muted:#93a7c4; --faint:#617691;
+    --accent:#38bdf8; --accent2:#2563eb; --accent3:#7dd3fc;
+    --good:#34d399; --warn:#fbbf24; --danger:#fb7185;
+    --radius:18px;
+  }
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(37,99,235,.35), transparent 60%),
+      radial-gradient(800px 480px at 95% 0%, rgba(14,165,233,.22), transparent 55%),
+      linear-gradient(180deg,var(--bg2),var(--bg) 320px);
+    color:var(--text); min-height:100vh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:36px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input[type=range]{accent-color:var(--accent)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .wrap{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+  .toolbar{display:flex;justify-content:flex-end;margin-bottom:12px}
+  .lang-seg{display:inline-flex;background:rgba(255,255,255,.06);border:1px solid var(--line2);border-radius:999px;padding:3px;gap:2px}
+  .lang-seg button{min-height:34px;padding:5px 16px;border-radius:999px;font-size:13.5px;font-weight:700;color:var(--muted);transition:background .15s,color .15s}
+  .lang-seg button.on{background:linear-gradient(160deg,#38bdf8,#2563eb);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,.45)}
+
+  .grid{display:grid;grid-template-columns:1fr 400px;gap:16px;align-items:start;
+    grid-template-areas:"source fx" "preview fx" "convert fx"}
+  #sourceCard{grid-area:source} #previewCard{grid-area:preview}
+  #convertCard{grid-area:convert} #effectsCard{grid-area:fx}
+  @media(max-width:900px){
+    .grid{grid-template-columns:1fr;grid-template-areas:"source" "fx" "preview" "convert"}
+  }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .card-head h2{font-size:16px;margin:0;flex:1}
+  .card-body{padding:16px}
+  .btn{
+    min-height:40px;padding:8px 16px;border-radius:12px;font-weight:700;font-size:14px;
+    background:linear-gradient(160deg,#38bdf8,#2563eb);color:#fff;
+    display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 18px rgba(37,99,235,.35);
+    text-decoration:none;
+  }
+  .btn:hover{filter:brightness(1.1)}
+  .btn.ghost{background:rgba(255,255,255,.06);color:var(--text);box-shadow:none;border:1px solid var(--line2)}
+  .btn svg{width:17px;height:17px;fill:currentColor;flex:0 0 auto}
+
+  /* ---------- Source / dropzone ---------- */
+  .dropzone{
+    border:2px dashed var(--line2);border-radius:14px;padding:30px 18px;text-align:center;
+    color:var(--muted);cursor:pointer;transition:border-color .15s,background .15s;width:100%;
+    background:rgba(56,189,248,.04);min-height:44px;
+  }
+  .dropzone:hover,.dropzone:focus-visible{border-color:var(--accent);background:rgba(56,189,248,.09);outline:none}
+  .dropzone .big{margin-bottom:8px}
+  .dropzone .big svg{width:46px;height:46px;fill:var(--accent)}
+  .dropzone strong{color:var(--text);font-size:16px;display:block;margin-bottom:5px}
+  .dropzone .formats{color:var(--faint);font-size:12.5px;margin-top:8px;line-height:1.5}
+  body.dropping::after{
+    content:attr(data-drop-text);position:fixed;inset:14px;z-index:60;display:grid;place-items:center;
+    border:2.5px dashed var(--accent);border-radius:24px;background:rgba(7,11,20,.82);
+    font-size:26px;font-weight:800;color:var(--accent3);pointer-events:none;text-align:center;padding:20px;
+  }
+  .file-info{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .file-name{font-weight:700;font-size:15.5px;overflow-wrap:anywhere;flex:1;min-width:160px}
+  .badge{font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:999px;background:rgba(56,189,248,.16);color:var(--accent3);border:1px solid var(--line2);white-space:nowrap}
+  .badge.dim{background:rgba(255,255,255,.05);color:var(--muted);border-color:var(--line)}
+  .file-sub{color:var(--muted);font-size:13px;margin-top:6px;line-height:1.55}
+  .status-line{font-size:13.5px;margin-top:10px;line-height:1.55;color:var(--muted)}
+  .status-line.err{color:var(--danger)}
+  .status-line.ok{color:var(--good)}
+
+  .meta-title{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent3);margin:18px 0 4px}
+  .meta-note{color:var(--faint);font-size:12.5px;line-height:1.55;margin:0 0 10px}
+  .meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:520px){.meta-grid{grid-template-columns:1fr}}
+  .meta-field label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px}
+  .meta-field input{
+    width:100%;min-height:40px;padding:8px 11px;border-radius:10px;font:inherit;font-size:14px;
+    background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--text);
+  }
+  .meta-field input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .meta-extra{color:var(--faint);font-size:12.5px;margin-top:10px;line-height:1.55;overflow-wrap:anywhere}
+
+  /* ---------- Preview ---------- */
+  .seek-row{display:flex;align-items:center;gap:12px}
+  .time{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);min-width:42px;text-align:center}
+  input.seek{flex:1;-webkit-appearance:none;appearance:none;height:36px;background:transparent;cursor:pointer;min-width:0}
+  input.seek::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--accent) var(--fill,0%),rgba(255,255,255,.14) var(--fill,0%))}
+  input.seek::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;margin-top:-6px;box-shadow:0 2px 10px rgba(0,0,0,.5);border:2px solid var(--accent)}
+  input.seek::-moz-range-track{height:8px;border-radius:99px;background:rgba(255,255,255,.14)}
+  input.seek::-moz-range-progress{height:8px;border-radius:99px;background:var(--accent)}
+  input.seek::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--accent)}
+  .controls{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+  .play{
+    width:64px;height:64px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:0 0 auto;
+    background:linear-gradient(160deg,#38bdf8,#2563eb);
+    box-shadow:0 12px 30px rgba(37,99,235,.5), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .play:hover:not(:disabled){filter:brightness(1.1)}
+  .play svg{width:30px;height:30px;fill:#fff}
+  .pill{
+    min-height:38px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:700;
+    background:rgba(255,255,255,.06);border:1px solid var(--line2);color:var(--muted);
+    display:inline-flex;align-items:center;gap:7px;
+  }
+  .pill.on{color:#fff;border-color:transparent;background:linear-gradient(160deg,#f59e0b,#ea580c);box-shadow:0 4px 14px rgba(234,88,12,.4)}
+  .vol-row{display:flex;align-items:center;gap:6px}
+  .vol-row svg{width:20px;height:20px;fill:var(--muted)}
+  .vol-row input{width:96px;height:36px;cursor:pointer}
+  .preview-note{color:var(--faint);font-size:12.5px;line-height:1.55;margin:12px 0 0;text-align:center}
+
+  /* ---------- Effects (same look as the player) ---------- */
+  .fx{padding:16px;border-bottom:1px solid var(--line)}
+  .fx:last-child{border-bottom:0}
+  .fx-top{display:flex;align-items:center;gap:10px}
+  .fx-top h3{margin:0;font-size:15px;flex:1}
+  .fx-val{font-variant-numeric:tabular-nums;font-weight:800;color:var(--accent3);font-size:14px;min-width:74px;text-align:right}
+  #megaVal{min-width:124px;font-size:13px}
+  .fx p{margin:7px 0 4px;color:var(--muted);font-size:12.5px;line-height:1.5}
+  .fx input[type=range]{width:100%;height:40px;cursor:pointer}
+  .fx.disabled .fx-body{opacity:.35;pointer-events:none}
+  .ticks{display:flex;justify-content:space-between;color:var(--faint);font-size:11px;margin-top:-4px;padding:0 2px}
+  .mode-seg{display:flex;background:rgba(255,255,255,.06);border:1px solid var(--line2);border-radius:999px;padding:3px;gap:2px;margin:10px 0 2px}
+  .mode-seg button{flex:1;min-height:38px;padding:6px 10px;border-radius:999px;font-size:13.5px;font-weight:800;color:var(--muted);transition:background .15s,color .15s}
+  .mode-seg button.on{background:linear-gradient(160deg,#f59e0b,#ea580c);color:#fff;box-shadow:0 4px 14px rgba(234,88,12,.45)}
+  .switch{position:relative;width:52px;height:36px;flex:0 0 auto;cursor:pointer;display:grid;place-items:center}
+  .switch .track{display:none}
+  .switch input{
+    -webkit-appearance:none;appearance:none;margin:0;cursor:pointer;position:relative;
+    width:52px;height:30px;min-height:30px;border-radius:99px;border:0;
+    background:rgba(255,255,255,.16);transition:background .2s;
+  }
+  .switch input::after{
+    content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;
+    background:#fff;transition:transform .2s;box-shadow:0 2px 8px rgba(0,0,0,.4);
+  }
+  .switch input:checked{background:linear-gradient(90deg,#0ea5e9,#2563eb)}
+  .switch input:checked::after{transform:translateX(22px)}
+  .switch input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* ---------- Convert ---------- */
+  .convert-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .convert-btn{flex:1;min-width:200px;justify-content:center;min-height:50px;font-size:15.5px;border-radius:14px}
+  .out-opts{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .out-opts label{font-size:13px;font-weight:700;color:var(--muted);display:inline-flex;align-items:center;gap:8px;min-height:36px}
+  .out-opts select{
+    min-height:38px;padding:6px 10px;border-radius:10px;font:inherit;font-size:14px;font-weight:700;
+    background:rgba(255,255,255,.06);border:1px solid var(--line2);color:var(--text);cursor:pointer;
+  }
+  .out-opts select option{background:var(--panel);color:var(--text)}
+  .progress-wrap{margin-top:16px}
+  .progress-track{height:10px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+  .progress-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#2563eb);transition:width .2s}
+  .progress-label{font-size:13px;color:var(--muted);margin-top:8px;font-variant-numeric:tabular-nums;line-height:1.5}
+  .banner{
+    border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.09);color:#fde68a;
+    border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.6;margin-bottom:14px;
+  }
+  .banner code{background:rgba(0,0,0,.35);padding:1px 6px;border-radius:6px;font-size:12.5px;overflow-wrap:anywhere}
+  .result{margin-top:16px;border:1px solid rgba(52,211,153,.4);background:rgba(52,211,153,.08);border-radius:12px;padding:14px}
+  .result .r-name{font-weight:800;overflow-wrap:anywhere}
+  .result .r-sub{color:var(--muted);font-size:13px;margin:5px 0 12px;line-height:1.55}
+  .encoder-line{color:var(--faint);font-size:12.5px;margin-top:12px;line-height:1.55}
+  .encoder-line .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:6px;vertical-align:1px}
+  .encoder-line.ready .dot{background:var(--good)}
+  .encoder-line.missing .dot{background:var(--danger)}
+
+  .toast{
+    position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,16px);z-index:70;max-width:min(92vw,560px);
+    background:rgba(13,22,38,.96);border:1px solid var(--line2);color:var(--text);
+    padding:12px 18px;border-radius:14px;font-size:14px;line-height:1.5;text-align:center;
+    opacity:0;visibility:hidden;transition:opacity .25s,transform .25s,visibility .25s;
+    box-shadow:0 18px 44px rgba(0,0,0,.55);
+  }
+  .toast.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="toolbar">
+    <div class="lang-seg" role="group" aria-label="Language">
+      <button id="langEn" class="on" aria-pressed="true">EN</button>
+      <button id="langZh" aria-pressed="false">廣東話</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- Source -->
+    <section class="card" id="sourceCard" aria-label="Source file">
+      <div class="card-head"><h2 id="sourceTitle">Source file</h2></div>
+      <div class="card-body">
+        <button class="dropzone" id="dropzone" type="button">
+          <span class="big" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></span>
+          <strong id="dropTitle">Choose an audio file, or drop it here</strong>
+          <span id="dropDesc">It stays on this device — decoding, effects and FLAC encoding all run in your browser.</span>
+          <span class="formats" id="dropFormats" style="display:block">FLAC · MP3 · APE · M4A · WAV · DSF / DFF (decoding depends on your browser)</span>
+        </button>
+
+        <div id="fileInfo" hidden>
+          <div class="file-info">
+            <span class="file-name" id="fileName"></span>
+            <span class="badge" id="fileExt"></span>
+            <button class="btn ghost" id="changeBtn" type="button"><span id="changeLabel">Change file</span></button>
+          </div>
+          <div class="file-sub" id="fileSub"></div>
+          <div class="status-line" id="decodeStatus" role="status"></div>
+
+          <h3 class="meta-title" id="metaTitle">Metadata copied to the FLAC</h3>
+          <p class="meta-note" id="metaNote">Read from the source file — edit anything before converting. Empty fields are left out.</p>
+          <div class="meta-grid">
+            <div class="meta-field"><label for="tagTitle" id="lblTitle">Title</label><input id="tagTitle" type="text" autocomplete="off" /></div>
+            <div class="meta-field"><label for="tagArtist" id="lblArtist">Artist</label><input id="tagArtist" type="text" autocomplete="off" /></div>
+            <div class="meta-field"><label for="tagAlbum" id="lblAlbum">Album</label><input id="tagAlbum" type="text" autocomplete="off" /></div>
+            <div class="meta-field"><label for="tagTrack" id="lblTrack">Track number</label><input id="tagTrack" type="text" autocomplete="off" /></div>
+            <div class="meta-field"><label for="tagDate" id="lblDate">Date</label><input id="tagDate" type="text" autocomplete="off" /></div>
+            <div class="meta-field"><label for="tagGenre" id="lblGenre">Genre</label><input id="tagGenre" type="text" autocomplete="off" /></div>
+          </div>
+          <div class="meta-extra" id="metaExtra" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Effects -->
+    <section class="card" id="effectsCard" aria-label="Effects">
+      <div class="card-head"><h2 id="effectsTitle">Effects</h2></div>
+
+      <div class="fx" id="fxEnhancer">
+        <div class="fx-top">
+          <h3>Sound Enhancer</h3>
+          <span class="fx-val" id="enhancerVal">50</span>
+          <label class="switch" id="enhancerSwitchLabel" title="Toggle Sound Enhancer">
+            <span class="sr" id="enhancerSwitchSr">Toggle Sound Enhancer</span>
+            <input type="checkbox" id="enhancerToggle" aria-label="Toggle Sound Enhancer" checked />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p id="enhancerDesc">iTunes-style enhancement: lifts bass and treble and scoops the mids for a fuller, more spacious sound.</p>
+          <input type="range" id="enhancerSlider" min="0" max="100" step="25" value="50" aria-label="Sound Enhancer amount" />
+          <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+      </div>
+
+      <div class="fx disabled" id="fxHpf">
+        <div class="fx-top">
+          <h3>Brick Wall HPF</h3>
+          <span class="fx-val" id="hpfVal">80 Hz</span>
+          <label class="switch" id="hpfSwitchLabel" title="Toggle Brick Wall HPF">
+            <span class="sr" id="hpfSwitchSr">Toggle Brick Wall HPF</span>
+            <input type="checkbox" id="hpfToggle" aria-label="Toggle Brick Wall HPF" />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p id="hpfDesc">High-pass filter (steep slope): cuts low frequencies below the cutoff, like rumble and wind noise.</p>
+          <input type="range" id="hpfSlider" min="10" max="200" step="1" value="80" aria-label="HPF cutoff frequency" />
+          <div class="ticks"><span>10 Hz</span><span>200 Hz</span></div>
+        </div>
+      </div>
+
+      <div class="fx disabled" id="fxLpf">
+        <div class="fx-top">
+          <h3>Brick Wall LPF</h3>
+          <span class="fx-val" id="lpfVal">16.0 kHz</span>
+          <label class="switch" id="lpfSwitchLabel" title="Toggle Brick Wall LPF">
+            <span class="sr" id="lpfSwitchSr">Toggle Brick Wall LPF</span>
+            <input type="checkbox" id="lpfToggle" aria-label="Toggle Brick Wall LPF" />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p id="lpfDesc">Low-pass filter (steep slope): cuts high frequencies above the cutoff for a softer, through-the-wall sound.</p>
+          <input type="range" id="lpfSlider" min="7000" max="20000" step="100" value="16000" aria-label="LPF cutoff frequency" />
+          <div class="ticks"><span>7 kHz</span><span>20 kHz</span></div>
+        </div>
+      </div>
+
+      <div class="fx disabled" id="fxMega">
+        <div class="fx-top">
+          <h3>Mega Bass / Groove</h3>
+          <span class="fx-val" id="megaVal">Mega Bass · 50</span>
+          <label class="switch" id="megaSwitchLabel" title="Toggle Mega Bass / Groove">
+            <span class="sr" id="megaSwitchSr">Toggle Mega Bass / Groove</span>
+            <input type="checkbox" id="megaToggle" aria-label="Toggle Mega Bass / Groove" />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p id="megaDesc">Sony cassette-era bass boost: Mega Bass gives a deep, warm low-end lift; Groove pushes even harder with extra punch and clarity.</p>
+          <div class="mode-seg" role="group" id="megaModeSeg" aria-label="Mega Bass or Groove">
+            <button id="megaModeMega" class="on" aria-pressed="true" type="button">Mega Bass</button>
+            <button id="megaModeGroove" aria-pressed="false" type="button">Groove</button>
+          </div>
+          <input type="range" id="megaSlider" min="0" max="100" step="25" value="50" aria-label="Mega Bass / Groove amount" />
+          <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Preview -->
+    <section class="card" id="previewCard" aria-label="Preview">
+      <div class="card-head"><h2 id="previewTitle">Preview</h2></div>
+      <div class="card-body">
+        <div class="seek-row">
+          <span class="time" id="curTime">0:00</span>
+          <input class="seek" id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek" disabled />
+          <span class="time" id="durTime">0:00</span>
+        </div>
+        <div class="controls">
+          <button class="pill" id="bypassBtn" type="button" aria-pressed="false" disabled><span id="bypassLabel">Bypass · hear original</span></button>
+          <button class="play" id="playBtn" type="button" aria-label="Play / Pause" disabled>
+            <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="pill" id="loopBtn" type="button" aria-pressed="false" disabled><span id="loopLabel">Loop</span></button>
+          <span class="vol-row">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+            <input id="volume" type="range" min="0" max="100" value="85" aria-label="Volume" />
+          </span>
+        </div>
+        <p class="preview-note" id="previewNote">Preview runs through the exact same DSP chain that gets baked into the FLAC. Tweak the effects while it plays.</p>
+      </div>
+    </section>
+
+    <!-- Convert -->
+    <section class="card" id="convertCard" aria-label="Convert">
+      <div class="card-head"><h2 id="convertTitle">Convert to FLAC</h2></div>
+      <div class="card-body">
+        <div class="banner" id="encoderBanner" hidden></div>
+        <div class="out-opts">
+          <label><span id="bpsLabel">Bit depth</span>
+            <select id="bpsSelect">
+              <option value="16">16-bit</option>
+              <option value="24">24-bit</option>
+            </select>
+          </label>
+          <label><span id="levelLabel">Compression</span>
+            <select id="levelSelect">
+              <option value="0">0 · fastest</option>
+              <option value="5" selected>5 · default</option>
+              <option value="8">8 · smallest</option>
+            </select>
+          </label>
+        </div>
+        <div class="convert-row">
+          <button class="btn convert-btn" id="convertBtn" type="button" disabled>
+            <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+            <span id="convertLabel">Convert &amp; download FLAC</span>
+          </button>
+          <button class="btn ghost" id="cancelBtn" type="button" hidden><span id="cancelLabel">Cancel</span></button>
+          <button class="btn ghost" id="wavBtn" type="button" hidden><span id="wavLabel">Download WAV instead</span></button>
+        </div>
+        <div class="progress-wrap" id="progressWrap" hidden>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-label" id="progressLabel" role="status"></div>
+        </div>
+        <div class="result" id="resultBox" hidden>
+          <div class="r-name" id="resultName"></div>
+          <div class="r-sub" id="resultSub"></div>
+          <a class="btn" id="resultLink" href="#" download>
+            <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+            <span id="resultLabel">Download again</span>
+          </a>
+        </div>
+        <div class="encoder-line" id="encoderLine"><span class="dot"></span><span id="encoderText"></span></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<input type="file" id="fileInput" class="sr"
+  accept=".flac,.mp3,.ape,.m4a,.wav,.dsf,.dff,audio/flac,audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/*" />
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  /* ---------------- i18n (EN default, 廣東話) ----------------
+     Same behaviour as the music player: English by default, Cantonese
+     (Traditional) when the browser language is Chinese; the EN / 廣東話
+     switch overrides for the session. */
+  var STR = {
+    en: {
+      source:"Source file", effects:"Effects", preview:"Preview", convert:"Convert to FLAC",
+      dropTitle:"Choose an audio file, or drop it here",
+      dropDesc:"It stays on this device — decoding, effects and FLAC encoding all run in your browser.",
+      dropFormats:"FLAC · MP3 · APE · M4A · WAV · DSF / DFF (decoding depends on your browser)",
+      dropOverlay:"Release to load the file",
+      changeFile:"Change file",
+      metaTitle:"Metadata copied to the FLAC",
+      metaNote:"Read from the source file — edit anything before converting. Empty fields are left out.",
+      fTitle:"Title", fArtist:"Artist", fAlbum:"Album", fTrack:"Track number", fDate:"Date", fGenre:"Genre",
+      metaExtra:function(keys){ return "Also copied as-is: " + keys.join(", "); },
+      metaNone:"No text tags found in this file — fill in any you want written into the FLAC.",
+      enhancerDesc:"iTunes-style enhancement: lifts bass and treble and scoops the mids for a fuller, more spacious sound.",
+      hpfDesc:"High-pass filter (steep slope): cuts low frequencies below the cutoff, like rumble and wind noise.",
+      lpfDesc:"Low-pass filter (steep slope): cuts high frequencies above the cutoff for a softer, through-the-wall sound.",
+      toggleEnhancer:"Toggle Sound Enhancer", enhancerAmt:"Sound Enhancer amount",
+      toggleHpf:"Toggle Brick Wall HPF", hpfCutoff:"HPF cutoff frequency",
+      toggleLpf:"Toggle Brick Wall LPF", lpfCutoff:"LPF cutoff frequency",
+      megaDesc:"Sony cassette-era bass boost: Mega Bass gives a deep, warm low-end lift; Groove pushes even harder with extra punch and clarity.",
+      toggleMega:"Toggle Mega Bass / Groove", megaAmt:"Mega Bass / Groove amount",
+      megaModeLabel:"Mega Bass or Groove", megaBass:"Mega Bass", groove:"Groove",
+      seek:"Seek", playPause:"Play / Pause", volume:"Volume",
+      bypass:"Bypass · hear original", loop:"Loop",
+      previewNote:"Preview runs through the exact same DSP chain that gets baked into the FLAC. Tweak the effects while it plays.",
+      bps:"Bit depth", level:"Compression",
+      level0:"0 · fastest", level5:"5 · default", level8:"8 · smallest",
+      convertBtn:"Convert & download FLAC", cancel:"Cancel", wavInstead:"Download WAV instead",
+      downloadAgain:"Download again",
+      decoding:function(name){ return "Decoding “" + name + "”…"; },
+      dsfDecoding:"Decoding DSD to PCM… this can take a moment for long tracks.",
+      decoded:function(rate, ch, dur){ return "Ready — " + rate + " · " + ch + " · " + dur + ". Preview it, tweak the effects, then convert."; },
+      stereo:"stereo", mono:"mono", channels:function(n){ return n + " channels"; },
+      decodeError:function(name){ return "Couldn't decode “" + name + "” — this browser may not support the format, or the file is damaged. APE in particular can't be decoded by most browsers; convert it to FLAC first, then bring it here."; },
+      dsfMissing:"DSD decoder not found. Put the @audio/decode-dsd file at vendor/decode-dsd.js next to this page (or one folder up, beside the music player), then try again.",
+      unsupported:"That file isn't a supported music format.",
+      rendering:function(p){ return "Rendering effects… " + p + "%"; },
+      encoding:function(p){ return "Encoding FLAC… " + p + "%"; },
+      preparing:"Preparing…",
+      done:function(size){ return "Done — " + size + ". The download should start automatically."; },
+      resultSub:function(size, spec){ return size + " · " + spec; },
+      convertError:"Conversion failed. The encoder reported an error — details are in the browser console.",
+      cancelled:"Conversion cancelled.",
+      encoderChecking:"Checking for the FLAC encoder (worker/)…",
+      encoderReady:"FLAC encoder ready (flac.js, self-hosted in worker/).",
+      encoderMissing:"FLAC encoder not found in worker/ — conversion is unavailable until its files are added next to this page. Preview and effects still work.",
+      encoderBanner:"<strong>The FLAC encoder files are missing.</strong> This page expects the Rillke flac.js encoder-only build self-hosted beside it: <code>worker/EmsWorkerProxy.js</code>, <code>worker/FlacEncoder.js</code> and <code>worker/wasm/flac.encoder.js</code> + <code>worker/wasm/flac.encoder.wasm.png</code> (with FlacEncoder.js pointing at the encoder build). Add those files and reload — preview and effects work either way, and you can download a WAV in the meantime.",
+      wavDone:"WAV rendered and downloaded (same DSP chain, uncompressed).",
+      noFile:"Choose a file first."
+    },
+    zh: {
+      source:"來源檔案", effects:"音效 Effects", preview:"實時預覽 Preview", convert:"轉做 FLAC",
+      dropTitle:"揀一個音樂檔案，或者拖入嚟呢度",
+      dropDesc:"檔案唔會離開呢部機——解碼、音效、FLAC 編碼全部喺你個瀏覽器入面做。",
+      dropFormats:"支援 FLAC · MP3 · APE · M4A · WAV · DSF / DFF（實際解碼視乎瀏覽器）",
+      dropOverlay:"放開載入檔案",
+      changeFile:"換檔案",
+      metaTitle:"會抄入 FLAC 嘅 Metadata",
+      metaNote:"由來源檔案讀出嚟——轉之前可以改任何一格，留空就唔會寫入。",
+      fTitle:"歌名 Title", fArtist:"歌手 Artist", fAlbum:"專輯 Album", fTrack:"曲目 Track", fDate:"日期 Date", fGenre:"類型 Genre",
+      metaExtra:function(keys){ return "另外照抄埋：" + keys.join("、"); },
+      metaNone:"呢個檔案搵唔到文字 tag——想寫入 FLAC 嘅可以自己填。",
+      enhancerDesc:"類似 iTunes 嘅音效增強：提升低音同高音、收窄中頻，令聲音更立體飽滿。",
+      hpfDesc:"高通濾波（陡峭斜率）：切走截止頻率以下嘅低頻，例如隆隆聲、風噪。",
+      lpfDesc:"低通濾波（陡峭斜率）：切走截止頻率以上嘅高頻，令聲音變柔和、似隔住牆聽。",
+      toggleEnhancer:"開關 Sound Enhancer", enhancerAmt:"Sound Enhancer 強度",
+      toggleHpf:"開關 Brick Wall HPF", hpfCutoff:"HPF 截止頻率",
+      toggleLpf:"開關 Brick Wall LPF", lpfCutoff:"LPF 截止頻率",
+      megaDesc:"Sony 卡式帶年代嘅重低音：Mega Bass 係深沉溫暖嘅低頻提升；Groove 再推得勁啲，punch 更強、又保留清晰度。",
+      toggleMega:"開關 Mega Bass / Groove", megaAmt:"Mega Bass / Groove 強度",
+      megaModeLabel:"揀 Mega Bass 定 Groove", megaBass:"Mega Bass", groove:"Groove",
+      seek:"播放進度", playPause:"播放 / 暫停", volume:"音量",
+      bypass:"Bypass · 聽原聲", loop:"循環 Loop",
+      previewNote:"預覽行嘅係同寫入 FLAC 一模一樣嗰條 DSP 鏈，播緊嗰陣可以即刻調效果。",
+      bps:"位元深度 Bit depth", level:"壓縮級別",
+      level0:"0 · 最快", level5:"5 · 預設", level8:"8 · 最細",
+      convertBtn:"轉換並下載 FLAC", cancel:"取消", wavInstead:"改為下載 WAV",
+      downloadAgain:"再下載",
+      decoding:function(name){ return "解碼緊「" + name + "」…"; },
+      dsfDecoding:"解碼緊 DSD 做 PCM… 長歌可能要等一陣。",
+      decoded:function(rate, ch, dur){ return "準備好——" + rate + " · " + ch + " · " + dur + "。先預覽、調好效果，再撳轉換。"; },
+      stereo:"立體聲", mono:"單聲道", channels:function(n){ return n + " 聲道"; },
+      decodeError:function(name){ return "解唔到「" + name + "」——可能係呢個瀏覽器唔支援呢個格式，或者檔案損壞。APE 特別係大部分瀏覽器都解唔到，可以先轉做 FLAC 再拎嚟呢度。"; },
+      dsfMissing:"搵唔到 DSD 解碼器。請將 @audio/decode-dsd 檔案放喺呢頁隔籬嘅 vendor/decode-dsd.js（或者上一層、播放器隔籬嗰個），再試過。",
+      unsupported:"嗰個檔案唔係支援嘅音樂格式。",
+      rendering:function(p){ return "渲染緊音效…" + p + "%"; },
+      encoding:function(p){ return "編碼緊 FLAC…" + p + "%"; },
+      preparing:"準備緊…",
+      done:function(size){ return "搞掂——" + size + "，下載應該會自動開始。"; },
+      resultSub:function(size, spec){ return size + " · " + spec; },
+      convertError:"轉換失敗，編碼器出咗錯——詳情可以睇瀏覽器 console。",
+      cancelled:"已取消轉換。",
+      encoderChecking:"檢查緊 FLAC 編碼器（worker/）…",
+      encoderReady:"FLAC 編碼器就緒（flac.js，自 host 喺 worker/）。",
+      encoderMissing:"喺 worker/ 搵唔到 FLAC 編碼器——未加返啲檔案之前轉唔到 FLAC。預覽同音效照用得。",
+      encoderBanner:"<strong>欠咗 FLAC 編碼器檔案。</strong>呢頁預期 Rillke flac.js 嘅 encoder-only 版自 host 喺隔籬：<code>worker/EmsWorkerProxy.js</code>、<code>worker/FlacEncoder.js</code> 同 <code>worker/wasm/flac.encoder.js</code> + <code>worker/wasm/flac.encoder.wasm.png</code>（FlacEncoder.js 要指去 encoder 版）。加返啲檔案再 reload 就得——預覽同音效照用，期間可以先下載 WAV。",
+      wavDone:"WAV 已渲染並下載（同一條 DSP 鏈，未壓縮）。",
+      noFile:"先揀個檔案啦。"
+    }
+  };
+  var lang = "en";
+  function t(){ return STR[lang]; }
+  function detectLang(){
+    var langs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || "en"];
+    for (var i = 0; i < langs.length; i++){
+      if (/^zh\b|^zh[-_]/i.test(langs[i] || "")) return "zh";
+      if (/^en\b|^en[-_]/i.test(langs[i] || "")) return "en";
+    }
+    return "en"; // default English
+  }
+
+  /* ---------------- Toast ---------------- */
+  var toastTimer = null;
+  function toast(msg, ms){
+    var el = $("toast"); el.textContent = msg; el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.classList.remove("show"); }, ms || 3400);
+  }
+
+  /* ---------------- State ---------------- */
+  var AUDIO_EXT = ["flac","mp3","ape","m4a","wav","dsf","dff","aac","ogg","opus","aif","aiff"];
+  var curFile = null;        // File
+  var curExt = "";
+  var curBuffer = null;      // decoded AudioBuffer (at source sample rate)
+  var curTags = {};          // UPPER_KEY -> value, everything parsed
+  var srcBps = 16;           // source bit depth when known
+  var loadSeq = 0;           // guards against out-of-order decodes
+
+  function fmtTime(sec){
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function fmtSize(bytes){
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / 1024 / 1024).toFixed(2) + " MB";
+  }
+  function fmtRate(rate){
+    return (rate / 1000).toString().replace(/\.0$/, "") + " kHz";
+  }
+  function extOf(name){
+    var m = /\.([a-z0-9]+)$/i.exec(name || "");
+    return m ? m[1].toLowerCase() : "";
+  }
+  function baseName(name){
+    return (name || "audio").replace(/\.[^.]+$/, "") || "audio";
+  }
+
+  /* ---------------- Tag parsing ----------------
+     Text tags only (title/artist/album/track/date/genre + whatever else
+     the source carries). Parsers work on the raw bytes; anything they
+     cannot read simply yields no tags instead of failing the load. */
+  function bytesToStr(u8, start, len){
+    var s = "";
+    for (var i = 0; i < len; i++) s += String.fromCharCode(u8[start + i]);
+    return s;
+  }
+  function decodeText(u8, start, len, encoding){
+    var slice = u8.subarray(start, start + len);
+    try {
+      if (encoding === 1 || encoding === 2){ // UTF-16 with BOM / BE
+        var le = !(slice[0] === 0xFE && slice[1] === 0xFF);
+        var off = (slice[0] === 0xFF || slice[0] === 0xFE) ? 2 : 0;
+        return new TextDecoder(le ? "utf-16le" : "utf-16be").decode(slice.subarray(off)).replace(/\0+$/, "");
+      }
+      if (encoding === 0){ // ISO-8859-1
+        var s = "";
+        for (var i = 0; i < slice.length; i++) s += String.fromCharCode(slice[i]);
+        return s.replace(/\0+$/, "");
+      }
+      return new TextDecoder("utf-8").decode(slice).replace(/\0+$/, "");
+    } catch (e){ return ""; }
+  }
+  function putTag(tags, key, value){
+    value = (value == null ? "" : String(value)).trim();
+    if (key && value && !tags[key]) tags[key] = value;
+  }
+
+  /* FLAC: walk metadata blocks, read the Vorbis comment block (type 4). */
+  function parseFlacTags(u8, tags){
+    if (bytesToStr(u8, 0, 4) !== "fLaC") return;
+    var pos = 4;
+    while (pos + 4 <= u8.length){
+      var last = (u8[pos] & 0x80) !== 0;
+      var type = u8[pos] & 0x7F;
+      var len = (u8[pos + 1] << 16) | (u8[pos + 2] << 8) | u8[pos + 3];
+      var start = pos + 4;
+      if (type === 4 && start + len <= u8.length){
+        var p = start;
+        function u32le(){ var v = u8[p] | (u8[p + 1] << 8) | (u8[p + 2] << 16) | (u8[p + 3] << 24); p += 4; return v >>> 0; }
+        var vendorLen = u32le(); p += vendorLen;
+        var count = u32le();
+        for (var i = 0; i < count && p + 4 <= start + len; i++){
+          var clen = u32le();
+          if (p + clen > start + len) break;
+          var entry = decodeText(u8, p, clen, 3);
+          p += clen;
+          var eq = entry.indexOf("=");
+          if (eq > 0) putTag(tags, entry.slice(0, eq).toUpperCase(), entry.slice(eq + 1));
+        }
+      }
+      if (last) break;
+      pos = start + len;
+    }
+  }
+
+  /* ID3v2 (2.2/2.3/2.4) — MP3, DSF metadata chunk, WAV 'id3 ' chunk. */
+  var ID3_MAP = {
+    TIT2:"TITLE", TT2:"TITLE", TPE1:"ARTIST", TP1:"ARTIST", TPE2:"ALBUMARTIST", TP2:"ALBUMARTIST",
+    TALB:"ALBUM", TAL:"ALBUM", TRCK:"TRACKNUMBER", TRK:"TRACKNUMBER", TPOS:"DISCNUMBER", TPA:"DISCNUMBER",
+    TYER:"DATE", TYE:"DATE", TDRC:"DATE", TDOR:"DATE", TCON:"GENRE", TCO:"GENRE",
+    TCOM:"COMPOSER", TCM:"COMPOSER"
+  };
+  function parseId3(u8, offset, tags){
+    if (bytesToStr(u8, offset, 3) !== "ID3" || offset + 10 > u8.length) return 0;
+    var major = u8[offset + 3];
+    var size = ((u8[offset + 6] & 0x7F) << 21) | ((u8[offset + 7] & 0x7F) << 14) |
+               ((u8[offset + 8] & 0x7F) << 7) | (u8[offset + 9] & 0x7F);
+    var end = Math.min(u8.length, offset + 10 + size);
+    var pos = offset + 10;
+    // Skip extended header (v2.3/v2.4 flag)
+    if (u8[offset + 5] & 0x40){
+      if (major === 4 && pos + 4 <= end){
+        var eh = ((u8[pos] & 0x7F) << 21) | ((u8[pos + 1] & 0x7F) << 14) | ((u8[pos + 2] & 0x7F) << 7) | (u8[pos + 3] & 0x7F);
+        pos += eh;
+      } else if (pos + 4 <= end){
+        pos += 4 + ((u8[pos] << 24) | (u8[pos + 1] << 16) | (u8[pos + 2] << 8) | u8[pos + 3]);
+      }
+    }
+    while (pos + (major === 2 ? 6 : 10) <= end){
+      var id, fsize, headLen;
+      if (major === 2){
+        id = bytesToStr(u8, pos, 3);
+        fsize = (u8[pos + 3] << 16) | (u8[pos + 4] << 8) | u8[pos + 5];
+        headLen = 6;
+      } else {
+        id = bytesToStr(u8, pos, 4);
+        if (major === 4)
+          fsize = ((u8[pos + 4] & 0x7F) << 21) | ((u8[pos + 5] & 0x7F) << 14) | ((u8[pos + 6] & 0x7F) << 7) | (u8[pos + 7] & 0x7F);
+        else
+          fsize = (u8[pos + 4] << 24) | (u8[pos + 5] << 16) | (u8[pos + 6] << 8) | u8[pos + 7];
+        headLen = 10;
+      }
+      if (!/^[A-Z0-9]+$/.test(id) || fsize <= 0 || pos + headLen + fsize > end + 0) break;
+      var key = ID3_MAP[id];
+      if (key && fsize > 1){
+        var enc = u8[pos + headLen];
+        var val = decodeText(u8, pos + headLen + 1, fsize - 1, enc).split("\0")[0];
+        if (key === "GENRE") val = val.replace(/^\((\d+)\)\s*/, function(m, n, off, whole){
+          return whole.length > m.length ? "" : whole; // "(17)Rock" -> "Rock"; bare "(17)" stays
+        });
+        if (key === "DATE") val = val.slice(0, 10);
+        putTag(tags, key, val);
+      }
+      pos += headLen + fsize;
+    }
+    return 10 + size;
+  }
+
+  /* M4A: moov > udta > meta > ilst atoms. */
+  function parseM4aTags(u8, tags){
+    function findAtom(start, end, type){
+      var pos = start;
+      while (pos + 8 <= end){
+        var size = (u8[pos] << 24) | (u8[pos + 1] << 16) | (u8[pos + 2] << 8) | u8[pos + 3];
+        var atomType = bytesToStr(u8, pos + 4, 4);
+        var head = 8;
+        if (size === 1){ // 64-bit size
+          size = ((u8[pos + 8] << 24) | (u8[pos + 9] << 16) | (u8[pos + 10] << 8) | u8[pos + 11]) * 4294967296 +
+                 ((u8[pos + 12] << 24) | (u8[pos + 13] << 16) | (u8[pos + 14] << 8) | u8[pos + 15]);
+          head = 16;
+        } else if (size === 0){ size = end - pos; }
+        if (size < head) break;
+        if (atomType === type) return { start: pos + head, end: Math.min(end, pos + size) };
+        pos += size;
+      }
+      return null;
+    }
+    var moov = findAtom(0, u8.length, "moov"); if (!moov) return;
+    var udta = findAtom(moov.start, moov.end, "udta"); if (!udta) return;
+    var meta = findAtom(udta.start, udta.end, "meta"); if (!meta) return;
+    var ilst = findAtom(meta.start + 4, meta.end, "ilst"); if (!ilst) return; // meta has 4 version/flag bytes
+    var MAP = { "\xA9nam":"TITLE", "\xA9ART":"ARTIST", "aART":"ALBUMARTIST", "\xA9alb":"ALBUM",
+                "\xA9day":"DATE", "\xA9gen":"GENRE", "\xA9wrt":"COMPOSER" };
+    var pos = ilst.start;
+    while (pos + 8 <= ilst.end){
+      var size = (u8[pos] << 24) | (u8[pos + 1] << 16) | (u8[pos + 2] << 8) | u8[pos + 3];
+      if (size < 8) break;
+      var type = bytesToStr(u8, pos + 4, 4);
+      var data = findAtom(pos + 8, Math.min(ilst.end, pos + size), "data");
+      if (data && data.end - data.start > 8){
+        var dStart = data.start + 8; // type(4) + locale(4)
+        var dLen = data.end - dStart;
+        if (type === "trkn" && dLen >= 4){
+          var track = (u8[dStart + 2] << 8) | u8[dStart + 3];
+          var total = dLen >= 6 ? ((u8[dStart + 4] << 8) | u8[dStart + 5]) : 0;
+          if (track) putTag(tags, "TRACKNUMBER", total ? track + "/" + total : String(track));
+        } else if (type === "disk" && dLen >= 4){
+          var disc = (u8[dStart + 2] << 8) | u8[dStart + 3];
+          if (disc) putTag(tags, "DISCNUMBER", String(disc));
+        } else if (MAP[type]){
+          var val = decodeText(u8, dStart, dLen, 3);
+          if (MAP[type] === "DATE") val = val.slice(0, 10);
+          putTag(tags, MAP[type], val);
+        }
+      }
+      pos += size;
+    }
+  }
+
+  /* WAV: LIST/INFO chunk, plus an embedded ID3 chunk when present. */
+  function parseWavTags(u8, tags){
+    if (bytesToStr(u8, 0, 4) !== "RIFF" || bytesToStr(u8, 8, 4) !== "WAVE") return;
+    var INFO = { INAM:"TITLE", IART:"ARTIST", IPRD:"ALBUM", ITRK:"TRACKNUMBER", ICRD:"DATE", IGNR:"GENRE", ICMT:"COMMENT" };
+    var pos = 12;
+    while (pos + 8 <= u8.length){
+      var id = bytesToStr(u8, pos, 4);
+      var size = (u8[pos + 4] | (u8[pos + 5] << 8) | (u8[pos + 6] << 16) | (u8[pos + 7] << 24)) >>> 0;
+      var start = pos + 8;
+      if (id === "LIST" && bytesToStr(u8, start, 4) === "INFO"){
+        var p = start + 4, listEnd = Math.min(u8.length, start + size);
+        while (p + 8 <= listEnd){
+          var subId = bytesToStr(u8, p, 4);
+          var subSize = (u8[p + 4] | (u8[p + 5] << 8) | (u8[p + 6] << 16) | (u8[p + 7] << 24)) >>> 0;
+          if (INFO[subId]) putTag(tags, INFO[subId], decodeText(u8, p + 8, Math.min(subSize, listEnd - p - 8), 3));
+          p += 8 + subSize + (subSize % 2);
+        }
+      } else if (id === "id3 " || id === "ID3 "){
+        parseId3(u8, start, tags);
+      }
+      if (size === 0 && id !== "data") break;
+      pos = start + size + (size % 2);
+      if (id === "data" && Object.keys(tags).length) break;
+    }
+  }
+
+  /* APEv2 tag (APE files, sometimes MP3): footer at the very end. */
+  function parseApeTags(u8, tags){
+    var MAP = { title:"TITLE", artist:"ARTIST", album:"ALBUM", track:"TRACKNUMBER",
+                year:"DATE", date:"DATE", genre:"GENRE", composer:"COMPOSER", comment:"COMMENT" };
+    var foot = u8.length - 32;
+    if (foot < 0 || bytesToStr(u8, foot, 8) !== "APETAGEX") return;
+    var tagSize = (u8[foot + 12] | (u8[foot + 13] << 8) | (u8[foot + 14] << 16) | (u8[foot + 15] << 24)) >>> 0;
+    var count = (u8[foot + 16] | (u8[foot + 17] << 8) | (u8[foot + 18] << 16) | (u8[foot + 19] << 24)) >>> 0;
+    var pos = foot + 32 - tagSize; // tagSize includes footer, excludes header
+    for (var i = 0; i < count && pos + 8 <= foot; i++){
+      var vlen = (u8[pos] | (u8[pos + 1] << 8) | (u8[pos + 2] << 16) | (u8[pos + 3] << 24)) >>> 0;
+      var p = pos + 8, keyEnd = p;
+      while (keyEnd < foot && u8[keyEnd] !== 0) keyEnd++;
+      var key = bytesToStr(u8, p, keyEnd - p).toLowerCase();
+      var val = decodeText(u8, keyEnd + 1, vlen, 3).split("\0")[0];
+      if (MAP[key]) putTag(tags, MAP[key], val);
+      pos = keyEnd + 1 + vlen;
+    }
+  }
+
+  /* DSF: ID3v2 at the metadata offset stored in the header (bytes 20-27). */
+  function parseDsfTags(u8, tags){
+    if (bytesToStr(u8, 0, 4) !== "DSD ") return;
+    var lo = (u8[20] | (u8[21] << 8) | (u8[22] << 16) | (u8[23] << 24)) >>> 0;
+    var hi = (u8[24] | (u8[25] << 8) | (u8[26] << 16) | (u8[27] << 24)) >>> 0;
+    var off = hi * 4294967296 + lo;
+    if (off > 0 && off < u8.length) parseId3(u8, off, tags);
+  }
+  /* DFF: optional ID3 chunk near the end. */
+  function parseDffTags(u8, tags){
+    for (var i = u8.length - 3; i >= 0; i--){
+      if (u8[i] === 0x49 && u8[i + 1] === 0x44 && u8[i + 2] === 0x33){ // "ID3"
+        var before = {};
+        parseId3(u8, i, before);
+        if (Object.keys(before).length){
+          Object.keys(before).forEach(function(k){ putTag(tags, k, before[k]); });
+          return;
+        }
+      }
+    }
+  }
+
+  function parseTags(u8, ext){
+    var tags = {};
+    try {
+      if (ext === "flac") parseFlacTags(u8, tags);
+      else if (ext === "mp3"){ parseId3(u8, 0, tags); parseApeTags(u8, tags); }
+      else if (ext === "m4a" || ext === "aac") parseM4aTags(u8, tags);
+      else if (ext === "wav" || ext === "aif" || ext === "aiff") parseWavTags(u8, tags);
+      else if (ext === "ape") parseApeTags(u8, tags);
+      else if (ext === "dsf") parseDsfTags(u8, tags);
+      else if (ext === "dff") parseDffTags(u8, tags);
+      else { parseFlacTags(u8, tags); parseId3(u8, 0, tags); }
+    } catch (e){ /* tags are best-effort */ }
+    return tags;
+  }
+
+  /* ---------------- Source format sniffing ----------------
+     decodeAudioData resamples to the context rate, so we decode with an
+     OfflineAudioContext created at the source rate to keep the FLAC at
+     the original sample rate. Unknown -> 44.1 kHz. */
+  function sniffFormat(u8, ext){
+    var info = { rate: 0, bps: 0 };
+    try {
+      if (ext === "flac" && bytesToStr(u8, 0, 4) === "fLaC" && u8.length > 26){
+        info.rate = (u8[18] << 12) | (u8[19] << 4) | (u8[20] >> 4);
+        info.bps = (((u8[20] & 1) << 4) | (u8[21] >> 4)) + 1;
+      } else if ((ext === "wav") && bytesToStr(u8, 0, 4) === "RIFF"){
+        var pos = 12;
+        while (pos + 8 <= u8.length){
+          var id = bytesToStr(u8, pos, 4);
+          var size = (u8[pos + 4] | (u8[pos + 5] << 8) | (u8[pos + 6] << 16) | (u8[pos + 7] << 24)) >>> 0;
+          if (id === "fmt " && size >= 16){
+            info.rate = (u8[pos + 12] | (u8[pos + 13] << 8) | (u8[pos + 14] << 16) | (u8[pos + 15] << 24)) >>> 0;
+            info.bps = u8[pos + 22] | (u8[pos + 23] << 8);
+            break;
+          }
+          if (size === 0) break;
+          pos += 8 + size + (size % 2);
+        }
+      } else if (ext === "mp3"){
+        var start = 0;
+        if (bytesToStr(u8, 0, 3) === "ID3" && u8.length > 10)
+          start = 10 + (((u8[6] & 0x7F) << 21) | ((u8[7] & 0x7F) << 14) | ((u8[8] & 0x7F) << 7) | (u8[9] & 0x7F));
+        var RATES = { 3:[44100,48000,32000], 2:[22050,24000,16000], 0:[11025,12000,8000] };
+        for (var i = start; i + 4 <= Math.min(u8.length, start + 65536); i++){
+          if (u8[i] === 0xFF && (u8[i + 1] & 0xE0) === 0xE0){
+            var ver = (u8[i + 1] >> 3) & 3, layer = (u8[i + 1] >> 1) & 3;
+            var rateIdx = (u8[i + 2] >> 2) & 3;
+            if (ver !== 1 && layer !== 0 && rateIdx !== 3 && RATES[ver]){
+              info.rate = RATES[ver][rateIdx];
+              break;
+            }
+          }
+        }
+        info.bps = 16;
+      } else if (ext === "m4a" || ext === "aac"){
+        // Sample-entry (mp4a/alac/in24/lpcm): 16.16 fixed-point rate
+        // 28 bytes after the entry type.
+        var types = ["mp4a", "alac", "in24", "in32", "lpcm", "sowt", "twos"];
+        outer:
+        for (var j = 0; j + 32 <= u8.length; j++){
+          for (var k = 0; k < types.length; k++){
+            if (bytesToStr(u8, j, 4) === types[k]){
+              var r = ((u8[j + 28] << 24) | (u8[j + 29] << 16) | (u8[j + 30] << 8) | u8[j + 31]) >>> 0;
+              var rate = Math.round(r / 65536);
+              if (rate >= 8000 && rate <= 384000){
+                info.rate = rate;
+                info.bps = types[k] === "in24" ? 24 : 16;
+                break outer;
+              }
+            }
+          }
+        }
+        if (!info.bps) info.bps = 16;
+      }
+    } catch (e){ /* fall through to defaults */ }
+    if (!info.rate || info.rate < 8000 || info.rate > 384000) info.rate = 44100;
+    if (!info.bps || info.bps < 8 || info.bps > 32) info.bps = 16;
+    return info;
+  }
+
+  /* ---------------- DSD decoding (DSF/DFF) ----------------
+     Same arrangement as the music player: the @audio/decode-dsd decoder
+     is self-hosted (no CDN) and must expose window.DecodeDSD. We look
+     next to this page first, then one folder up (the player's vendor/),
+     since on GitHub Pages this page lives in converter/ beside it. */
+  var DSD_DECODER_SRCS = ["./vendor/decode-dsd.js", "../vendor/decode-dsd.js"];
+  var dsdDecoderPromise = null;
+  function findDsdGlobal(){
+    var names = ["DecodeDSD", "decodeDSD", "DSDDecoder", "AudioDecodeDSD", "decodeDsd"];
+    for (var i = 0; i < names.length; i++)
+      if (window[names[i]]) return window[names[i]];
+    return null;
+  }
+  function dsdMissingError(){
+    var e = new Error("dsd-decoder-missing"); e.code = "missing"; return e;
+  }
+  function loadDsdDecoder(){
+    var existing = findDsdGlobal();
+    if (existing) return Promise.resolve(existing);
+    if (dsdDecoderPromise) return dsdDecoderPromise;
+    dsdDecoderPromise = new Promise(function(resolve, reject){
+      var idx = 0;
+      (function tryNext(){
+        if (idx >= DSD_DECODER_SRCS.length){ reject(dsdMissingError()); return; }
+        var script = document.createElement("script");
+        script.src = DSD_DECODER_SRCS[idx++];
+        script.async = true;
+        var timer = setTimeout(function(){ tryNext(); }, 10000);
+        script.onload = function(){
+          clearTimeout(timer);
+          var dec = findDsdGlobal();
+          if (dec) resolve(dec); else tryNext();
+        };
+        script.onerror = function(){ clearTimeout(timer); tryNext(); };
+        document.head.appendChild(script);
+      })();
+    });
+    dsdDecoderPromise.catch(function(){ dsdDecoderPromise = null; });
+    return dsdDecoderPromise;
+  }
+  function callDsdDecoder(dec, buffer){
+    var fn = null, ctx = null;
+    if (typeof dec === "function") fn = dec;
+    else if (dec && typeof dec.decode === "function"){ fn = dec.decode; ctx = dec; }
+    else if (dec && typeof dec.default === "function") fn = dec.default;
+    else if (dec && dec.default && typeof dec.default.decode === "function"){
+      fn = dec.default.decode; ctx = dec.default;
+    }
+    if (!fn) return Promise.reject(dsdMissingError());
+    var result;
+    try { result = fn.call(ctx, buffer); }
+    catch (e1){
+      try { result = fn.call(ctx, new Uint8Array(buffer)); }
+      catch (e2){ return Promise.reject(e2); }
+    }
+    return Promise.resolve(result).catch(function(){
+      return fn.call(ctx, new Uint8Array(buffer.slice(0)));
+    });
+  }
+  function normalizeDecoded(res){
+    if (!res) throw new Error("empty decode result");
+    var channels = null, sampleRate = res.sampleRate || res.samplingRate || res.sample_rate || 88200;
+    if (typeof res.getChannelData === "function" && res.numberOfChannels){
+      channels = [];
+      for (var i = 0; i < res.numberOfChannels; i++) channels.push(res.getChannelData(i));
+      sampleRate = res.sampleRate;
+    } else {
+      var raw = res.channelData || res.channels || res.data || res.channel_data;
+      if (raw && raw.length && (raw[0] instanceof Float32Array ||
+          raw[0] instanceof Float64Array || Array.isArray(raw[0])))
+        channels = raw;
+      else if (res.left && res.right) channels = [res.left, res.right];
+      else if (res instanceof Float32Array){
+        var frames = Math.floor(res.length / 2);
+        var l = new Float32Array(frames), r = new Float32Array(frames);
+        for (var f = 0; f < frames; f++){ l[f] = res[f * 2]; r[f] = res[f * 2 + 1]; }
+        channels = [l, r];
+      }
+    }
+    if (!channels || !channels.length || !channels[0].length)
+      throw new Error("unrecognised decode result");
+    channels = channels.map(function(ch){
+      return ch instanceof Float32Array ? ch : Float32Array.from(ch);
+    });
+    return { channels: channels, sampleRate: sampleRate };
+  }
+
+  /* Decode the whole file to an AudioBuffer at the source sample rate. */
+  function decodeFile(file, ext, arrayBuffer){
+    if (ext === "dsf" || ext === "dff"){
+      return loadDsdDecoder().then(function(dec){
+        return callDsdDecoder(dec, arrayBuffer.slice(0));
+      }).then(function(res){
+        var pcm = normalizeDecoded(res);
+        var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        var frames = pcm.channels[0].length;
+        var ctx = new AC(pcm.channels.length, frames, pcm.sampleRate);
+        var buf = ctx.createBuffer(pcm.channels.length, frames, pcm.sampleRate);
+        for (var c = 0; c < pcm.channels.length; c++)
+          buf.copyToChannel(pcm.channels[c].subarray(0, frames), c);
+        srcBps = 24; // DSD -> PCM: keep 24-bit headroom for the DSP
+        return buf;
+      });
+    }
+    var info = sniffFormat(new Uint8Array(arrayBuffer), ext);
+    srcBps = info.bps > 16 ? 24 : 16;
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var rate = info.rate;
+    function attempt(r){
+      var ctx = new OAC(2, r, r);
+      var data = arrayBuffer.slice(0);
+      if (ctx.decodeAudioData.length >= 2 || !window.Promise){
+        return new Promise(function(resolve, reject){
+          ctx.decodeAudioData(data, resolve, reject);
+        });
+      }
+      return ctx.decodeAudioData(data);
+    }
+    return attempt(rate).catch(function(err){
+      // Some browsers cap OfflineAudioContext below hi-res rates;
+      // fall back to 96 kHz rather than failing the load.
+      if (rate > 96000) return attempt(96000);
+      throw err;
+    });
+  }
+
+  /* ---------------- DSP chain ----------------
+     Identical to the music player:
+       source -> HPF x4 -> LPF x4 -> Mega Bass/Groove -> enhancer EQ -> out
+     Bypass = neutral settings (HPF 5 Hz / LPF 24 kHz / EQ 0 dB), so
+     toggling never reconnects the graph and never clicks. 4 cascaded
+     biquads = 48 dB/octave, a proper "brick wall" slope. The same
+     builder + values drive the live preview and the offline render,
+     so what you hear is exactly what gets baked into the FLAC. */
+  var megaMode = "mega"; // "mega" | "groove"
+
+  function fxValues(){
+    var enhAmt = $("enhancerToggle").checked ? Number($("enhancerSlider").value) / 100 : 0;
+    var megaAmt = $("megaToggle").checked ? Number($("megaSlider").value) / 100 : 0;
+    var groove = megaMode === "groove";
+    return {
+      hpfFreq: $("hpfToggle").checked ? Number($("hpfSlider").value) : 5,
+      lpfFreq: $("lpfToggle").checked ? Number($("lpfSlider").value) : 24000,
+      // Mega Bass: warm deep lift. Groove: lower, stronger, plus treble sparkle.
+      mbShelfFreq: groove ? 80 : 100,
+      mbShelfGain: megaAmt * (groove ? 15 : 11),
+      mbPeakFreq: groove ? 45 : 55,
+      mbPeakGain: megaAmt * (groove ? 8 : 5),
+      mbTrebleGain: megaAmt * (groove ? 3.5 : 1.5),
+      mbMakeup: 1 - megaAmt * (groove ? 0.34 : 0.22),
+      bassGain: enhAmt * 7,
+      midGain: enhAmt * -3,
+      trebleGain: enhAmt * 6,
+      makeup: 1 - enhAmt * 0.12 // headroom so boost doesn't clip
+    };
+  }
+
+  function buildChain(ctx){
+    var input = ctx.createGain();
+    var node = input, i, f;
+    var nodes = { input: input, hpf: [], lpf: [] };
+    for (i = 0; i < 4; i++){
+      f = ctx.createBiquadFilter(); f.type = "highpass"; f.Q.value = 0.7071;
+      node.connect(f); node = f; nodes.hpf.push(f);
+    }
+    for (i = 0; i < 4; i++){
+      f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.7071;
+      node.connect(f); node = f; nodes.lpf.push(f);
+    }
+    // Sony cassette-era Mega Bass / Groove: deep shelf + sub peak + a touch
+    // of treble for Groove clarity, with makeup gain so the boost has headroom.
+    nodes.mbShelf = ctx.createBiquadFilter();  nodes.mbShelf.type = "lowshelf";   nodes.mbShelf.frequency.value = 100;
+    nodes.mbPeak = ctx.createBiquadFilter();   nodes.mbPeak.type = "peaking";     nodes.mbPeak.frequency.value = 55; nodes.mbPeak.Q.value = 0.9;
+    nodes.mbTreble = ctx.createBiquadFilter(); nodes.mbTreble.type = "highshelf"; nodes.mbTreble.frequency.value = 9000;
+    nodes.mbMakeup = ctx.createGain();
+    nodes.bass = ctx.createBiquadFilter();   nodes.bass.type = "lowshelf";  nodes.bass.frequency.value = 120;
+    nodes.mid = ctx.createBiquadFilter();    nodes.mid.type = "peaking";    nodes.mid.frequency.value = 1000; nodes.mid.Q.value = 0.6;
+    nodes.treble = ctx.createBiquadFilter(); nodes.treble.type = "highshelf"; nodes.treble.frequency.value = 8000;
+    nodes.makeup = ctx.createGain();
+    node.connect(nodes.mbShelf); nodes.mbShelf.connect(nodes.mbPeak); nodes.mbPeak.connect(nodes.mbTreble);
+    nodes.mbTreble.connect(nodes.mbMakeup); nodes.mbMakeup.connect(nodes.bass);
+    nodes.bass.connect(nodes.mid); nodes.mid.connect(nodes.treble);
+    nodes.treble.connect(nodes.makeup);
+    nodes.output = nodes.makeup;
+    return nodes;
+  }
+
+  function applyChainValues(nodes, v, setParam){
+    nodes.hpf.forEach(function(n){ setParam(n.frequency, v.hpfFreq); });
+    nodes.lpf.forEach(function(n){ setParam(n.frequency, v.lpfFreq); });
+    setParam(nodes.mbShelf.frequency, v.mbShelfFreq);
+    setParam(nodes.mbShelf.gain, v.mbShelfGain);
+    setParam(nodes.mbPeak.frequency, v.mbPeakFreq);
+    setParam(nodes.mbPeak.gain, v.mbPeakGain);
+    setParam(nodes.mbTreble.gain, v.mbTrebleGain);
+    setParam(nodes.mbMakeup.gain, v.mbMakeup);
+    setParam(nodes.bass.gain, v.bassGain);
+    setParam(nodes.mid.gain, v.midGain);
+    setParam(nodes.treble.gain, v.trebleGain);
+    setParam(nodes.makeup.gain, v.makeup);
+  }
+
+  /* Refresh value labels + disabled styling, and push values to the
+     live preview chain (if it exists). */
+  function refreshFx(){
+    var s = t();
+    $("enhancerVal").textContent = $("enhancerSlider").value;
+    $("hpfVal").textContent = $("hpfSlider").value + " Hz";
+    $("lpfVal").textContent = (Number($("lpfSlider").value) / 1000).toFixed(1) + " kHz";
+    var groove = megaMode === "groove";
+    $("megaVal").textContent = (groove ? s.groove : s.megaBass) + " \u00B7 " + $("megaSlider").value;
+    $("megaModeMega").classList.toggle("on", !groove);
+    $("megaModeGroove").classList.toggle("on", groove);
+    $("megaModeMega").setAttribute("aria-pressed", String(!groove));
+    $("megaModeGroove").setAttribute("aria-pressed", String(groove));
+    $("fxEnhancer").classList.toggle("disabled", !$("enhancerToggle").checked);
+    $("fxHpf").classList.toggle("disabled", !$("hpfToggle").checked);
+    $("fxLpf").classList.toggle("disabled", !$("lpfToggle").checked);
+    $("fxMega").classList.toggle("disabled", !$("megaToggle").checked);
+    if (preview.nodes){
+      var now = preview.ctx.currentTime;
+      applyChainValues(preview.nodes, fxValues(), function(param, value){
+        param.cancelScheduledValues(now);
+        param.setTargetAtTime(value, now, 0.03);
+      });
+    }
+  }
+  ["enhancerToggle","enhancerSlider","hpfToggle","hpfSlider","lpfToggle","lpfSlider",
+   "megaToggle","megaSlider"]
+    .forEach(function(id){ $(id).addEventListener("input", refreshFx); });
+  function setMegaMode(mode){
+    megaMode = mode === "groove" ? "groove" : "mega";
+    refreshFx();
+  }
+  $("megaModeMega").addEventListener("click", function(){ setMegaMode("mega"); });
+  $("megaModeGroove").addEventListener("click", function(){ setMegaMode("groove"); });
+
+  /* ---------------- Preview transport ----------------
+     BufferSource through the DSP chain, with a dry path for A/B bypass.
+     Effects stay live while playing. */
+  var preview = {
+    ctx: null, nodes: null, dry: null, wet: null, master: null,
+    src: null, playing: false, startedAt: 0, offset: 0,
+    bypass: false, loop: false, raf: 0, seeking: false
+  };
+  function ensurePreviewGraph(){
+    if (preview.ctx){
+      if (preview.ctx.state === "suspended") preview.ctx.resume();
+      return true;
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    var ctx = new AC();
+    preview.ctx = ctx;
+    preview.nodes = buildChain(ctx);
+    preview.dry = ctx.createGain();
+    preview.wet = ctx.createGain();
+    preview.master = ctx.createGain();
+    preview.nodes.output.connect(preview.wet);
+    preview.dry.connect(preview.master);
+    preview.wet.connect(preview.master);
+    preview.master.connect(ctx.destination);
+    applyChainValues(preview.nodes, fxValues(), function(param, value){
+      param.setValueAtTime(value, ctx.currentTime);
+    });
+    applyBypass(true);
+    applyVolume();
+    return true;
+  }
+  function applyBypass(instant){
+    if (!preview.ctx) return;
+    var now = preview.ctx.currentTime;
+    var dryV = preview.bypass ? 1 : 0;
+    var wetV = preview.bypass ? 0 : 1;
+    [ [preview.dry, dryV], [preview.wet, wetV] ].forEach(function(pair){
+      pair[0].gain.cancelScheduledValues(now);
+      if (instant) pair[0].gain.setValueAtTime(pair[1], now);
+      else pair[0].gain.setTargetAtTime(pair[1], now, 0.03);
+    });
+  }
+  function applyVolume(){
+    if (!preview.ctx) return;
+    var v = Number($("volume").value);
+    var now = preview.ctx.currentTime;
+    preview.master.gain.cancelScheduledValues(now);
+    preview.master.gain.setTargetAtTime(Math.pow(v / 100, 1.6), now, 0.03);
+  }
+  $("volume").addEventListener("input", applyVolume);
+
+  function previewPosition(){
+    if (!curBuffer) return 0;
+    if (!preview.playing) return preview.offset;
+    var pos = preview.ctx.currentTime - preview.startedAt;
+    if (preview.loop && curBuffer.duration > 0) pos = pos % curBuffer.duration;
+    return Math.min(pos, curBuffer.duration);
+  }
+  function updateSeekUI(){
+    var dur = curBuffer ? curBuffer.duration : 0;
+    var pos = previewPosition();
+    if (!preview.seeking){
+      var v = dur > 0 ? Math.round(pos / dur * 1000) : 0;
+      $("seek").value = v;
+      $("seek").style.setProperty("--fill", (v / 10) + "%");
+    }
+    $("curTime").textContent = fmtTime(pos);
+    $("durTime").textContent = fmtTime(dur);
+  }
+  function seekLoop(){
+    updateSeekUI();
+    if (preview.playing) preview.raf = requestAnimationFrame(seekLoop);
+  }
+  function setPlayIcon(){
+    $("playIcon").innerHTML = preview.playing
+      ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>'
+      : '<path d="M8 5v14l11-7z"/>';
+  }
+  function stopSource(){
+    if (preview.src){
+      preview.src.onended = null;
+      try { preview.src.stop(); } catch (e){}
+      try { preview.src.disconnect(); } catch (e){}
+      preview.src = null;
+    }
+  }
+  function startSource(offset){
+    stopSource();
+    var ctx = preview.ctx;
+    var src = ctx.createBufferSource();
+    src.buffer = curBuffer;
+    src.loop = preview.loop;
+    src.connect(preview.nodes.input);
+    src.connect(preview.dry);
+    src.onended = function(){
+      if (preview.src !== src) return;
+      preview.playing = false;
+      preview.offset = 0;
+      preview.src = null;
+      setPlayIcon();
+      updateSeekUI();
+    };
+    preview.src = src;
+    preview.offset = offset;
+    preview.startedAt = ctx.currentTime - offset;
+    src.start(0, offset % curBuffer.duration);
+    preview.playing = true;
+    setPlayIcon();
+    cancelAnimationFrame(preview.raf);
+    preview.raf = requestAnimationFrame(seekLoop);
+  }
+  function pausePreview(){
+    if (!preview.playing) return;
+    preview.offset = previewPosition();
+    preview.playing = false;
+    stopSource();
+    setPlayIcon();
+    updateSeekUI();
+  }
+  function resetPreview(){
+    pausePreview();
+    preview.offset = 0;
+    updateSeekUI();
+  }
+  $("playBtn").addEventListener("click", function(){
+    if (!curBuffer) return;
+    if (!ensurePreviewGraph()) return;
+    if (preview.playing){ pausePreview(); return; }
+    var offset = preview.offset;
+    if (offset >= curBuffer.duration - 0.05) offset = 0;
+    startSource(offset);
+  });
+  $("seek").addEventListener("input", function(){
+    preview.seeking = true;
+    var dur = curBuffer ? curBuffer.duration : 0;
+    var pos = Number(this.value) / 1000 * dur;
+    this.style.setProperty("--fill", (Number(this.value) / 10) + "%");
+    $("curTime").textContent = fmtTime(pos);
+  });
+  $("seek").addEventListener("change", function(){
+    preview.seeking = false;
+    if (!curBuffer) return;
+    var pos = Number(this.value) / 1000 * curBuffer.duration;
+    if (preview.playing && ensurePreviewGraph()) startSource(pos);
+    else { preview.offset = pos; updateSeekUI(); }
+  });
+  $("bypassBtn").addEventListener("click", function(){
+    preview.bypass = !preview.bypass;
+    this.classList.toggle("on", preview.bypass);
+    this.setAttribute("aria-pressed", String(preview.bypass));
+    applyBypass(false);
+  });
+  $("loopBtn").addEventListener("click", function(){
+    preview.loop = !preview.loop;
+    this.classList.toggle("on", preview.loop);
+    this.setAttribute("aria-pressed", String(preview.loop));
+    if (preview.src) preview.src.loop = preview.loop;
+  });
+
+  /* ---------------- Loading a file ---------------- */
+  var TAG_FIELDS = [
+    ["TITLE", "tagTitle"], ["ARTIST", "tagArtist"], ["ALBUM", "tagAlbum"],
+    ["TRACKNUMBER", "tagTrack"], ["DATE", "tagDate"], ["GENRE", "tagGenre"]
+  ];
+  function fillTagFields(){
+    TAG_FIELDS.forEach(function(pair){
+      $(pair[1]).value = curTags[pair[0]] || "";
+    });
+    var mainKeys = TAG_FIELDS.map(function(p){ return p[0]; });
+    var extra = Object.keys(curTags).filter(function(k){ return mainKeys.indexOf(k) < 0; });
+    var extraEl = $("metaExtra");
+    if (extra.length){
+      extraEl.hidden = false;
+      extraEl.textContent = t().metaExtra(extra.map(function(k){ return k + "=" + curTags[k]; }));
+    } else if (!Object.keys(curTags).length){
+      extraEl.hidden = false;
+      extraEl.textContent = t().metaNone;
+    } else {
+      extraEl.hidden = true;
+      extraEl.textContent = "";
+    }
+  }
+  function collectTags(){
+    var tags = {};
+    Object.keys(curTags).forEach(function(k){ tags[k] = curTags[k]; });
+    TAG_FIELDS.forEach(function(pair){
+      var v = $(pair[1]).value.trim();
+      if (v) tags[pair[0]] = v; else delete tags[pair[0]];
+    });
+    return tags;
+  }
+  function setDecodeStatus(msg, kind){
+    var el = $("decodeStatus");
+    el.textContent = msg || "";
+    el.className = "status-line" + (kind ? " " + kind : "");
+  }
+  function setControlsEnabled(on){
+    $("playBtn").disabled = !on;
+    $("seek").disabled = !on;
+    $("bypassBtn").disabled = !on;
+    $("loopBtn").disabled = !on;
+    updateConvertEnabled();
+  }
+  function loadFile(file){
+    if (!file) return;
+    var ext = extOf(file.name);
+    if (AUDIO_EXT.indexOf(ext) < 0 && !/^audio\//.test(file.type || "")){
+      toast(t().unsupported);
+      return;
+    }
+    var seq = ++loadSeq;
+    resetPreview();
+    curFile = file; curExt = ext; curBuffer = null; curTags = {};
+    $("dropzone").hidden = true;
+    $("fileInfo").hidden = false;
+    $("fileName").textContent = file.name;
+    $("fileExt").textContent = (ext || "audio").toUpperCase();
+    $("fileSub").textContent = fmtSize(file.size);
+    $("resultBox").hidden = true;
+    $("progressWrap").hidden = true;
+    setControlsEnabled(false);
+    fillTagFields();
+    setDecodeStatus((ext === "dsf" || ext === "dff") ? t().dsfDecoding : t().decoding(file.name));
+
+    file.arrayBuffer().then(function(arrayBuffer){
+      if (seq !== loadSeq) return null;
+      curTags = parseTags(new Uint8Array(arrayBuffer), ext);
+      fillTagFields();
+      return decodeFile(file, ext, arrayBuffer);
+    }).then(function(buffer){
+      if (!buffer || seq !== loadSeq) return;
+      curBuffer = buffer;
+      $("bpsSelect").value = srcBps > 16 ? "24" : "16";
+      var chLabel = buffer.numberOfChannels === 1 ? t().mono
+        : buffer.numberOfChannels === 2 ? t().stereo
+        : t().channels(buffer.numberOfChannels);
+      $("fileSub").textContent = fmtSize(file.size) + " \u00B7 " + fmtRate(buffer.sampleRate) +
+        " \u00B7 " + chLabel + " \u00B7 " + fmtTime(buffer.duration);
+      setDecodeStatus(t().decoded(fmtRate(buffer.sampleRate), chLabel, fmtTime(buffer.duration)), "ok");
+      setControlsEnabled(true);
+      updateSeekUI();
+    }).catch(function(err){
+      if (seq !== loadSeq) return;
+      if (err && err.code === "missing") setDecodeStatus(t().dsfMissing, "err");
+      else setDecodeStatus(t().decodeError(file.name), "err");
+      if (window.console) console.error(err);
+    });
+  }
+  $("dropzone").addEventListener("click", function(){ $("fileInput").click(); });
+  $("changeBtn").addEventListener("click", function(){ $("fileInput").click(); });
+  $("fileInput").addEventListener("change", function(){
+    if (this.files && this.files[0]) loadFile(this.files[0]);
+    this.value = "";
+  });
+  var dragDepth = 0;
+  window.addEventListener("dragenter", function(e){
+    e.preventDefault();
+    dragDepth++;
+    document.body.classList.add("dropping");
+  });
+  window.addEventListener("dragleave", function(e){
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) document.body.classList.remove("dropping");
+  });
+  window.addEventListener("dragover", function(e){ e.preventDefault(); });
+  window.addEventListener("drop", function(e){
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove("dropping");
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (files && files[0]) loadFile(files[0]);
+  });
+
+  /* ---------------- Offline render + PCM ---------------- */
+  function renderProcessed(onProgress){
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var channels = curBuffer.numberOfChannels;
+    var ctx = new OAC(channels, curBuffer.length, curBuffer.sampleRate);
+    var src = ctx.createBufferSource();
+    src.buffer = curBuffer;
+    var nodes = buildChain(ctx);
+    applyChainValues(nodes, fxValues(), function(param, value){
+      param.setValueAtTime(value, 0);
+    });
+    src.connect(nodes.input);
+    nodes.output.connect(ctx.destination);
+    src.start(0);
+    if (onProgress && ctx.suspend){
+      var steps = 20;
+      for (var i = 1; i < steps; i++){
+        (function(frac){
+          ctx.suspend(curBuffer.duration * frac).then(function(){
+            onProgress(frac);
+            ctx.resume();
+          }).catch(function(){});
+        })(i / steps);
+      }
+    }
+    return ctx.startRendering();
+  }
+
+  /* Interleaved signed little-endian PCM for the encoder. 16-bit gets
+     TPDF dither (the DSP works in float, so plain truncation would
+     quantise audibly in quiet passages); 24-bit needs none. */
+  function bufferToPcmBlob(buffer, bps){
+    var channels = buffer.numberOfChannels;
+    var frames = buffer.length;
+    var bytesPerSample = bps / 8;
+    var data = new Uint8Array(frames * channels * bytesPerSample);
+    var chans = [];
+    for (var c = 0; c < channels; c++) chans.push(buffer.getChannelData(c));
+    var max = Math.pow(2, bps - 1);
+    var pos = 0;
+    for (var f = 0; f < frames; f++){
+      for (c = 0; c < channels; c++){
+        var s = chans[c][f];
+        if (bps === 16) s += (Math.random() - Math.random()) / max;
+        var v = Math.round(s * max);
+        if (v > max - 1) v = max - 1;
+        if (v < -max) v = -max;
+        if (v < 0) v += max * 2;
+        data[pos++] = v & 0xFF;
+        data[pos++] = (v >> 8) & 0xFF;
+        if (bps === 24) data[pos++] = (v >> 16) & 0xFF;
+      }
+    }
+    return new Blob([data], { type: "application/octet-stream" });
+  }
+
+  function bufferToWavBlob(buffer, bps){
+    var channels = buffer.numberOfChannels;
+    var frames = buffer.length;
+    var bytesPerFrame = channels * (bps / 8);
+    var header = new ArrayBuffer(44);
+    var dv = new DataView(header);
+    function writeStr(off, s){
+      for (var i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i));
+    }
+    writeStr(0, "RIFF"); dv.setUint32(4, 36 + frames * bytesPerFrame, true);
+    writeStr(8, "WAVE"); writeStr(12, "fmt ");
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+    dv.setUint16(22, channels, true); dv.setUint32(24, buffer.sampleRate, true);
+    dv.setUint32(28, buffer.sampleRate * bytesPerFrame, true);
+    dv.setUint16(32, bytesPerFrame, true); dv.setUint16(34, bps, true);
+    writeStr(36, "data"); dv.setUint32(40, frames * bytesPerFrame, true);
+    return new Blob([header, bufferToPcmBlob(buffer, bps)], { type: "audio/wav" });
+  }
+
+  function downloadBlob(blob, filename){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return url;
+  }
+  function outputName(ext){
+    var name = baseName(curFile ? curFile.name : "audio");
+    if (curExt === ext) name += " (converted)";
+    return name + "." + ext;
+  }
+
+  /* ---------------- FLAC encoder worker (Rillke flac.js) ----------------
+     Self-hosted beside this page, encoder-only build:
+       worker/EmsWorkerProxy.js   (the Worker entry point)
+       worker/FlacEncoder.js      (importScripts'd by the proxy)
+       worker/wasm/flac.encoder.js + flac.encoder.wasm.png
+     Protocol: post {command:'encode', args, outData, fileData}; replies
+     are progress / log / err / done / failed. 'ping' -> 'pong' and
+     'prefetch' warm the wasm up. If the files are not there yet, the
+     page says so clearly and offers WAV instead. */
+  var ENCODER_WORKER = "./worker/EmsWorkerProxy.js";
+  var encoder = {
+    worker: null, state: "checking", // checking | ready | missing
+    encodeHandlers: null, probeTimer: 0, readyTimer: 0
+  };
+  function setEncoderState(state){
+    encoder.state = state;
+    var line = $("encoderLine");
+    line.className = "encoder-line" + (state === "ready" ? " ready" : state === "missing" ? " missing" : "");
+    $("encoderText").textContent =
+      state === "ready" ? t().encoderReady :
+      state === "missing" ? t().encoderMissing : t().encoderChecking;
+    var banner = $("encoderBanner");
+    if (state === "missing"){
+      banner.hidden = false;
+      banner.innerHTML = t().encoderBanner;
+    } else {
+      banner.hidden = true;
+      banner.innerHTML = "";
+    }
+    $("wavBtn").hidden = state !== "missing";
+    updateConvertEnabled();
+  }
+  function updateConvertEnabled(){
+    $("convertBtn").disabled = !curBuffer || converting || encoder.state === "missing";
+    $("wavBtn").disabled = !curBuffer || converting;
+  }
+  function spawnEncoderWorker(){
+    var worker;
+    try { worker = new Worker(ENCODER_WORKER); }
+    catch (e){ setEncoderState("missing"); return null; }
+    encoder.worker = worker;
+    worker.onmessage = function(e){
+      var d = e.data || {};
+      if (d.reply === "pong"){
+        clearTimeout(encoder.probeTimer);
+        // Warm the wasm; a missing file surfaces as an 'err' reply (or a
+        // worker error). No reply means success, so after a short quiet
+        // period we call it ready — a late error still flips it back.
+        try { worker.postMessage({ command: "prefetch" }); } catch (err){}
+        clearTimeout(encoder.readyTimer);
+        encoder.readyTimer = setTimeout(function(){
+          if (encoder.worker === worker && encoder.state === "checking")
+            setEncoderState("ready");
+        }, 1200);
+        return;
+      }
+      if (encoder.encodeHandlers){
+        encoder.encodeHandlers(d);
+        return;
+      }
+      if (d.reply === "err"){
+        clearTimeout(encoder.readyTimer);
+        if (window.console) console.warn("flac.js:", (d.values || []).join("\n"));
+        setEncoderState("missing");
+      }
+    };
+    worker.onerror = function(e){
+      if (window.console) console.warn("flac.js worker error:", e.message || e);
+      clearTimeout(encoder.probeTimer);
+      clearTimeout(encoder.readyTimer);
+      if (encoder.encodeHandlers){
+        var handlers = encoder.encodeHandlers;
+        encoder.encodeHandlers = null;
+        handlers({ reply: "failed", exitCode: 1, values: {} });
+      }
+      // The worker script itself (or FlacEncoder.js) could not load.
+      encoder.worker = null;
+      setEncoderState("missing");
+    };
+    setEncoderState("checking");
+    encoder.probeTimer = setTimeout(function(){
+      if (encoder.worker === worker && encoder.state === "checking"){
+        try { worker.terminate(); } catch (e){}
+        encoder.worker = null;
+        setEncoderState("missing");
+      }
+    }, 6000);
+    try { worker.postMessage({ command: "ping" }); }
+    catch (e){ setEncoderState("missing"); }
+    return worker;
+  }
+
+  /* ---------------- Convert ---------------- */
+  var converting = false;
+  var cancelRequested = false;
+  function setProgress(frac, label){
+    $("progressWrap").hidden = false;
+    $("progressFill").style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + "%";
+    $("progressLabel").textContent = label;
+  }
+  function setConverting(on){
+    converting = on;
+    $("cancelBtn").hidden = !on;
+    updateConvertEnabled();
+  }
+  function showResult(blob, filename, spec){
+    var url = downloadBlob(blob, filename);
+    $("resultName").textContent = filename;
+    $("resultSub").textContent = t().resultSub(fmtSize(blob.size), spec);
+    var link = $("resultLink");
+    link.href = url;
+    link.download = filename;
+    $("resultBox").hidden = false;
+  }
+
+  function encodeFlac(pcmBlob, buffer, bps){
+    return new Promise(function(resolve, reject){
+      var worker = encoder.worker || spawnEncoderWorker();
+      if (!worker){ reject(new Error("encoder-missing")); return; }
+      var tags = collectTags();
+      var args = [
+        "--endian=little",
+        "--sign=signed",
+        "--channels=" + buffer.numberOfChannels,
+        "--bps=" + bps,
+        "--sample-rate=" + buffer.sampleRate,
+        "--force-raw-format",
+        "--no-utf8-convert", // tags below are already UTF-8 (Chinese titles!)
+        "--compression-level-" + $("levelSelect").value
+      ];
+      Object.keys(tags).forEach(function(key){
+        args.push("--tag=" + key + "=" + tags[key]);
+      });
+      args.push("input.raw", "-o", "output.flac");
+      var logLines = [];
+      encoder.encodeHandlers = function(d){
+        if (d.reply === "progress" && d.values && d.values[1] > 0){
+          var frac = d.values[0] / d.values[1];
+          setProgress(0.35 + frac * 0.65, t().encoding(Math.round(frac * 100)));
+        } else if (d.reply === "log" || d.reply === "err"){
+          (d.values || []).forEach(function(line){ logLines.push(line); });
+        } else if (d.reply === "done"){
+          encoder.encodeHandlers = null;
+          var out = d.values && d.values["output.flac"];
+          if (out && out.blob) resolve(out.blob);
+          else reject(new Error("no output"));
+        } else if (d.reply === "failed"){
+          encoder.encodeHandlers = null;
+          if (window.console) console.error("flac.js failed:", logLines.join("\n"));
+          reject(new Error("encode-failed"));
+        }
+      };
+      try {
+        worker.postMessage({
+          command: "encode",
+          args: args,
+          outData: { "output.flac": { MIME: "audio/flac" } },
+          fileData: { "input.raw": pcmBlob }
+        });
+      } catch (e){
+        encoder.encodeHandlers = null;
+        reject(e);
+      }
+    });
+  }
+
+  $("convertBtn").addEventListener("click", function(){
+    if (!curBuffer){ toast(t().noFile); return; }
+    if (converting) return;
+    pausePreview();
+    cancelRequested = false;
+    setConverting(true);
+    $("resultBox").hidden = true;
+    var bps = Number($("bpsSelect").value);
+    setProgress(0, t().preparing);
+    renderProcessed(function(frac){
+      setProgress(frac * 0.35, t().rendering(Math.round(frac * 100)));
+    }).then(function(rendered){
+      if (cancelRequested) throw new Error("cancelled");
+      setProgress(0.35, t().encoding(0));
+      var pcm = bufferToPcmBlob(rendered, bps);
+      return encodeFlac(pcm, rendered, bps).then(function(blob){
+        return { blob: blob, rendered: rendered };
+      });
+    }).then(function(res){
+      setProgress(1, t().done(fmtSize(res.blob.size)));
+      showResult(res.blob, outputName("flac"),
+        fmtRate(res.rendered.sampleRate) + " \u00B7 " + bps + "-bit \u00B7 FLAC");
+      setConverting(false);
+    }).catch(function(err){
+      setConverting(false);
+      if (cancelRequested || (err && err.message === "cancelled")){
+        $("progressWrap").hidden = true;
+        toast(t().cancelled);
+      } else if (err && err.message === "encoder-missing"){
+        setEncoderState("missing");
+        $("progressWrap").hidden = true;
+      } else {
+        $("progressWrap").hidden = true;
+        toast(t().convertError, 6000);
+        if (window.console) console.error(err);
+      }
+    });
+  });
+  $("cancelBtn").addEventListener("click", function(){
+    cancelRequested = true;
+    // The worker has no cancel command; terminate and respawn it.
+    if (encoder.worker){
+      try { encoder.worker.terminate(); } catch (e){}
+      encoder.worker = null;
+    }
+    if (encoder.encodeHandlers){
+      var handlers = encoder.encodeHandlers;
+      encoder.encodeHandlers = null;
+      handlers({ reply: "failed", exitCode: 1, values: {} });
+    }
+    spawnEncoderWorker();
+  });
+  $("wavBtn").addEventListener("click", function(){
+    if (!curBuffer){ toast(t().noFile); return; }
+    if (converting) return;
+    pausePreview();
+    cancelRequested = false;
+    setConverting(true);
+    var bps = Number($("bpsSelect").value);
+    setProgress(0, t().preparing);
+    renderProcessed(function(frac){
+      setProgress(frac, t().rendering(Math.round(frac * 100)));
+    }).then(function(rendered){
+      var blob = bufferToWavBlob(rendered, bps);
+      setProgress(1, t().wavDone);
+      showResult(blob, outputName("wav"),
+        fmtRate(rendered.sampleRate) + " \u00B7 " + bps + "-bit \u00B7 WAV");
+      setConverting(false);
+    }).catch(function(err){
+      setConverting(false);
+      $("progressWrap").hidden = true;
+      toast(t().convertError, 6000);
+      if (window.console) console.error(err);
+    });
+  });
+
+  /* ---------------- Language ---------------- */
+  function setAria(id, label){ var el = $(id); if (el){ el.setAttribute("aria-label", label); el.title = label; } }
+  function applyLang(next){
+    lang = (next === "zh") ? "zh" : "en";
+    var s = t();
+    document.documentElement.lang = lang === "zh" ? "zh-Hant" : "en";
+    document.body.dataset.dropText = s.dropOverlay;
+    $("langEn").classList.toggle("on", lang === "en");
+    $("langZh").classList.toggle("on", lang === "zh");
+    $("langEn").setAttribute("aria-pressed", String(lang === "en"));
+    $("langZh").setAttribute("aria-pressed", String(lang === "zh"));
+    $("sourceCard").setAttribute("aria-label", s.source);
+    $("sourceTitle").textContent = s.source;
+    $("dropTitle").textContent = s.dropTitle;
+    $("dropDesc").textContent = s.dropDesc;
+    $("dropFormats").textContent = s.dropFormats;
+    $("changeLabel").textContent = s.changeFile;
+    $("metaTitle").textContent = s.metaTitle;
+    $("metaNote").textContent = s.metaNote;
+    $("lblTitle").textContent = s.fTitle;
+    $("lblArtist").textContent = s.fArtist;
+    $("lblAlbum").textContent = s.fAlbum;
+    $("lblTrack").textContent = s.fTrack;
+    $("lblDate").textContent = s.fDate;
+    $("lblGenre").textContent = s.fGenre;
+    $("effectsCard").setAttribute("aria-label", s.effects);
+    $("effectsTitle").textContent = s.effects;
+    $("enhancerDesc").textContent = s.enhancerDesc;
+    $("hpfDesc").textContent = s.hpfDesc;
+    $("lpfDesc").textContent = s.lpfDesc;
+    $("megaDesc").textContent = s.megaDesc;
+    $("megaModeSeg").setAttribute("aria-label", s.megaModeLabel);
+    $("megaModeMega").textContent = s.megaBass;
+    $("megaModeGroove").textContent = s.groove;
+    $("megaSlider").setAttribute("aria-label", s.megaAmt);
+    [["enhancerSwitchLabel","enhancerSwitchSr","enhancerToggle",s.toggleEnhancer],
+     ["hpfSwitchLabel","hpfSwitchSr","hpfToggle",s.toggleHpf],
+     ["lpfSwitchLabel","lpfSwitchSr","lpfToggle",s.toggleLpf],
+     ["megaSwitchLabel","megaSwitchSr","megaToggle",s.toggleMega]].forEach(function(row){
+      $(row[0]).title = row[3]; $(row[1]).textContent = row[3];
+      $(row[2]).setAttribute("aria-label", row[3]);
+    });
+    $("enhancerSlider").setAttribute("aria-label", s.enhancerAmt);
+    $("hpfSlider").setAttribute("aria-label", s.hpfCutoff);
+    $("lpfSlider").setAttribute("aria-label", s.lpfCutoff);
+    $("previewCard").setAttribute("aria-label", s.preview);
+    $("previewTitle").textContent = s.preview;
+    setAria("playBtn", s.playPause);
+    $("seek").setAttribute("aria-label", s.seek);
+    $("volume").setAttribute("aria-label", s.volume);
+    $("bypassLabel").textContent = s.bypass;
+    $("loopLabel").textContent = s.loop;
+    $("previewNote").textContent = s.previewNote;
+    $("convertCard").setAttribute("aria-label", s.convert);
+    $("convertTitle").textContent = s.convert;
+    $("bpsLabel").textContent = s.bps;
+    $("levelLabel").textContent = s.level;
+    var lvl = $("levelSelect");
+    lvl.options[0].textContent = s.level0;
+    lvl.options[1].textContent = s.level5;
+    lvl.options[2].textContent = s.level8;
+    $("convertLabel").textContent = s.convertBtn;
+    $("cancelLabel").textContent = s.cancel;
+    $("wavLabel").textContent = s.wavInstead;
+    $("resultLabel").textContent = s.downloadAgain;
+    refreshFx();
+    fillTagFields();
+    setEncoderState(encoder.state);
+  }
+  $("langEn").addEventListener("click", function(){ applyLang("en"); });
+  $("langZh").addEventListener("click", function(){ applyLang("zh"); });
+
+  /* ---------------- Init ---------------- */
+  applyLang(detectLang());
+  updateSeekUI();
+  spawnEncoderWorker();
+})();
+</script>
+</body>
+</html>

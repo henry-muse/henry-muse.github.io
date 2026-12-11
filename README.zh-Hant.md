@@ -24,11 +24,13 @@
 - **New Rally-X visualizer** — 原版俯視樣：橙色路網、綠色草地磚、藍色玩家車，後面三架紅車追住。路線隨機生成，藍車喺路口隨機揀路跑，煙量跟住低音，燻到敵車會減速。會顯示分數同 stage，冇 smoke meter，冇雷達小地圖。角色同旗仔跟返原版 CAST 圖：藍色 MY CAR、紅色 RED CAR、黃旗 checkpoint、紅字 S special 同 L lucky 旗、石頭（危險）、黃色煙霧。淨係敵車靠近先放煙，唔係長期噴。
 - **全螢幕 visualizer overlay** — 全螢幕嗰陣下面有條好似睇片咁嘅 overlay：歌名、進度條加現時／總時間、上一首／播放暫停／下一首掣、音量，仲有 Rainbow Disco、Rainbow Border 同換款式。郁滑鼠或者㩒下螢幕就出嚟，播緊歌唔郁 4 秒自動收埋。
 - **Pac-Man visualizer** — Pac-Man 喺霓虹迷宮食豆、食鬼，食到大力丸啲鬼會變藍驚青。迷宮每次隨機生成，同放屁車一樣玩法，唔再係固定迷宮喺度轉圈。
+- **FLAC 轉換器** — 獨立網頁 https://henry-muse.github.io/converter/，用同一堆 DSP 效果（Sound Enhancer、brick-wall 濾波器、Mega Bass／Groove）處理音樂檔再出返 FLAC，有實時 preview，仲會抄返原本檔案嘅文字 tag。
 
 ## 授權
 
 - **呢個播放器（`index.html`）** — 由 Muse 製作，暫時未揀授權條款。
 - **DSD 解碼器（`vendor/decode-dsd.js`）** — 嚟自 audiojs 嘅 `@audio/decode-dsd` v1.0.0，MIT 授權，版權所有 (c) 2025 audiojs。完整授權條文喺 `vendor/LICENSE`。解碼器係由原本嘅 source bundle 出嚟，除咗將佢變成瀏覽器 global（`window.DecodeDSD`）之外冇改過。
+- **FLAC 編碼器（`converter/worker/`）** — 嚟自 [Rillke/flac.js](https://github.com/Rillke/flac.js)（FLAC 1.5.0 嘅 Emscripten 版本），FLAC 轉換器用佢嚟編碼。嗰個 project 入面最嚴格嘅授權係 GNU General Public License 第 3 版，完整授權條文喺 `converter/LICENSE-flac.js.md`，source 喺 https://github.com/Rillke/flac.js。`FlacEncoder.js` 只係改咗指向 encoder-only 版本（`wasm/flac.encoder.js`／`wasm/flac.encoder.wasm.png`）。WASM 檔案係用 base64 擺喺 `wasm/flac.encoder.wasm.png` 入面，因為上傳工具只處理到 UTF-8 文字，`FlacEncoder.js` 喺 runtime 會解返做 bytes。
 - **iPad Pro Speaker DSP** — 獨立開關掣（預設關閉，訊號鏈最尾，喺濾波器同 Sound Enhancer 之後），用軟件模擬 iPad Pro 喇叭 DSP：方向感應分頻（直向 320 Hz／橫向 240 Hz）、虛擬低音同響度等化、低頻壓縮加振膜保護、串音消除拉闊音場。仲有自己嘅全螢幕按鈕，轉機身嗰陣唔會覺得古怪。注意：瀏覽器只出立體聲，所以呢個係軟件模擬，唔係四隻硬件喇叭。
 
 ## 點樣用
