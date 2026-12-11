@@ -208,6 +208,81 @@
   .switch input:checked::after{transform:translateX(22px)}
   .switch input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
+  /* ---------- iPad Pro Speaker DSP ---------- */
+  .dsp-stage{display:flex;flex-direction:column;align-items:center;gap:14px;margin:12px 0 4px}
+  .device{
+    position:relative;width:196px;aspect-ratio:3/4.1;max-width:88%;
+    border:2px solid rgba(147,197,253,.45);border-radius:30px;
+    background:linear-gradient(160deg,#16263f,#0a1424 60%,#0d1a2e);
+    box-shadow:0 18px 44px rgba(0,0,0,.5), inset 0 0 0 5px rgba(255,255,255,.03);
+    transition:width .45s ease,aspect-ratio .45s ease;
+  }
+  .device.landscape{width:330px;aspect-ratio:4.1/3}
+  .dsp-screen{
+    position:absolute;inset:15% 13%;border-radius:16px;border:1px solid var(--line);
+    background:radial-gradient(120% 120% at 50% 0%,rgba(56,189,248,.22),rgba(7,11,20,.65));
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    padding:10px;text-align:center;overflow:hidden;
+  }
+  .dsp-up{font-size:19px;color:var(--accent3);line-height:1}
+  .dsp-now{font-weight:800;font-size:14px;line-height:1.25;overflow-wrap:anywhere;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .dsp-route{font-size:11px;color:var(--muted);line-height:1.4}
+  .spk{
+    position:absolute;width:42px;height:42px;border-radius:50%;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;line-height:1.05;z-index:2;
+    background:radial-gradient(circle at 38% 34%,#33506f,#101d30 72%);
+    border:1.5px solid rgba(147,197,253,.4);color:var(--muted);
+    transition:box-shadow .3s,color .3s,border-color .3s;
+  }
+  .spk b{font-size:11px;letter-spacing:.04em}
+  .spk small{font-size:9.5px;font-weight:800;opacity:.85}
+  .spk.tl{top:10px;left:10px}.spk.tr{top:10px;right:10px}
+  .spk.bl{bottom:10px;left:10px}.spk.br{bottom:10px;right:10px}
+  .fx.dsp-on .spk.hf{color:#e0f2fe;border-color:var(--accent);
+    box-shadow:0 0 0 3px rgba(56,189,248,.22),0 0 22px rgba(56,189,248,.75)}
+  .fx.dsp-on .spk.lf{color:#fef3c7;border-color:#f59e0b;
+    box-shadow:0 0 0 3px rgba(245,158,11,.2),0 0 22px rgba(245,158,11,.65)}
+  .fx.dsp-off .device{opacity:.55;filter:saturate(.45)}
+  .dsp-readouts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+  .fx:fullscreen .dsp-readouts{grid-template-columns:repeat(4,minmax(0,1fr))}
+  @media(max-width:560px){.fx:fullscreen .dsp-readouts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .ro{min-width:0;background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:center}
+  .ro span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);font-weight:700;overflow-wrap:anywhere}
+  .ro strong{display:block;margin-top:3px;font-size:14px;color:var(--accent3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  ul.dsp-mech{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media(max-width:560px){ul.dsp-mech{grid-template-columns:1fr}}
+  ul.dsp-mech li{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:12px;padding:9px 11px}
+  ul.dsp-mech b{display:block;font-size:12.5px;margin-bottom:3px}
+  ul.dsp-mech span{font-size:11.5px;color:var(--muted);line-height:1.45}
+  .dsp-note{color:var(--faint)!important;font-size:11.5px!important}
+  .dsp-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .dsp-osd{display:none}
+  #dspExitBtn{display:none}
+  .fx:fullscreen{background:linear-gradient(170deg,#0b1626,#050a14);overflow-y:auto;
+    padding:22px 22px calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .fx:fullscreen .device{width:min(350px,80vw)}
+  .fx:fullscreen .device.landscape{width:min(660px,90vw)}
+  .fx:fullscreen .dsp-now{font-size:19px}
+  .fx:fullscreen .dsp-route{font-size:13px}
+  .fx:fullscreen .spk{width:56px;height:56px}
+  .fx:fullscreen .spk b{font-size:14px}.fx:fullscreen .spk small{font-size:11px}
+  .fx:fullscreen #dspExitBtn{display:inline-flex}
+  .fx:fullscreen #dspFsBtn{display:none}
+  .fx:fullscreen .fx-body{display:flex;flex-direction:column}
+  .fx:fullscreen #dspDesc{order:0}
+  .fx:fullscreen .dsp-stage{order:1}
+  .fx:fullscreen .dsp-osd{order:2}
+  .fx:fullscreen .dsp-actions{order:3}
+  .fx:fullscreen ul.dsp-mech{order:4}
+  .fx:fullscreen .dsp-note{order:5}
+  .fx:fullscreen .dsp-osd{
+    display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:16px;
+    background:rgba(10,18,32,.85);border:1px solid var(--line2);border-radius:16px;padding:10px 12px;
+  }
+  .fx:fullscreen .dsp-osd .play{width:54px;height:54px}
+  .fx:fullscreen .dsp-osd .play svg{width:26px;height:26px}
+
   .toast{
     position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
     transform:translate(-50%,20px);z-index:70;background:#16233c;border:1px solid var(--line2);
@@ -389,6 +464,58 @@
           <div class="ticks"><span>7 kHz</span><span>20 kHz</span></div>
         </div>
       </div>
+
+      <div class="fx dsp-off" id="fxDsp">
+        <div class="fx-top">
+          <h3>iPad Pro Speaker DSP</h3>
+          <span class="fx-val" id="dspStateVal">Off</span>
+          <label class="switch" id="dspSwitchLabel" title="Toggle iPad Pro Speaker DSP">
+            <span class="sr" id="dspSwitchSr">Toggle iPad Pro Speaker DSP</span>
+            <input type="checkbox" id="dspToggle" aria-label="Toggle iPad Pro Speaker DSP" />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p id="dspDesc"></p>
+          <div class="dsp-stage">
+            <div class="device" id="dspDevice" aria-hidden="true">
+              <div class="spk hf tl"><b>HF</b><small>L</small></div>
+              <div class="spk hf tr"><b>HF</b><small>R</small></div>
+              <div class="spk lf bl"><b>LF</b><small>L</small></div>
+              <div class="spk lf br"><b>LF</b><small>R</small></div>
+              <div class="dsp-screen">
+                <div class="dsp-up">&#8593;</div>
+                <div class="dsp-now" id="dspNowTitle">No track selected</div>
+                <div class="dsp-route" id="dspRoute"></div>
+              </div>
+            </div>
+            <div class="dsp-readouts">
+              <div class="ro"><span id="roOrientLabel">Orientation</span><strong id="roOrient">—</strong></div>
+              <div class="ro"><span id="roCrossLabel">Crossover</span><strong id="roCross">—</strong></div>
+              <div class="ro"><span id="roLoudLabel">Loudness EQ</span><strong id="roLoud">+0.0 dB</strong></div>
+              <div class="ro"><span id="roLimitLabel">Limiter</span><strong id="roLimit">—</strong></div>
+            </div>
+          </div>
+          <ul class="dsp-mech" id="dspMech"></ul>
+          <p class="dsp-note" id="dspNote"></p>
+          <div class="dsp-actions">
+            <button class="pill" id="dspFsBtn">
+              <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg><span id="dspFsLabel">Fullscreen</span>
+            </button>
+            <button class="pill" id="dspRotateBtn">
+              <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg><span id="dspRotateLabel">Simulate rotation</span>
+            </button>
+            <button class="pill" id="dspExitBtn"><span id="dspExitLabel">Exit fullscreen</span></button>
+          </div>
+          <div class="dsp-osd">
+            <button class="ctl" id="dspPrev" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+            <button class="play" id="dspPlay" aria-label="Play / Pause"><svg id="dspPlayIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+            <button class="ctl" id="dspNext" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+            <input class="seek osd-seek" id="dspSeek" type="range" min="0" max="1000" value="0" aria-label="Seek" />
+            <input class="osd-vol" id="dspVolume" type="range" min="0" max="100" value="85" aria-label="Volume" />
+          </div>
+        </div>
+      </div>
     </section>
   </div>
 </div>
@@ -446,6 +573,22 @@
       apeError:function(name){ return "This browser can't decode APE (\u201C" + name + "\u201D). Try converting it to FLAC first."; },
       playError:function(name){ return "Couldn't play \u201C" + name + "\u201D \u2014 the format may be unsupported or the file damaged."; },
       fsDenied:"This browser won't allow fullscreen.",
+      dspDesc:"Four-speaker DSP simulation: orientation-aware crossover (bass from all four corners, mids & highs from the top pair), virtual bass + loudness EQ, multiband compression with excursion limiting, and crosstalk cancellation for a wider stage. Fully independent of Sound Enhancer and the brick-wall filters — it sits last in the chain, like the real hardware.",
+      dspNote:"Browsers output stereo, so this simulates the processing in Web Audio rather than driving four hardware speakers. Rotate the device (or use Simulate rotation) and watch the channel routing follow.",
+      toggleDsp:"Toggle iPad Pro Speaker DSP", dspOn:"On", dspOff:"Off",
+      dspOnToast:"iPad Pro Speaker DSP: On", dspOffToast:"iPad Pro Speaker DSP: Off",
+      dspSimulate:"Simulate rotation", dspAuto:"Auto",
+      roOrient:"Orientation", roCross:"Crossover", roLoud:"Loudness EQ", roLimit:"Limiter",
+      orient0:"Portrait 0\u00B0", orient90:"Landscape 90\u00B0",
+      orient180:"Upside down 180\u00B0", orient270:"Landscape 270\u00B0",
+      dspRouteNormal:"Top pair: mids & highs \u00B7 all four: bass \u00B7 L \u2192 left, R \u2192 right",
+      dspRouteSwap:"Channels remapped for this orientation \u00B7 top pair: mids & highs \u00B7 all four: bass",
+      dspMech:[
+        ["1 \u00B7 Orientation crossover","Screen orientation sets the crossover (320 Hz portrait / 240 Hz landscape), sends bass to all four corners and mids & highs to the top pair, and remaps L/R when the device is upside down."],
+        ["2 \u00B7 Virtual bass + loudness","A harmonic generator adds overtones of deep bass the small drivers can't reproduce, so your brain fills in the fundamental. At low volume, bass and treble lift automatically (equal-loudness compensation)."],
+        ["3 \u00B7 Compression + excursion limiter","The bass band is compressed so peaks don't swamp the mids, and a fast final limiter models driver excursion protection \u2014 loud, but no bottoming-out distortion."],
+        ["4 \u00B7 Spatial + crosstalk cancellation","A delayed, inverted copy of each channel cancels part of what the opposite ear hears, widening the stage beyond the device's physical width."]
+      ],
       vizModes:["Spectrum Bars","Bars + Wave","Alchemy Plasma","Oscilloscope","OIIA Spinning Cat","3D Disco Ball"]
     },
     zh: {
@@ -481,6 +624,22 @@
       apeError:function(name){ return "呢個瀏覽器解唔到 APE 格式（「" + name + "」）。可以先轉做 FLAC 再播。"; },
       playError:function(name){ return "播唔到「" + name + "」，可能係格式唔支援或者檔案損壞。"; },
       fsDenied:"呢個瀏覽器唔俾全螢幕。",
+      dspDesc:"四喇叭 DSP 模擬：方向感應分頻（四角一齊出低頻、上面一對出中高頻）、虛擬低音＋響度等化、多頻段壓縮＋振膜衝程限制、同串音消除拉闊音場。同 Sound Enhancer、Brick Wall 濾波完全獨立，訊號鏈入面排最尾，好似真硬件咁。",
+      dspNote:"瀏覽器只輸出立體聲，所以呢個係用 Web Audio 模擬處理，唔係直接推動四個硬件喇叭。轉下部機（或者撳「模擬旋轉」），睇住聲道分配點跟住變。",
+      toggleDsp:"開關 iPad Pro Speaker DSP", dspOn:"開", dspOff:"關",
+      dspOnToast:"iPad Pro Speaker DSP：開", dspOffToast:"iPad Pro Speaker DSP：關",
+      dspSimulate:"模擬旋轉", dspAuto:"自動",
+      roOrient:"方向", roCross:"分頻點", roLoud:"響度等化", roLimit:"限幅器",
+      orient0:"直向 0\u00B0", orient90:"橫向 90\u00B0",
+      orient180:"倒轉 180\u00B0", orient270:"橫向 270\u00B0",
+      dspRouteNormal:"上面一對：中高頻 \u00B7 四角：低頻 \u00B7 L \u2192 左、R \u2192 右",
+      dspRouteSwap:"聲道已按方向重新映射 \u00B7 上面一對：中高頻 \u00B7 四角：低頻",
+      dspMech:[
+        ["1 \u00B7 方向感應分頻","畫面方向決定分頻點（直向 320 Hz／橫向 240 Hz），低頻四角一齊出，中高頻交俾上面一對；倒轉部機嗰陣左右聲道自動重新映射。"],
+        ["2 \u00B7 虛擬低音＋響度等化","諧波生成器加入細單體出唔到嘅深低音諧波，大腦自動「腦補」返基頻；細聲嗰陣自動提升低音同高音（等響度補償）。"],
+        ["3 \u00B7 壓縮＋振膜保護","低頻段先壓縮，峰值唔會遮住人聲；最尾有快速限幅器模擬振膜衝程保護——大聲得嚟唔會打底破音。"],
+        ["4 \u00B7 空間音訊＋串音消除","將每個聲道延遲兼反相少量混入對面，抵消對面隻耳聽到嘅串擾，音場拉闊到超越機身物理寬度。"]
+      ],
       vizModes:["頻譜柱","頻譜柱 + 波形","Alchemy 電漿","示波器","OIIA 旋轉貓","3D Disco 波"]
     }
   };
@@ -549,6 +708,15 @@
     $("enhancerSlider").setAttribute("aria-label", s.enhancerAmt);
     $("hpfSlider").setAttribute("aria-label", s.hpfCutoff);
     $("lpfSlider").setAttribute("aria-label", s.lpfCutoff);
+    $("dspFsLabel").textContent = s.fullscreen;
+    $("dspExitLabel").textContent = s.exitFullscreen;
+    $("dspSeek").setAttribute("aria-label", s.seek);
+    $("dspVolume").setAttribute("aria-label", s.volume);
+    $("dspPrev").setAttribute("aria-label", s.prev);
+    $("dspPlay").setAttribute("aria-label", s.playPause);
+    $("dspNext").setAttribute("aria-label", s.next);
+    if (typeof updateDspText === "function") updateDspText();
+    if (typeof applyDsp === "function") applyDsp(false);
     // Repeat title reflects current state in the new language
     $("repeatBtn").title = s.repeat + ": " + [s.repeatOff, s.repeatAll, s.repeatOne][repeat];
     if (typeof renderPlaylist === "function") renderPlaylist();
@@ -597,9 +765,13 @@
     analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.82;
     gainNode = actx.createGain();
     node.connect(bassNode); bassNode.connect(midNode); midNode.connect(trebleNode);
-    trebleNode.connect(makeupNode); makeupNode.connect(analyser);
+    trebleNode.connect(makeupNode);
+    // Speaker DSP sits last, like the hardware: ... -> enhancer -> DSP -> out
+    var dspOut = buildDsp();
+    makeupNode.connect(dspNodes.in);
+    dspOut.connect(analyser);
     analyser.connect(gainNode); gainNode.connect(actx.destination);
-    applyVolume(); applyEffects(true);
+    applyVolume(); applyEffects(true); applyDsp(true);
   }
 
   function ramp(param, value, instant){
@@ -641,11 +813,13 @@
   function applyVolume(){
     var v = Number($("volume").value);
     $("osdVolume").value = v;
+    $("dspVolume").value = v;
     if (gainNode) ramp(gainNode.gain, Math.pow(v / 100, 1.6), false);
     else audio.volume = v / 100;
     $("volIcon").innerHTML = v === 0
       ? '<path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4L13.8 12l-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4L16.6 12z"/>'
       : '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/>';
+    if (typeof applyDsp === "function") applyDsp(false); // loudness EQ follows volume
   }
   $("volume").addEventListener("input", function(){ lastVolume = Number(this.value) || lastVolume; applyVolume(); });
   $("osdVolume").addEventListener("input", function(){ $("volume").value = this.value; lastVolume = Number(this.value) || lastVolume; applyVolume(); });
@@ -654,6 +828,254 @@
     else $("volume").value = lastVolume || 85;
     applyVolume();
   });
+
+  /* ---------------- iPad Pro Speaker DSP (simulation) ----------------
+     Independent of Sound Enhancer / HPF / LPF; sits last in the chain.
+     A dry bypass and a wet DSP path crossfade, so toggling never clicks
+     and "off" is truly transparent. Wet path:
+       loudness EQ -> presence -> split L/R
+         top pair:    highpass(crossover) --------------------> channel bus
+         bottom pair: lowpass(850Hz) + 0.4ms delay, low gain -> channel bus
+         all four:    mono lowpass(crossover), bass-band compression
+                      + virtual-bass harmonics ----------------> both outs
+         crosstalk:   each bus, delayed 0.28ms, inverted -----> opposite out
+       channel routing matrix (L/R remap) -> excursion limiter -> out */
+  var dspNodes = null;
+  var dspOrientOverride = null; // null = follow the device, else 0/90/180/270
+
+  function dspParams(angle){
+    if (angle === 90)  return { portrait:false, crossover:240, presence:3.2, bottom:0.16, xt:-0.20, swap:false };
+    if (angle === 180) return { portrait:true,  crossover:320, presence:2.2, bottom:0.22, xt:-0.14, swap:true };
+    if (angle === 270) return { portrait:false, crossover:240, presence:3.2, bottom:0.16, xt:-0.20, swap:true };
+    return                    { portrait:true,  crossover:320, presence:2.2, bottom:0.22, xt:-0.14, swap:false };
+  }
+  function detectedAngle(){
+    var a = null;
+    if (window.screen && screen.orientation && typeof screen.orientation.angle === "number")
+      a = screen.orientation.angle;
+    else if (typeof window.orientation === "number") a = window.orientation;
+    if (a == null) return window.innerWidth > window.innerHeight ? 90 : 0;
+    a = ((Math.round(a / 90) * 90) % 360 + 360) % 360;
+    // Desktop browsers report 0 even in a wide window; trust the aspect there.
+    if (a === 0 && window.innerWidth > window.innerHeight * 1.25 &&
+        !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || "")) return 90;
+    return a;
+  }
+  function effectiveAngle(){
+    return dspOrientOverride == null ? detectedAngle() : dspOrientOverride;
+  }
+  function orientLabel(angle){
+    var s = t();
+    return angle === 90 ? s.orient90 : angle === 180 ? s.orient180
+         : angle === 270 ? s.orient270 : s.orient0;
+  }
+
+  function buildDsp(){
+    if (dspNodes) return dspNodes.out;
+    var n = {};
+    function gain(v){ var g = actx.createGain(); g.gain.value = v; return g; }
+    function biquad(type, freq, q){
+      var f = actx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+      if (q != null) f.Q.value = q; return f;
+    }
+    n.in = gain(1); n.bypass = gain(1); n.wet = gain(0); n.out = gain(1);
+    n.in.connect(n.bypass); n.bypass.connect(n.out);
+
+    // 2. Loudness compensation + presence (top-pair voicing)
+    n.loudBass = biquad("lowshelf", 150);
+    n.loudTreble = biquad("highshelf", 7000);
+    n.presence = biquad("highshelf", 6000);
+    n.in.connect(n.loudBass); n.loudBass.connect(n.loudTreble);
+    n.loudTreble.connect(n.presence);
+
+    var splitter = actx.createChannelSplitter(2);
+    var merger = actx.createChannelMerger(2);
+    n.presence.connect(splitter);
+    n.outL = gain(1); n.outR = gain(1);
+    n.outL.connect(merger, 0, 0); n.outR.connect(merger, 0, 1);
+
+    // 1. Orientation crossover: top pair mids/highs, bottom pair low-mids
+    n.highL = biquad("highpass", 320, 0.7071);
+    n.highR = biquad("highpass", 320, 0.7071);
+    n.busL = gain(1); n.busR = gain(1);
+    splitter.connect(n.highL, 0); n.highL.connect(n.busL);
+    splitter.connect(n.highR, 1); n.highR.connect(n.busR);
+    n.bottomGainL = gain(0.22); n.bottomGainR = gain(0.22);
+    [0, 1].forEach(function(ch){
+      var lp = biquad("lowpass", 850, 0.7071);
+      var dly = actx.createDelay(0.01); dly.delayTime.value = 0.0004;
+      splitter.connect(lp, ch); lp.connect(dly);
+      dly.connect(ch === 0 ? n.bottomGainL : n.bottomGainR);
+    });
+    n.bottomGainL.connect(n.busL); n.bottomGainR.connect(n.busR);
+
+    // Channel routing matrix: L/R remap when the device is flipped
+    n.routeLL = gain(0.92); n.routeLR = gain(0);
+    n.routeRL = gain(0);    n.routeRR = gain(0.92);
+    n.busL.connect(n.routeLL); n.routeLL.connect(n.outL);
+    n.busL.connect(n.routeLR); n.routeLR.connect(n.outR);
+    n.busR.connect(n.routeRL); n.routeRL.connect(n.outL);
+    n.busR.connect(n.routeRR); n.routeRR.connect(n.outR);
+
+    // 4. Crosstalk cancellation: delayed, inverted copy to the opposite side
+    n.xtGainL = gain(-0.14); n.xtGainR = gain(-0.14);
+    var xtDelayL = actx.createDelay(0.01); xtDelayL.delayTime.value = 0.00028;
+    var xtDelayR = actx.createDelay(0.01); xtDelayR.delayTime.value = 0.00028;
+    n.busL.connect(xtDelayL); xtDelayL.connect(n.xtGainL); n.xtGainL.connect(n.outR);
+    n.busR.connect(xtDelayR); xtDelayR.connect(n.xtGainR); n.xtGainR.connect(n.outL);
+
+    // 1+3. Bass from all four corners: mono sum, bass-band compression
+    n.lowIn = gain(0.5);
+    splitter.connect(n.lowIn, 0); splitter.connect(n.lowIn, 1);
+    n.lowComp = actx.createDynamicsCompressor();
+    n.lowComp.threshold.value = -20; n.lowComp.knee.value = 18;
+    n.lowComp.ratio.value = 3.5; n.lowComp.attack.value = 0.01;
+    n.lowComp.release.value = 0.2;
+    n.lowLp = biquad("lowpass", 320, 0.7071);
+    n.lowGain = gain(1.0);
+    n.lowIn.connect(n.lowComp); n.lowComp.connect(n.lowLp);
+    n.lowLp.connect(n.lowGain);
+    n.lowGain.connect(n.outL); n.lowGain.connect(n.outR);
+
+    // 2. Virtual bass: harmonics of the deep-bass fundamental
+    var vbLp = biquad("lowpass", 140, 0.7071);
+    var shaper = actx.createWaveShaper();
+    var curve = new Float32Array(1024);
+    for (var i = 0; i < 1024; i++){
+      var x = i / 512 - 1;
+      curve[i] = Math.tanh(2.6 * x) * 0.82;
+    }
+    shaper.curve = curve; shaper.oversample = "2x";
+    var vbBp = biquad("bandpass", 300, 0.7);
+    n.vbGain = gain(0.3);
+    n.lowLp.connect(vbLp); vbLp.connect(shaper); shaper.connect(vbBp);
+    vbBp.connect(n.vbGain);
+    n.vbGain.connect(n.outL); n.vbGain.connect(n.outR);
+
+    // 3. Excursion limiter: fast, high-ratio final protection
+    n.limiter = actx.createDynamicsCompressor();
+    n.limiter.threshold.value = -4; n.limiter.knee.value = 6;
+    n.limiter.ratio.value = 12; n.limiter.attack.value = 0.003;
+    n.limiter.release.value = 0.18;
+    merger.connect(n.limiter); n.limiter.connect(n.wet); n.wet.connect(n.out);
+
+    dspNodes = n;
+    return n.out;
+  }
+
+  function loudnessAmt(on){
+    if (!on) return 0;
+    var v = Number($("volume").value) / 100;
+    return Math.max(0, Math.min(1, (0.9 - v) / 0.9));
+  }
+
+  function updateDspText(){
+    var s = t();
+    $("dspDesc").textContent = s.dspDesc;
+    $("dspNote").textContent = s.dspNote;
+    $("dspSwitchLabel").title = s.toggleDsp;
+    $("dspSwitchSr").textContent = s.toggleDsp;
+    $("dspToggle").setAttribute("aria-label", s.toggleDsp);
+    $("roOrientLabel").textContent = s.roOrient;
+    $("roCrossLabel").textContent = s.roCross;
+    $("roLoudLabel").textContent = s.roLoud;
+    $("roLimitLabel").textContent = s.roLimit;
+    var mech = $("dspMech"); mech.innerHTML = "";
+    s.dspMech.forEach(function(item){
+      var li = document.createElement("li");
+      var b = document.createElement("b"); b.textContent = item[0];
+      var span = document.createElement("span"); span.textContent = item[1];
+      li.appendChild(b); li.appendChild(span); mech.appendChild(li);
+    });
+  }
+
+  function applyDsp(instant){
+    var on = $("dspToggle").checked;
+    var angle = effectiveAngle();
+    var p = dspParams(angle);
+    var s = t();
+    $("fxDsp").classList.toggle("dsp-on", on);
+    $("fxDsp").classList.toggle("dsp-off", !on);
+    $("dspStateVal").textContent = on ? s.dspOn : s.dspOff;
+    $("dspDevice").classList.toggle("landscape", !p.portrait);
+    $("roOrient").textContent = orientLabel(angle) +
+      (dspOrientOverride == null ? " \u00B7 " + s.dspAuto : "");
+    $("roCross").textContent = p.crossover + " Hz";
+    $("roLoud").textContent = "+" + (loudnessAmt(on) * 7).toFixed(1) + " dB";
+    if (!on) $("roLimit").textContent = "\u2014";
+    $("dspRoute").textContent = p.swap ? s.dspRouteSwap : s.dspRouteNormal;
+    $("dspRotateLabel").textContent = s.dspSimulate + ": " +
+      (dspOrientOverride == null ? s.dspAuto : dspOrientOverride + "\u00B0");
+    if (!dspNodes) return;
+    var n = dspNodes, amt = loudnessAmt(on);
+    ramp(n.bypass.gain, on ? 0 : 1, instant);
+    ramp(n.wet.gain, on ? 0.95 : 0, instant);
+    ramp(n.highL.frequency, p.crossover, instant);
+    ramp(n.highR.frequency, p.crossover, instant);
+    ramp(n.lowLp.frequency, p.crossover, instant);
+    ramp(n.presence.gain, p.presence, instant);
+    ramp(n.bottomGainL.gain, p.bottom, instant);
+    ramp(n.bottomGainR.gain, p.bottom, instant);
+    ramp(n.xtGainL.gain, p.xt, instant);
+    ramp(n.xtGainR.gain, p.xt, instant);
+    ramp(n.routeLL.gain, p.swap ? 0 : 0.92, instant);
+    ramp(n.routeRR.gain, p.swap ? 0 : 0.92, instant);
+    ramp(n.routeLR.gain, p.swap ? 0.92 : 0, instant);
+    ramp(n.routeRL.gain, p.swap ? 0.92 : 0, instant);
+    ramp(n.loudBass.gain, amt * 7, instant);
+    ramp(n.loudTreble.gain, amt * 5, instant);
+  }
+
+  $("dspToggle").addEventListener("change", function(){
+    if (this.checked) ensureAudioGraph();
+    applyDsp(false);
+    toast(this.checked ? t().dspOnToast : t().dspOffToast);
+  });
+  $("dspRotateBtn").addEventListener("click", function(){
+    var order = [null, 0, 90, 180, 270];
+    var i = order.indexOf(dspOrientOverride);
+    dspOrientOverride = order[(i + 1) % order.length];
+    if ($("dspToggle").checked) ensureAudioGraph();
+    applyDsp(false);
+    toast(orientLabel(effectiveAngle()) +
+      (dspOrientOverride == null ? " \u00B7 " + t().dspAuto : ""));
+  });
+  $("dspFsBtn").addEventListener("click", function(){
+    var el = $("fxDsp");
+    var p = el.requestFullscreen ? el.requestFullscreen()
+          : (el.webkitRequestFullscreen && el.webkitRequestFullscreen());
+    if (p && p.catch) p.catch(function(){ toast(t().fsDenied); });
+  });
+  $("dspExitBtn").addEventListener("click", function(){
+    if (document.fullscreenElement) document.exitFullscreen();
+  });
+  $("dspVolume").addEventListener("input", function(){
+    $("volume").value = this.value;
+    lastVolume = Number(this.value) || lastVolume;
+    applyVolume();
+  });
+
+  // Follow real rotation; fullscreen makes turning the device feel natural,
+  // and the routing / crossover follow the new orientation automatically.
+  var dspResizeTimer = null;
+  function onOrientationMaybeChanged(){
+    if (dspOrientOverride != null) return;
+    clearTimeout(dspResizeTimer);
+    dspResizeTimer = setTimeout(function(){ applyDsp(false); }, 60);
+  }
+  window.addEventListener("resize", onOrientationMaybeChanged);
+  window.addEventListener("orientationchange", onOrientationMaybeChanged);
+  if (window.screen && screen.orientation && screen.orientation.addEventListener)
+    screen.orientation.addEventListener("change", onOrientationMaybeChanged);
+
+  // Limiter gain-reduction readout
+  setInterval(function(){
+    if (!dspNodes || !$("dspToggle").checked) return;
+    var r = dspNodes.limiter.reduction;
+    if (r && typeof r === "object") r = r.value;
+    if (typeof r === "number" && r > -0.05) r = 0;
+    $("roLimit").textContent = (typeof r === "number" ? r.toFixed(1) : "0.0") + " dB";
+  }, 250);
 
   /* ---------------- Helpers ---------------- */
   function fmt(sec){
@@ -860,8 +1282,14 @@
 
   $("playBtn").addEventListener("click", togglePlay);
   $("osdPlay").addEventListener("click", togglePlay);
+  $("dspPlay").addEventListener("click", togglePlay);
   $("nextBtn").addEventListener("click", function(){ step(1, false); });
   $("osdNext").addEventListener("click", function(){ step(1, false); });
+  $("dspNext").addEventListener("click", function(){ step(1, false); });
+  $("dspPrev").addEventListener("click", function(){
+    if (audio.currentTime > 3){ audio.currentTime = 0; return; }
+    step(-1, false);
+  });
   $("prevBtn").addEventListener("click", function(){
     if (audio.currentTime > 3){ audio.currentTime = 0; return; }
     step(-1, false);
@@ -914,6 +1342,7 @@
       : '<path d="M8 5v14l11-7z"/>';
     $("playIcon").innerHTML = icon;
     $("osdPlayIcon").innerHTML = icon;
+    $("dspPlayIcon").innerHTML = icon;
     $("disc").classList.toggle("spin", playing);
     var cur = playlistEl.querySelector("li.track.current");
     if (cur) cur.classList.toggle("playing", playing);
@@ -927,6 +1356,7 @@
     var title = tr ? tr.name : t().noTrack;
     $("nowTitle").textContent = title;
     $("osdTitle").textContent = title;
+    $("dspNowTitle").textContent = title;
     var badge = $("nowFormat");
     if (tr){
       badge.hidden = false; badge.textContent = tr.ext.toUpperCase();
@@ -966,13 +1396,13 @@
       seeking = false;
     });
   }
-  bindSeek($("seek")); bindSeek($("osdSeek"));
+  bindSeek($("seek")); bindSeek($("osdSeek")); bindSeek($("dspSeek"));
 
   function tickProgress(){
     var d = audio.duration, t = audio.currentTime || 0;
     if (!seeking){
       var v = (isFinite(d) && d > 0) ? Math.round(t / d * 1000) : 0;
-      [$("seek"), $("osdSeek")].forEach(function(el){
+      [$("seek"), $("osdSeek"), $("dspSeek")].forEach(function(el){
         el.value = v; el.style.setProperty("--fill", (v / 10) + "%");
       });
       $("curTime").textContent = fmt(t);

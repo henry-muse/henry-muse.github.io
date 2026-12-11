@@ -17,6 +17,7 @@
 - **Brick-wall 濾波器** — 高通濾波器（10–200 Hz）同低通濾波器（7,000–20,000 Hz），各自有開關掣同 slider，用多級串聯濾波做到陡峭斜率。
 - **Visualizer** — Windows Media Player 風格嘅視覺效果，預設關閉，有全螢幕按鈕同自動隱藏嘅螢幕控制。款式包括 Spectrum Bars、Bars + Wave、Alchemy Plasma、Oscilloscope、OIIA 旋轉貓同 3D 旋轉 disco 波。
 - **Rainbow Disco 效果** — 一個開關掣，可以喺任何 visualizer 款式加彩虹光束、閃爍同 RGB 循環變色，disco  feel 十足。
+- **iPad Pro Speaker DSP** — 獨立開關掣（預設關閉，訊號鏈最尾，喺濾波器同 Sound Enhancer 之後），用軟件模擬 iPad Pro 喇叭 DSP：方向感應分頻（直向 320 Hz／橫向 240 Hz）、虛擬低音同響度等化、低頻壓縮加振膜保護、串音消除拉闊音場。仲有自己嘅全螢幕按鈕，轉機身嗰陣唔會覺得古怪。注意：瀏覽器只出立體聲，所以呢個係軟件模擬，唔係四隻硬件喇叭。
 
 ## 點樣用
 

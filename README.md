@@ -17,6 +17,7 @@ The interface is available in English and Cantonese (Traditional Chinese). It de
 - **Brick-wall filters** — High-pass filter (10–200 Hz) and low-pass filter (7,000–20,000 Hz), each with its own toggle and slider, built with cascaded filters for a steep slope.
 - **Visualizer** — Windows Media Player-style visualizer, off by default, with a fullscreen button and auto-hiding on-screen controls. Styles include Spectrum Bars, Bars + Wave, Alchemy Plasma, Oscilloscope, the OIIA spinning cat, and a 3D spinning disco ball.
 - **Rainbow Disco effect** — a toggle that adds rainbow beams, sparkles, and RGB colour-cycling to any visualizer style, for a colourful disco feel.
+- **iPad Pro Speaker DSP** — an independent toggle (default off, last in the chain after the filters and Sound Enhancer) that simulates iPad Pro speaker DSP in software: orientation-aware crossover (320 Hz portrait / 240 Hz landscape), virtual bass and loudness EQ, bass-band compression with excursion limiting, and crosstalk cancellation for a wider soundstage. It has its own fullscreen button so rotating the device feels natural. Note: browsers output stereo, so this is a software simulation, not four hardware speakers.
 
 ## How to use
 
