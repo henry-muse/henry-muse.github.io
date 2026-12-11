@@ -17,6 +17,14 @@ The interface is available in English and Cantonese (Traditional Chinese). It de
 - **Brick-wall filters** — High-pass filter (10–200 Hz) and low-pass filter (7,000–20,000 Hz), each with its own toggle and slider, built with cascaded filters for a steep slope.
 - **Visualizer** — Windows Media Player-style visualizer, off by default, with a fullscreen button and auto-hiding on-screen controls. Styles include Spectrum Bars, Bars + Wave, Alchemy Plasma, Oscilloscope, the OIIA spinning cat, and a 3D spinning disco ball.
 - **Rainbow Disco effect** — a toggle that adds rainbow beams, sparkles, and RGB colour-cycling to any visualizer style, for a colourful disco feel.
+- **DSF playback** — DSF (and DFF) files are decoded in the browser to PCM with a self-hosted decoder, so nothing is uploaded and no CDN is needed. DSD is converted to PCM (for example DSD64 to 88.2 kHz) because browsers only output PCM, not native DSD.
+- **Mega Bass / Groove** — a Sony cassette-era effect next to the LPF controls: an enable toggle, a mode toggle to choose Mega Bass or Groove, and a four-step slider (0 / 25 / 50 / 75 / 100).
+- **Avatar DJ Scratch visualizer** — the avatar as a DJ scratching vinyl, animated to the music, as an additional visualizer style.
+
+## Licenses
+
+- **This player (`index.html`)** — built by Muse. No licence has been chosen for it yet.
+- **DSD decoder (`vendor/decode-dsd.js`)** — from `@audio/decode-dsd` v1.0.0 by audiojs, under the MIT License, Copyright (c) 2025 audiojs. The full licence text is in `vendor/LICENSE`. The decoder is bundled from the original source with no changes except exposing it as a browser global (`window.DecodeDSD`).
 - **iPad Pro Speaker DSP** — an independent toggle (default off, last in the chain after the filters and Sound Enhancer) that simulates iPad Pro speaker DSP in software: orientation-aware crossover (320 Hz portrait / 240 Hz landscape), virtual bass and loudness EQ, bass-band compression with excursion limiting, and crosstalk cancellation for a wider soundstage. It has its own fullscreen button so rotating the device feels natural. Note: browsers output stereo, so this is a software simulation, not four hardware speakers.
 
 ## How to use

@@ -193,6 +193,10 @@
   .fx input[type=range]{width:100%;height:40px;cursor:pointer}
   .fx.disabled .fx-body{opacity:.35;pointer-events:none}
   .ticks{display:flex;justify-content:space-between;color:var(--faint);font-size:11px;margin-top:-4px;padding:0 2px}
+  #megaVal{min-width:124px;font-size:13px}
+  .mode-seg{display:flex;background:rgba(255,255,255,.06);border:1px solid var(--line2);border-radius:999px;padding:3px;gap:2px;margin:10px 0 2px}
+  .mode-seg button{flex:1;min-height:38px;padding:6px 10px;border-radius:999px;font-size:13.5px;font-weight:800;color:var(--muted);transition:background .15s,color .15s}
+  .mode-seg button.on{background:linear-gradient(160deg,#f59e0b,#ea580c);color:#fff;box-shadow:0 4px 14px rgba(234,88,12,.45)}
   .switch{position:relative;width:52px;height:36px;flex:0 0 auto;cursor:pointer;display:grid;place-items:center}
   .switch .track{display:none}
   .switch input{
@@ -465,6 +469,27 @@
         </div>
       </div>
 
+      <div class="fx disabled" id="fxMega">
+        <div class="fx-top">
+          <h3>Mega Bass / Groove</h3>
+          <span class="fx-val" id="megaVal">Mega Bass · 50</span>
+          <label class="switch" id="megaSwitchLabel" title="Toggle Mega Bass / Groove">
+            <span class="sr" id="megaSwitchSr">Toggle Mega Bass / Groove</span>
+            <input type="checkbox" id="megaToggle" aria-label="Toggle Mega Bass / Groove" />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p id="megaDesc">Sony cassette-era bass boost: Mega Bass gives a deep, warm low-end lift; Groove pushes even harder with extra punch and clarity.</p>
+          <div class="mode-seg" role="group" id="megaModeSeg" aria-label="Mega Bass or Groove">
+            <button id="megaModeMega" class="on" aria-pressed="true">Mega Bass</button>
+            <button id="megaModeGroove" aria-pressed="false">Groove</button>
+          </div>
+          <input type="range" id="megaSlider" min="0" max="100" step="25" value="50" aria-label="Mega Bass / Groove amount" />
+          <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+      </div>
+
       <div class="fx dsp-off" id="fxDsp">
         <div class="fx-top">
           <h3>iPad Pro Speaker DSP</h3>
@@ -521,7 +546,7 @@
 </div>
 
 <input type="file" id="fileInput" class="sr" multiple
-  accept=".flac,.mp3,.ape,.m4a,.wav,audio/flac,audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/*" />
+  accept=".flac,.mp3,.ape,.m4a,.wav,.dsf,audio/flac,audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/*" />
 <audio id="audio" preload="metadata"></audio>
 <div class="toast" id="toast" role="status"></div>
 
@@ -552,7 +577,7 @@
       playlist:"Playlist", clear:"Clear", addSongs:"Add songs",
       emptyTitle:"Your playlist is empty",
       emptyDesc:"Tap \u201CAdd songs\u201D to pick local files, or drag songs straight onto this page.",
-      emptyFormats:"Supports FLAC \u00B7 MP3 \u00B7 APE \u00B7 M4A \u00B7 WAV (decoding depends on your browser)",
+      emptyFormats:"Supports FLAC \u00B7 MP3 \u00B7 APE \u00B7 M4A \u00B7 WAV \u00B7 DSF (decoding depends on your browser; DSF needs the local decoder in vendor/)",
       dropHint:"Drag the \u280F handle beside a song to reorder; tap a title to play it.",
       dropOverlay:"Release to add to playlist",
       effects:"Effects",
@@ -562,6 +587,14 @@
       toggleEnhancer:"Toggle Sound Enhancer", enhancerAmt:"Sound Enhancer amount",
       toggleHpf:"Toggle Brick Wall HPF", hpfCutoff:"HPF cutoff frequency",
       toggleLpf:"Toggle Brick Wall LPF", lpfCutoff:"LPF cutoff frequency",
+      megaDesc:"Sony cassette-era bass boost: Mega Bass gives a deep, warm low-end lift; Groove pushes even harder with extra punch and clarity.",
+      toggleMega:"Toggle Mega Bass / Groove", megaAmt:"Mega Bass / Groove amount",
+      megaModeLabel:"Mega Bass or Groove", megaBass:"Mega Bass", groove:"Groove",
+      megaOnToast:function(mode){ return mode + ": On"; },
+      megaOffToast:"Mega Bass / Groove: Off",
+      dsfDecoding:"Decoding DSF to PCM\u2026 this can take a moment for long tracks.",
+      dsfMissing:"DSF decoder not found. Put the @audio/decode-dsd file at vendor/decode-dsd.js next to this page (self-hosted, no CDN), then try again.",
+      dsfError:function(name){ return "Couldn't decode the DSF file \u201C" + name + "\u201D \u2014 it may be damaged or an unsupported DSD variant."; },
       dragReorder:"Drag to reorder", playTrack:"Play ", removeTrack:"Remove ",
       trackCount:function(n){ return n + (n === 1 ? " track" : " tracks"); },
       trackPos:function(i, n, size){ return "Track " + i + " / " + n + " \u00B7 " + size; },
@@ -589,7 +622,7 @@
         ["3 \u00B7 Compression + excursion limiter","The bass band is compressed so peaks don't swamp the mids, and a fast final limiter models driver excursion protection \u2014 loud, but no bottoming-out distortion."],
         ["4 \u00B7 Spatial + crosstalk cancellation","A delayed, inverted copy of each channel cancels part of what the opposite ear hears, widening the stage beyond the device's physical width."]
       ],
-      vizModes:["Spectrum Bars","Bars + Wave","Alchemy Plasma","Oscilloscope","OIIA Spinning Cat","3D Disco Ball"]
+      vizModes:["Spectrum Bars","Bars + Wave","Alchemy Plasma","Oscilloscope","OIIA Spinning Cat","3D Disco Ball","Avatar DJ Scratch"]
     },
     zh: {
       nowPlaying:"現正播放", noTrack:"未揀歌",
@@ -603,7 +636,7 @@
       playlist:"歌單 Playlist", clear:"清空", addSongs:"加入歌曲",
       emptyTitle:"歌單仲係空嘅",
       emptyDesc:"撳「加入歌曲」揀本地檔案，或者直接拖啲歌入嚟呢頁。",
-      emptyFormats:"支援 FLAC \u00B7 MP3 \u00B7 APE \u00B7 M4A \u00B7 WAV（實際解碼視乎瀏覽器）",
+      emptyFormats:"支援 FLAC \u00B7 MP3 \u00B7 APE \u00B7 M4A \u00B7 WAV \u00B7 DSF（實際解碼視乎瀏覽器；DSF 需要 vendor/ 入面嘅本地解碼器）",
       dropHint:"拖住每首歌左邊嘅 \u280F 可以改次序；撳歌名即刻播放。",
       dropOverlay:"放開加入歌單",
       effects:"音效 Effects",
@@ -613,6 +646,14 @@
       toggleEnhancer:"開關 Sound Enhancer", enhancerAmt:"Sound Enhancer 強度",
       toggleHpf:"開關 Brick Wall HPF", hpfCutoff:"HPF 截止頻率",
       toggleLpf:"開關 Brick Wall LPF", lpfCutoff:"LPF 截止頻率",
+      megaDesc:"Sony 卡式帶年代嘅重低音：Mega Bass 係深沉溫暖嘅低頻提升；Groove 再推得勁啲，punch 更強、又保留清晰度。",
+      toggleMega:"開關 Mega Bass / Groove", megaAmt:"Mega Bass / Groove 強度",
+      megaModeLabel:"揀 Mega Bass 定 Groove", megaBass:"Mega Bass", groove:"Groove",
+      megaOnToast:function(mode){ return mode + "：開"; },
+      megaOffToast:"Mega Bass / Groove：關",
+      dsfDecoding:"解碼緊 DSF 做 PCM\u2026 長歌可能要等一陣。",
+      dsfMissing:"搵唔到 DSF 解碼器。請將 @audio/decode-dsd 檔案放喺呢頁隔籬嘅 vendor/decode-dsd.js（自 host，唔使 CDN），再試過。",
+      dsfError:function(name){ return "解唔到 DSF 檔案「" + name + "」，可能係檔案損壞或者唔支援嘅 DSD 格式。"; },
       dragReorder:"拖動改次序", playTrack:"播放 ", removeTrack:"移除 ",
       trackCount:function(n){ return n + " 首"; },
       trackPos:function(i, n, size){ return "第 " + i + " / " + n + " 首 \u00B7 " + size; },
@@ -640,7 +681,7 @@
         ["3 \u00B7 壓縮＋振膜保護","低頻段先壓縮，峰值唔會遮住人聲；最尾有快速限幅器模擬振膜衝程保護——大聲得嚟唔會打底破音。"],
         ["4 \u00B7 空間音訊＋串音消除","將每個聲道延遲兼反相少量混入對面，抵消對面隻耳聽到嘅串擾，音場拉闊到超越機身物理寬度。"]
       ],
-      vizModes:["頻譜柱","頻譜柱 + 波形","Alchemy 電漿","示波器","OIIA 旋轉貓","3D Disco 波"]
+      vizModes:["頻譜柱","頻譜柱 + 波形","Alchemy 電漿","示波器","OIIA 旋轉貓","3D Disco 波","頭像 DJ 捽碟"]
     }
   };
   var lang = "en";
@@ -699,9 +740,15 @@
     $("enhancerDesc").textContent = s.enhancerDesc;
     $("hpfDesc").textContent = s.hpfDesc;
     $("lpfDesc").textContent = s.lpfDesc;
+    $("megaDesc").textContent = s.megaDesc;
+    $("megaModeSeg").setAttribute("aria-label", s.megaModeLabel);
+    $("megaModeMega").textContent = s.megaBass;
+    $("megaModeGroove").textContent = s.groove;
+    $("megaSlider").setAttribute("aria-label", s.megaAmt);
     [["enhancerSwitchLabel","enhancerSwitchSr","enhancerToggle",s.toggleEnhancer],
      ["hpfSwitchLabel","hpfSwitchSr","hpfToggle",s.toggleHpf],
-     ["lpfSwitchLabel","lpfSwitchSr","lpfToggle",s.toggleLpf]].forEach(function(row){
+     ["lpfSwitchLabel","lpfSwitchSr","lpfToggle",s.toggleLpf],
+     ["megaSwitchLabel","megaSwitchSr","megaToggle",s.toggleMega]].forEach(function(row){
       $(row[0]).title = row[3]; $(row[1]).textContent = row[3];
       $(row[2]).setAttribute("aria-label", row[3]);
     });
@@ -715,6 +762,7 @@
     $("dspPrev").setAttribute("aria-label", s.prev);
     $("dspPlay").setAttribute("aria-label", s.playPause);
     $("dspNext").setAttribute("aria-label", s.next);
+    if (typeof applyEffects === "function") applyEffects(false);
     if (typeof updateDspText === "function") updateDspText();
     if (typeof applyDsp === "function") applyDsp(false);
     // Repeat title reflects current state in the new language
@@ -728,19 +776,22 @@
 
   /* ---------------- Toast ---------------- */
   var toastTimer = null;
-  function toast(msg){
+  function toast(msg, ms){
     var t = $("toast"); t.textContent = msg; t.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3400);
+    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, ms || 3400);
   }
 
   /* ---------------- Web Audio graph ----------------
-     source -> HPF x4 -> LPF x4 -> enhancer EQ -> analyser -> gain -> out
+     source -> HPF x4 -> LPF x4 -> Mega Bass/Groove -> enhancer EQ
+            -> Speaker DSP -> analyser -> gain -> out
      Bypass = neutral settings (HPF 5Hz / LPF 24kHz / EQ 0dB), so toggling
      never reconnects the graph and never clicks. 4 cascaded biquads =
      48 dB/octave, a proper "brick wall" slope. */
   var actx = null, analyser = null, gainNode = null;
   var hpfNodes = [], lpfNodes = [], bassNode, midNode, trebleNode, makeupNode;
+  var mbShelf, mbPeak, mbTreble, mbMakeup;
+  var megaMode = "mega"; // "mega" | "groove"
 
   function ensureAudioGraph(){
     if (actx) { if (actx.state === "suspended") actx.resume(); return; }
@@ -757,6 +808,12 @@
       f = actx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.7071;
       node.connect(f); node = f; lpfNodes.push(f);
     }
+    // Sony cassette-era Mega Bass / Groove: deep shelf + sub peak + a touch
+    // of treble for Groove clarity, with makeup gain so the boost has headroom.
+    mbShelf = actx.createBiquadFilter();  mbShelf.type = "lowshelf";   mbShelf.frequency.value = 100;
+    mbPeak = actx.createBiquadFilter();   mbPeak.type = "peaking";     mbPeak.frequency.value = 55; mbPeak.Q.value = 0.9;
+    mbTreble = actx.createBiquadFilter(); mbTreble.type = "highshelf"; mbTreble.frequency.value = 9000;
+    mbMakeup = actx.createGain();
     bassNode = actx.createBiquadFilter();   bassNode.type = "lowshelf";  bassNode.frequency.value = 120;
     midNode = actx.createBiquadFilter();    midNode.type = "peaking";    midNode.frequency.value = 1000; midNode.Q.value = 0.6;
     trebleNode = actx.createBiquadFilter(); trebleNode.type = "highshelf"; trebleNode.frequency.value = 8000;
@@ -764,7 +821,9 @@
     analyser = actx.createAnalyser();
     analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.82;
     gainNode = actx.createGain();
-    node.connect(bassNode); bassNode.connect(midNode); midNode.connect(trebleNode);
+    node.connect(mbShelf); mbShelf.connect(mbPeak); mbPeak.connect(mbTreble);
+    mbTreble.connect(mbMakeup); mbMakeup.connect(bassNode);
+    bassNode.connect(midNode); midNode.connect(trebleNode);
     trebleNode.connect(makeupNode);
     // Speaker DSP sits last, like the hardware: ... -> enhancer -> DSP -> out
     var dspOut = buildDsp();
@@ -790,10 +849,26 @@
     $("enhancerVal").textContent = $("enhancerSlider").value;
     $("hpfVal").textContent = $("hpfSlider").value + " Hz";
     $("lpfVal").textContent = (Number($("lpfSlider").value) / 1000).toFixed(1) + " kHz";
+    var megaOn = $("megaToggle").checked;
+    var megaAmt = megaOn ? Number($("megaSlider").value) / 100 : 0;
+    var groove = megaMode === "groove";
+    $("megaVal").textContent = (groove ? t().groove : t().megaBass) + " \u00B7 " + $("megaSlider").value;
+    $("megaModeMega").classList.toggle("on", !groove);
+    $("megaModeGroove").classList.toggle("on", groove);
+    $("megaModeMega").setAttribute("aria-pressed", String(!groove));
+    $("megaModeGroove").setAttribute("aria-pressed", String(groove));
     $("fxEnhancer").classList.toggle("disabled", !enhOn);
     $("fxHpf").classList.toggle("disabled", !hpfOn);
     $("fxLpf").classList.toggle("disabled", !lpfOn);
+    $("fxMega").classList.toggle("disabled", !megaOn);
     if (!actx) return;
+    // Mega Bass: warm deep lift. Groove: lower, stronger, plus treble sparkle.
+    ramp(mbShelf.frequency, groove ? 80 : 100, instant);
+    ramp(mbShelf.gain, megaAmt * (groove ? 15 : 11), instant);
+    ramp(mbPeak.frequency, groove ? 45 : 55, instant);
+    ramp(mbPeak.gain, megaAmt * (groove ? 8 : 5), instant);
+    ramp(mbTreble.gain, megaAmt * (groove ? 3.5 : 1.5), instant);
+    ramp(mbMakeup.gain, 1 - megaAmt * (groove ? 0.34 : 0.22), instant);
     var hpfFreq = hpfOn ? Number($("hpfSlider").value) : 5;
     var lpfFreq = lpfOn ? Number($("lpfSlider").value) : 24000;
     hpfNodes.forEach(function(n){ ramp(n.frequency, hpfFreq, instant); });
@@ -804,8 +879,25 @@
     ramp(makeupNode.gain, 1 - amt * 0.12, instant); // headroom so boost doesn't clip
   }
 
-  ["enhancerToggle","enhancerSlider","hpfToggle","hpfSlider","lpfToggle","lpfSlider"]
+  ["enhancerToggle","enhancerSlider","hpfToggle","hpfSlider","lpfToggle","lpfSlider",
+   "megaToggle","megaSlider"]
     .forEach(function(id){ $(id).addEventListener("input", function(){ applyEffects(false); }); });
+  $("megaToggle").addEventListener("change", function(){
+    if (this.checked) ensureAudioGraph();
+    applyEffects(false);
+    toast(this.checked
+      ? t().megaOnToast(megaMode === "groove" ? t().groove : t().megaBass)
+      : t().megaOffToast);
+  });
+  function setMegaMode(mode){
+    megaMode = mode === "groove" ? "groove" : "mega";
+    if ($("megaToggle").checked) ensureAudioGraph();
+    applyEffects(false);
+    if ($("megaToggle").checked)
+      toast(t().megaOnToast(megaMode === "groove" ? t().groove : t().megaBass));
+  }
+  $("megaModeMega").addEventListener("click", function(){ setMegaMode("mega"); });
+  $("megaModeGroove").addEventListener("click", function(){ setMegaMode("groove"); });
   applyEffects(true);
 
   /* ---------------- Volume ---------------- */
@@ -1088,6 +1180,11 @@
     if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + " MB";
     return Math.max(1, Math.round(bytes / 1024)) + " KB";
   }
+  function dsdLabel(tr){
+    if (!tr || !tr.dsdRate) return "";
+    var mult = Math.round(tr.dsdRate / 2822400 * 64);
+    return mult >= 64 ? "DSD" + mult : "";
+  }
   function currentIndex(){
     for (var i = 0; i < tracks.length; i++) if (tracks[i].id === currentId) return i;
     return -1;
@@ -1121,7 +1218,8 @@
       main.setAttribute("aria-label", t().playTrack + tr.name);
       var name = document.createElement("div"); name.className = "track-name"; name.textContent = tr.name;
       var sub = document.createElement("div"); sub.className = "track-sub";
-      sub.textContent = tr.ext.toUpperCase() + " · " + fmtSize(tr.size);
+      sub.textContent = tr.ext.toUpperCase() + " · " + fmtSize(tr.size) +
+        (dsdLabel(tr) ? " · " + dsdLabel(tr) : "");
       main.appendChild(name); main.appendChild(sub);
       main.addEventListener("click", function(){ playTrack(tr.id); });
 
@@ -1174,8 +1272,190 @@
     });
   }
 
+  /* ---------------- DSF (DSD) playback ----------------
+     Browsers cannot decode .dsf natively, so DSF files are decoded to PCM
+     in JavaScript with the @audio/decode-dsd decoder (MIT licence), then
+     wrapped as a WAV blob so every existing control, effect and the
+     visualizer work unchanged. The decoder is self-hosted next to this
+     page at ./vendor/decode-dsd.js (no CDN), so it keeps working on
+     GitHub Pages and offline once loaded. The vendored file must expose
+     the decoder as a browser global: window.DecodeDSD (a decode function,
+     or an object with .decode). If the file is missing, the user gets a
+     clear message instead of a silent failure. */
+  var DSD_DECODER_SRC = "./vendor/decode-dsd.js";
+  var dsdDecoderPromise = null;
+
+  function findDsdGlobal(){
+    var names = ["DecodeDSD", "decodeDSD", "DSDDecoder", "AudioDecodeDSD", "decodeDsd"];
+    for (var i = 0; i < names.length; i++)
+      if (window[names[i]]) return window[names[i]];
+    return null;
+  }
+  function dsdMissingError(){
+    var e = new Error("dsd-decoder-missing"); e.code = "missing"; return e;
+  }
+  function loadDsdDecoder(){
+    var existing = findDsdGlobal();
+    if (existing) return Promise.resolve(existing);
+    if (dsdDecoderPromise) return dsdDecoderPromise;
+    dsdDecoderPromise = new Promise(function(resolve, reject){
+      var script = document.createElement("script");
+      script.src = DSD_DECODER_SRC;
+      script.async = true;
+      var timer = setTimeout(function(){ reject(dsdMissingError()); }, 10000);
+      script.onload = function(){
+        clearTimeout(timer);
+        var dec = findDsdGlobal();
+        if (dec) resolve(dec); else reject(dsdMissingError());
+      };
+      script.onerror = function(){ clearTimeout(timer); reject(dsdMissingError()); };
+      document.head.appendChild(script);
+    });
+    // Allow a retry (e.g. after the vendor file is added) instead of
+    // caching the failure for the whole session.
+    dsdDecoderPromise.catch(function(){ dsdDecoderPromise = null; });
+    return dsdDecoderPromise;
+  }
+
+  /* DSF header: "DSD " chunk (28 bytes) then "fmt " chunk. Sampling
+     frequency at byte 56, 64-bit sample count at byte 64 (little-endian). */
+  function parseDsfHeader(tr){
+    if (!tr.file || !tr.file.slice) return;
+    tr.file.slice(0, 80).arrayBuffer().then(function(buf){
+      if (buf.byteLength < 80) return;
+      var dv = new DataView(buf);
+      var magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+      var fmt = String.fromCharCode(dv.getUint8(28), dv.getUint8(29), dv.getUint8(30), dv.getUint8(31));
+      if (magic !== "DSD " || fmt !== "fmt ") return;
+      var rate = dv.getUint32(56, true);
+      var count;
+      if (typeof dv.getBigUint64 === "function")
+        count = Number(dv.getBigUint64(64, true));
+      else
+        count = dv.getUint32(64, true) + dv.getUint32(68, true) * 4294967296;
+      if (rate > 0){
+        tr.dsdRate = rate;
+        if (count > 0) tr.duration = count / rate;
+      }
+      renderPlaylist();
+      if (tr.id === currentId) updateNowPlaying();
+    }).catch(function(){ /* duration just stays unknown until decoded */ });
+  }
+
+  function callDsdDecoder(dec, buffer){
+    var fn = null, ctx = null;
+    if (typeof dec === "function") fn = dec;
+    else if (dec && typeof dec.decode === "function"){ fn = dec.decode; ctx = dec; }
+    else if (dec && typeof dec.default === "function") fn = dec.default;
+    else if (dec && dec.default && typeof dec.default.decode === "function"){
+      fn = dec.default.decode; ctx = dec.default;
+    }
+    if (!fn) return Promise.reject(dsdMissingError());
+    var result;
+    try { result = fn.call(ctx, buffer); }
+    catch (e1){
+      try { result = fn.call(ctx, new Uint8Array(buffer)); }
+      catch (e2){ return Promise.reject(e2); }
+    }
+    return Promise.resolve(result).catch(function(){
+      // Some builds want a Uint8Array rather than an ArrayBuffer.
+      return fn.call(ctx, new Uint8Array(buffer.slice(0)));
+    });
+  }
+
+  /* Normalise whatever the decoder returns into {channels, sampleRate}. */
+  function normalizeDecoded(res){
+    if (!res) throw new Error("empty decode result");
+    var channels = null, sampleRate = res.sampleRate || res.samplingRate || res.sample_rate || 88200;
+    if (typeof res.getChannelData === "function" && res.numberOfChannels){
+      channels = [];
+      for (var i = 0; i < res.numberOfChannels; i++) channels.push(res.getChannelData(i));
+      sampleRate = res.sampleRate;
+    } else {
+      var raw = res.channelData || res.channels || res.data || res.channel_data;
+      if (raw && raw.length && (raw[0] instanceof Float32Array ||
+          raw[0] instanceof Float64Array || Array.isArray(raw[0])))
+        channels = raw;
+      else if (res.left && res.right) channels = [res.left, res.right];
+      else if (res instanceof Float32Array){
+        // Interleaved stereo fallback
+        var frames = Math.floor(res.length / 2);
+        var l = new Float32Array(frames), r = new Float32Array(frames);
+        for (var f = 0; f < frames; f++){ l[f] = res[f * 2]; r[f] = res[f * 2 + 1]; }
+        channels = [l, r];
+      }
+    }
+    if (!channels || !channels.length || !channels[0].length)
+      throw new Error("unrecognised decode result");
+    channels = channels.map(function(ch){
+      return ch instanceof Float32Array ? ch : Float32Array.from(ch);
+    });
+    return { channels: channels, sampleRate: sampleRate };
+  }
+
+  /* Wrap decoded PCM as a 16-bit WAV blob the <audio> element can play. */
+  function pcmToWavUrl(channels, sampleRate){
+    var numCh = Math.min(2, channels.length);
+    var frames = channels[0].length;
+    var bytesPerFrame = numCh * 2;
+    var buffer = new ArrayBuffer(44 + frames * bytesPerFrame);
+    var dv = new DataView(buffer);
+    function writeStr(off, s){
+      for (var i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i));
+    }
+    writeStr(0, "RIFF"); dv.setUint32(4, 36 + frames * bytesPerFrame, true);
+    writeStr(8, "WAVE"); writeStr(12, "fmt ");
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+    dv.setUint16(22, numCh, true); dv.setUint32(24, sampleRate, true);
+    dv.setUint32(28, sampleRate * bytesPerFrame, true);
+    dv.setUint16(32, bytesPerFrame, true); dv.setUint16(34, 16, true);
+    writeStr(36, "data"); dv.setUint32(40, frames * bytesPerFrame, true);
+    var off = 44;
+    for (var f = 0; f < frames; f++){
+      for (var c = 0; c < numCh; c++){
+        var s = Math.max(-1, Math.min(1, channels[c][f] || 0));
+        dv.setInt16(off, s < 0 ? s * 32768 : s * 32767, true);
+        off += 2;
+      }
+    }
+    return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+  }
+
+  function decodeDsfTrack(tr){
+    return loadDsdDecoder().then(function(dec){
+      return tr.file.arrayBuffer().then(function(buffer){
+        return callDsdDecoder(dec, buffer);
+      });
+    }).then(function(res){
+      var pcm = normalizeDecoded(res);
+      tr.duration = pcm.channels[0].length / pcm.sampleRate;
+      return pcmToWavUrl(pcm.channels, pcm.sampleRate);
+    });
+  }
+
+  function decodeAndPlayDsf(tr){
+    if (!tr || tr.decoding) return;
+    ensureAudioGraph();
+    tr.decoding = true;
+    toast(t().dsfDecoding, 6000);
+    decodeDsfTrack(tr).then(function(url){
+      tr.decoding = false;
+      tr.decodedUrl = url;
+      renderPlaylist();
+      if (tr.id !== currentId) return; // user moved on while decoding
+      audio.src = url;
+      updateNowPlaying(); renderPlaylist();
+      play();
+    }).catch(function(err){
+      tr.decoding = false;
+      if (err && err.code === "missing") toast(t().dsfMissing, 8000);
+      else toast(t().dsfError(tr.name), 6000);
+      updatePlayUI();
+    });
+  }
+
   /* ---------------- Adding files ---------------- */
-  var AUDIO_EXT = ["flac","mp3","ape","m4a","wav","aac","ogg","opus","wma","aif","aiff"];
+  var AUDIO_EXT = ["flac","mp3","ape","m4a","wav","dsf","aac","ogg","opus","wma","aif","aiff"];
   function addFiles(fileList){
     var files = Array.prototype.slice.call(fileList || []);
     var added = 0, skipped = 0;
@@ -1187,16 +1467,22 @@
       var tr = {
         id: nextId++, file: file, url: URL.createObjectURL(file),
         name: file.name.replace(/\.[^.]+$/, ""), ext: ext || "audio",
-        size: file.size, duration: null
+        size: file.size, duration: null,
+        decodedUrl: null, decoding: false, dsdRate: 0
       };
       tracks.push(tr); added++;
-      // Read duration in the background
-      var probe = new Audio();
-      probe.preload = "metadata"; probe.src = tr.url;
-      probe.addEventListener("loadedmetadata", function(){
-        tr.duration = probe.duration; renderPlaylist();
-      });
-      probe.addEventListener("error", function(){ tr.duration = null; renderPlaylist(); });
+      if (tr.ext === "dsf"){
+        // Browsers can't probe DSF; read duration/rate from the DSF header.
+        parseDsfHeader(tr);
+      } else {
+        // Read duration in the background
+        var probe = new Audio();
+        probe.preload = "metadata"; probe.src = tr.url;
+        probe.addEventListener("loadedmetadata", function(){
+          tr.duration = probe.duration; renderPlaylist();
+        });
+        probe.addEventListener("error", function(){ tr.duration = null; renderPlaylist(); });
+      }
     });
     renderPlaylist();
     if (added && currentId == null) loadTrack(tracks[0].id, false);
@@ -1217,7 +1503,10 @@
   });
 
   $("clearBtn").addEventListener("click", function(){
-    tracks.forEach(function(tr){ URL.revokeObjectURL(tr.url); });
+    tracks.forEach(function(tr){
+      URL.revokeObjectURL(tr.url);
+      if (tr.decodedUrl) URL.revokeObjectURL(tr.decodedUrl);
+    });
     tracks = []; currentId = null;
     audio.pause(); audio.removeAttribute("src"); audio.load();
     renderPlaylist(); updateNowPlaying(); updatePlayUI();
@@ -1228,6 +1517,7 @@
     for (var i = 0; i < tracks.length; i++) if (tracks[i].id === id) idx = i;
     if (idx === -1) return;
     URL.revokeObjectURL(tracks[idx].url);
+    if (tracks[idx].decodedUrl) URL.revokeObjectURL(tracks[idx].decodedUrl);
     var wasCurrent = id === currentId;
     tracks.splice(idx, 1);
     if (wasCurrent){
@@ -1244,23 +1534,39 @@
     tracks.forEach(function(t){ if (t.id === id) tr = t; });
     if (!tr) return;
     currentId = id;
-    audio.src = tr.url;
+    if (tr.ext === "dsf" && !tr.decodedUrl){
+      // Not decoded yet: clear the element so nothing stale plays, and
+      // decode first if this load is meant to start playback.
+      audio.pause(); audio.removeAttribute("src"); audio.load();
+      updateNowPlaying(); renderPlaylist(); updatePlayUI();
+      if (autoplay) decodeAndPlayDsf(tr);
+      return;
+    }
+    audio.src = tr.decodedUrl || tr.url;
     updateNowPlaying(); renderPlaylist(); updatePlayUI();
     if (autoplay) play();
   }
   function playTrack(id){
     ensureAudioGraph();
-    if (id === currentId && audio.src){ togglePlay(); return; }
+    if (id === currentId){
+      var cur = currentTrack();
+      if (cur && cur.ext === "dsf" && !cur.decodedUrl){ decodeAndPlayDsf(cur); return; }
+      if (audio.src){ togglePlay(); return; }
+    }
     loadTrack(id, true);
   }
   function play(){
     ensureAudioGraph();
+    var cur = currentTrack();
+    if (cur && cur.ext === "dsf" && !cur.decodedUrl){ decodeAndPlayDsf(cur); return; }
     var p = audio.play();
     if (p && p.catch) p.catch(function(){ /* error event handles messaging */ });
   }
   function togglePlay(){
     if (!tracks.length){ toast(t().emptyToast); return; }
     if (currentId == null){ loadTrack(tracks[0].id, true); return; }
+    var cur = currentTrack();
+    if (cur && cur.ext === "dsf" && !cur.decodedUrl){ decodeAndPlayDsf(cur); return; }
     if (audio.paused) play(); else audio.pause();
   }
   function step(dir, auto){
@@ -1361,7 +1667,8 @@
     if (tr){
       badge.hidden = false; badge.textContent = tr.ext.toUpperCase();
       $("nowInfo").textContent =
-        t().trackPos(currentIndex() + 1, tracks.length, fmtSize(tr.size));
+        t().trackPos(currentIndex() + 1, tracks.length, fmtSize(tr.size)) +
+        (dsdLabel(tr) ? " \u00B7 " + dsdLabel(tr) : "");
     } else {
       badge.hidden = true;
       $("nowInfo").textContent = t().nowInfoEmpty;
@@ -1429,7 +1736,8 @@
   var vizWrap = $("vizWrap"), canvas = $("vizCanvas"), ctx2d = canvas.getContext("2d");
   var vizOn = false, vizMode = 0, rafId = null, peaks = [], hueShift = 0;
   var discoOn = false, catAngle = 0, ballAngle = 0, lastFrame = 0;
-  var VIZ_COUNT = 6; // Bars, Bars+Wave, Plasma, Oscilloscope, OIIA Cat, 3D Disco Ball
+  var scratchPhase = 0;
+  var VIZ_COUNT = 7; // Bars, Bars+Wave, Plasma, Oscilloscope, OIIA Cat, 3D Disco Ball, Avatar DJ
 
   function resizeCanvas(){
     var r = vizWrap.getBoundingClientRect();
@@ -1551,6 +1859,7 @@
     if (vizMode === 2) drawPlasma(W, H, freq, level, idle, t);
     if (vizMode === 4) drawOiiaCat(W, H, freq, level, idle, t, dt);
     if (vizMode === 5) drawDiscoBall(W, H, freq, level, idle, t, dt);
+    if (vizMode === 6) drawAvatarDj(W, H, freq, level, idle, t, dt);
     if (discoOn) drawSparkles(W, H, t, energy);
   }
 
@@ -2043,6 +2352,462 @@
         ctx2d.beginPath(); ctx2d.moveTo(x1, y1); ctx2d.lineTo(x2, y2); ctx2d.stroke();
       }
     }
+  }
+
+  /* ---- Avatar DJ scratching vinyl: the cheerful girl avatar (long dark
+     hair, pink sakura clips, light blue / turquoise / white cheerleader
+     outfit) behind twin turntables. Her right hand scratches the left
+     record back and forth, her left hand works the crossfader, and she
+     bounces with the bass. All canvas-drawn, no image assets. ---- */
+  function drawSakura(x, y, r, rot, alpha){
+    ctx2d.save();
+    ctx2d.translate(x, y); ctx2d.rotate(rot);
+    ctx2d.globalAlpha = alpha == null ? 1 : alpha;
+    for (var p = 0; p < 5; p++){
+      ctx2d.save(); ctx2d.rotate(p * Math.PI * 2 / 5);
+      var pg = ctx2d.createRadialGradient(0, -r * 0.45, r * 0.08, 0, -r * 0.55, r * 0.75);
+      pg.addColorStop(0, "#fff1f6"); pg.addColorStop(0.55, "#fbc2d9"); pg.addColorStop(1, "#f78fb8");
+      ctx2d.fillStyle = pg;
+      ctx2d.beginPath();
+      ctx2d.moveTo(0, 0);
+      ctx2d.quadraticCurveTo(r * 0.52, -r * 0.35, r * 0.3, -r * 0.92);
+      ctx2d.quadraticCurveTo(r * 0.12, -r * 0.72, 0, -r * 0.8);
+      ctx2d.quadraticCurveTo(-r * 0.12, -r * 0.72, -r * 0.3, -r * 0.92);
+      ctx2d.quadraticCurveTo(-r * 0.52, -r * 0.35, 0, 0);
+      ctx2d.fill(); ctx2d.restore();
+    }
+    ctx2d.fillStyle = "#f59e0b";
+    ctx2d.beginPath(); ctx2d.arc(0, 0, r * 0.2, 0, Math.PI * 2); ctx2d.fill();
+    ctx2d.fillStyle = "#fff7ed";
+    for (var d = 0; d < 5; d++){
+      ctx2d.beginPath();
+      ctx2d.arc(Math.cos(d * 1.256) * r * 0.3, Math.sin(d * 1.256) * r * 0.3, r * 0.07, 0, Math.PI * 2);
+      ctx2d.fill();
+    }
+    ctx2d.restore();
+  }
+
+  function drawAvatarDj(W, H, freq, level, idle, t, dt){
+    var cx = W / 2, u = Math.min(W, H);
+    var bass = level;
+    if (freq && !idle){ var s = 0; for (var b = 1; b < 28; b++) s += freq[b]; bass = s / 27 / 255; }
+    var energy = idle ? 0.32 : Math.min(1, 0.2 + bass * 1.55);
+    scratchPhase += dt * (idle ? 4.5 : 6.5 + energy * 11);
+    var scratch = Math.sin(scratchPhase);
+    var bounce = Math.abs(Math.sin(t * (idle ? 3 : 3.6 + energy * 4.5))) * H * 0.022 * (0.35 + energy);
+    var sway = Math.sin(t * 2.1) * u * 0.012;
+
+    var tableTop = H * 0.79;
+    var tw = Math.min(W * 0.94, u * 2.05);
+    var deckY = tableTop - u * 0.055;
+    var vr = u * 0.155;                                  // vinyl radius
+    var leftDeckX = cx - tw * 0.305, rightDeckX = cx + tw * 0.305;
+    var headY = H * 0.335 - bounce;
+    var headRx = u * 0.15, headRy = u * 0.172;
+    var shoulderY = headY + headRy * 1.32;
+    var waistY = tableTop + u * 0.06;
+
+    /* Spotlights */
+    for (var li = 0; li < 4; li++){
+      var lx = W * (0.08 + li * 0.28);
+      var tx = cx + Math.sin(t * 0.9 + li * 1.7) * W * 0.3;
+      var lh = discoOn ? (hueShift + li * 80) % 360 : [205, 325, 185, 265][li];
+      var lg = ctx2d.createLinearGradient(lx, 0, tx, tableTop);
+      lg.addColorStop(0, "hsla(" + lh + ",100%,72%," + (0.16 + energy * 0.2) + ")");
+      lg.addColorStop(1, "hsla(" + lh + ",100%,65%,0)");
+      ctx2d.fillStyle = lg;
+      ctx2d.beginPath();
+      ctx2d.moveTo(lx, -4);
+      ctx2d.lineTo(tx - u * 0.16, tableTop);
+      ctx2d.lineTo(tx + u * 0.16, tableTop);
+      ctx2d.closePath(); ctx2d.fill();
+    }
+
+    /* Speakers either side, woofers pumping with the bass */
+    [-1, 1].forEach(function(side){
+      var sx = side < 0 ? u * 0.155 : W - u * 0.155;
+      var sw = u * 0.25, sh = u * 0.56, sy = H * 0.3;
+      var sg = ctx2d.createLinearGradient(sx - sw / 2, sy, sx + sw / 2, sy + sh);
+      sg.addColorStop(0, "#1c2b45"); sg.addColorStop(1, "#0a1220");
+      ctx2d.fillStyle = sg;
+      roundRect(sx - sw / 2, sy, sw, sh, u * 0.03); ctx2d.fill();
+      ctx2d.strokeStyle = discoOn ? "hsla(" + ((hueShift + (side < 0 ? 0 : 180)) % 360) + ",100%,70%,.65)"
+                                  : "rgba(125,211,252,.4)";
+      ctx2d.lineWidth = 2; ctx2d.stroke();
+      [[0.2, 0.085], [0.52, 0.13]].forEach(function(woof, wi){
+        var wy = sy + sh * woof[0] + (wi ? sh * 0.12 : 0);
+        var wr = u * woof[1] * (wi ? 1 + energy * 0.14 : 1 + energy * 0.05);
+        var wg = ctx2d.createRadialGradient(sx - wr * 0.3, wy - wr * 0.3, wr * 0.1, sx, wy, wr);
+        wg.addColorStop(0, "#475569"); wg.addColorStop(0.65, "#16233c"); wg.addColorStop(1, "#050a14");
+        ctx2d.fillStyle = wg;
+        ctx2d.beginPath(); ctx2d.arc(sx, wy, wr, 0, Math.PI * 2); ctx2d.fill();
+        ctx2d.strokeStyle = "rgba(186,230,253,.5)"; ctx2d.lineWidth = 1.6; ctx2d.stroke();
+        ctx2d.fillStyle = discoOn ? "hsl(" + ((hueShift + wi * 120) % 360) + ",90%,68%)" : "#38bdf8";
+        ctx2d.beginPath(); ctx2d.arc(sx, wy, wr * 0.3, 0, Math.PI * 2); ctx2d.fill();
+      });
+    });
+
+    /* Falling sakura petals */
+    for (var fp = 0; fp < 16; fp++){
+      var fx = ((fp * 137.5 + t * (14 + (fp % 5) * 5)) % (W + 40)) - 20;
+      var fy = ((fp * 89.3 + t * (26 + (fp % 4) * 9)) % (H + 30)) - 15;
+      drawSakura(fx + Math.sin(t * 1.6 + fp) * 12, fy, u * 0.02, t * (0.6 + (fp % 3) * 0.3) + fp, 0.55);
+    }
+
+    /* ---- The avatar ---- */
+    var hairGrad = ctx2d.createLinearGradient(cx, headY - headRy, cx, waistY);
+    hairGrad.addColorStop(0, "#4a3226"); hairGrad.addColorStop(0.35, "#2b1c14"); hairGrad.addColorStop(1, "#170f0b");
+    // Long hair mass behind the body, wavy hem swaying
+    ctx2d.fillStyle = hairGrad;
+    ctx2d.beginPath();
+    ctx2d.moveTo(cx - headRx * 1.12, headY - headRy * 0.35);
+    ctx2d.quadraticCurveTo(cx - headRx * 1.3, headY - headRy * 1.25, cx + sway, headY - headRy * 1.28);
+    ctx2d.quadraticCurveTo(cx + headRx * 1.3, headY - headRy * 1.25, cx + headRx * 1.12, headY - headRy * 0.35);
+    ctx2d.quadraticCurveTo(cx + headRx * 1.55 + sway * 2, shoulderY + u * 0.16, cx + headRx * 1.34, waistY);
+    ctx2d.quadraticCurveTo(cx + headRx * 0.8, waistY - u * 0.05, cx + headRx * 0.55, waistY + u * 0.02);
+    ctx2d.quadraticCurveTo(cx, waistY - u * 0.06, cx - headRx * 0.55, waistY + u * 0.02);
+    ctx2d.quadraticCurveTo(cx - headRx * 0.8, waistY - u * 0.05, cx - headRx * 1.34, waistY);
+    ctx2d.quadraticCurveTo(cx - headRx * 1.55 + sway * 2, shoulderY + u * 0.16, cx - headRx * 1.12, headY - headRy * 0.35);
+    ctx2d.closePath(); ctx2d.fill();
+
+    // Neck + cheerleader torso (turquoise / white, pink trim)
+    ctx2d.fillStyle = "#f6c9a8";
+    roundRect(cx - u * 0.035 + sway, headY + headRy * 0.72, u * 0.07, u * 0.11, u * 0.03); ctx2d.fill();
+    var torsoGrad = ctx2d.createLinearGradient(cx - u * 0.24, shoulderY, cx + u * 0.24, waistY);
+    torsoGrad.addColorStop(0, "#67e8f9"); torsoGrad.addColorStop(0.45, "#14b8d4"); torsoGrad.addColorStop(1, "#0369a1");
+    ctx2d.fillStyle = torsoGrad;
+    ctx2d.beginPath();
+    ctx2d.moveTo(cx - u * 0.235 + sway, shoulderY);
+    ctx2d.quadraticCurveTo(cx + sway, shoulderY - u * 0.045, cx + u * 0.235 + sway, shoulderY);
+    ctx2d.quadraticCurveTo(cx + u * 0.2, waistY - u * 0.1, cx + u * 0.19, waistY + u * 0.04);
+    ctx2d.lineTo(cx - u * 0.19, waistY + u * 0.04);
+    ctx2d.quadraticCurveTo(cx - u * 0.2, waistY - u * 0.1, cx - u * 0.235 + sway, shoulderY);
+    ctx2d.closePath(); ctx2d.fill();
+    // White centre panel + V collar + pink stripe
+    ctx2d.fillStyle = "rgba(255,255,255,.94)";
+    ctx2d.beginPath();
+    ctx2d.moveTo(cx - u * 0.085 + sway, shoulderY + u * 0.015);
+    ctx2d.lineTo(cx + sway, shoulderY + u * 0.13);
+    ctx2d.lineTo(cx + u * 0.085 + sway, shoulderY + u * 0.015);
+    ctx2d.quadraticCurveTo(cx + u * 0.075, waistY - u * 0.08, cx + u * 0.07, waistY + u * 0.04);
+    ctx2d.lineTo(cx - u * 0.07, waistY + u * 0.04);
+    ctx2d.quadraticCurveTo(cx - u * 0.075, waistY - u * 0.08, cx - u * 0.085 + sway, shoulderY + u * 0.015);
+    ctx2d.closePath(); ctx2d.fill();
+    ctx2d.strokeStyle = "#f472b6"; ctx2d.lineWidth = u * 0.016; ctx2d.lineCap = "round";
+    ctx2d.beginPath();
+    ctx2d.moveTo(cx - u * 0.15 + sway, shoulderY + u * 0.005);
+    ctx2d.lineTo(cx + sway, shoulderY + u * 0.155);
+    ctx2d.lineTo(cx + u * 0.15 + sway, shoulderY + u * 0.005);
+    ctx2d.stroke();
+    drawSakura(cx + sway, shoulderY + u * 0.24, u * 0.038, Math.sin(t * 2) * 0.25, 1);
+
+    // Face
+    var faceGrad = ctx2d.createRadialGradient(cx - headRx * 0.3, headY - headRy * 0.35, headRx * 0.2,
+                                              cx, headY, headRy * 1.25);
+    faceGrad.addColorStop(0, "#fff0e2"); faceGrad.addColorStop(0.7, "#ffd9bd"); faceGrad.addColorStop(1, "#f4bd93");
+    ctx2d.fillStyle = faceGrad;
+    ctx2d.beginPath(); ctx2d.ellipse(cx + sway, headY, headRx, headRy, 0, 0, Math.PI * 2); ctx2d.fill();
+    // Blush
+    ctx2d.fillStyle = "rgba(249,140,180,.55)";
+    [-0.58, 0.58].forEach(function(bx){
+      ctx2d.beginPath();
+      ctx2d.ellipse(cx + sway + bx * headRx, headY + headRy * 0.34, headRx * 0.26, headRy * 0.13, 0, 0, Math.PI * 2);
+      ctx2d.fill();
+    });
+    // Eyes (big, glossy, blinking)
+    var blink = (t % 3.4) > 3.24 ? 0.12 : 1;
+    [-0.37, 0.37].forEach(function(ex){
+      var eyeX = cx + sway + ex * headRx, eyeY = headY + headRy * 0.02;
+      var ew = headRx * 0.21, eh = headRy * 0.27 * blink;
+      ctx2d.fillStyle = "#ffffff";
+      ctx2d.beginPath(); ctx2d.ellipse(eyeX, eyeY, ew, Math.max(1.5, eh), 0, 0, Math.PI * 2); ctx2d.fill();
+      if (blink > 0.5){
+        var iris = ctx2d.createRadialGradient(eyeX, eyeY - eh * 0.3, 1, eyeX, eyeY, ew);
+        iris.addColorStop(0, "#8a5a33"); iris.addColorStop(0.6, "#4a2c17"); iris.addColorStop(1, "#1d1008");
+        ctx2d.fillStyle = iris;
+        ctx2d.beginPath(); ctx2d.ellipse(eyeX, eyeY, ew * 0.78, eh * 0.92, 0, 0, Math.PI * 2); ctx2d.fill();
+        ctx2d.fillStyle = "#ffffff";
+        ctx2d.beginPath(); ctx2d.arc(eyeX - ew * 0.28, eyeY - eh * 0.38, ew * 0.3, 0, Math.PI * 2); ctx2d.fill();
+        ctx2d.beginPath(); ctx2d.arc(eyeX + ew * 0.3, eyeY + eh * 0.32, ew * 0.16, 0, Math.PI * 2); ctx2d.fill();
+      }
+      // Upper lash line + wing
+      ctx2d.strokeStyle = "#241611"; ctx2d.lineWidth = Math.max(2, u * 0.011); ctx2d.lineCap = "round";
+      ctx2d.beginPath();
+      ctx2d.ellipse(eyeX, eyeY, ew * 1.05, Math.max(1.5, eh) * 1.02, 0, Math.PI * 1.08, Math.PI * 1.95);
+      ctx2d.stroke();
+      var wing = ex < 0 ? -1 : 1;
+      ctx2d.beginPath();
+      ctx2d.moveTo(eyeX + wing * ew * 0.95, eyeY - eh * 0.55);
+      ctx2d.lineTo(eyeX + wing * ew * 1.45, eyeY - eh * 0.95);
+      ctx2d.stroke();
+      // Brow
+      ctx2d.strokeStyle = "rgba(74,44,23,.8)"; ctx2d.lineWidth = Math.max(1.6, u * 0.008);
+      ctx2d.beginPath();
+      ctx2d.ellipse(eyeX, eyeY - headRy * 0.3, ew * 1.05, headRy * 0.1, 0, Math.PI * 1.15, Math.PI * 1.85);
+      ctx2d.stroke();
+    });
+    // Nose + cheerful open smile
+    ctx2d.strokeStyle = "rgba(190,120,80,.85)"; ctx2d.lineWidth = Math.max(1.5, u * 0.007);
+    ctx2d.beginPath();
+    ctx2d.moveTo(cx + sway + u * 0.008, headY + headRy * 0.3);
+    ctx2d.quadraticCurveTo(cx + sway - u * 0.01, headY + headRy * 0.42, cx + sway + u * 0.012, headY + headRy * 0.46);
+    ctx2d.stroke();
+    var mouthOpen = 0.35 + energy * 0.55 + Math.abs(Math.sin(t * 5)) * 0.18;
+    ctx2d.fillStyle = "#8c3348";
+    ctx2d.beginPath();
+    ctx2d.ellipse(cx + sway, headY + headRy * 0.62, headRx * 0.3, headRy * 0.17 * mouthOpen, 0, 0, Math.PI);
+    ctx2d.closePath(); ctx2d.fill();
+    ctx2d.fillStyle = "#f9a8c9";
+    ctx2d.beginPath();
+    ctx2d.ellipse(cx + sway, headY + headRy * (0.62 + 0.09 * mouthOpen),
+                  headRx * 0.19, headRy * 0.07 * mouthOpen, 0, 0, Math.PI);
+    ctx2d.closePath(); ctx2d.fill();
+    ctx2d.fillStyle = "#ffffff";
+    ctx2d.fillRect(cx + sway - headRx * 0.3, headY + headRy * 0.6, headRx * 0.6, headRy * 0.045);
+
+    // Fringe (scalloped bangs) + front side locks
+    ctx2d.fillStyle = hairGrad;
+    ctx2d.beginPath();
+    ctx2d.moveTo(cx - headRx * 1.04 + sway, headY - headRy * 0.18);
+    ctx2d.quadraticCurveTo(cx - headRx * 1.08 + sway, headY - headRy * 1.22, cx + sway, headY - headRy * 1.24);
+    ctx2d.quadraticCurveTo(cx + headRx * 1.08 + sway, headY - headRy * 1.22, cx + headRx * 1.04 + sway, headY - headRy * 0.18);
+    for (var sc = 4; sc >= 0; sc--){
+      var scx = cx + sway + headRx * (0.84 - sc * 0.42);
+      ctx2d.quadraticCurveTo(scx - headRx * 0.1, headY - headRy * 0.52, scx - headRx * 0.42, headY - headRy * 0.34);
+    }
+    ctx2d.closePath(); ctx2d.fill();
+    [-1, 1].forEach(function(side){
+      ctx2d.beginPath();
+      ctx2d.moveTo(cx + sway + side * headRx * 1.02, headY - headRy * 0.5);
+      ctx2d.quadraticCurveTo(cx + sway + side * headRx * 1.28, shoulderY + u * 0.05,
+                             cx + sway + side * headRx * 1.02, shoulderY + u * 0.2);
+      ctx2d.quadraticCurveTo(cx + sway + side * headRx * 0.72, shoulderY + u * 0.08,
+                             cx + sway + side * headRx * 0.8, headY + headRy * 0.25);
+      ctx2d.closePath(); ctx2d.fill();
+      // Hair shine strand
+      ctx2d.strokeStyle = "rgba(214,164,120,.5)"; ctx2d.lineWidth = Math.max(1.6, u * 0.009);
+      ctx2d.beginPath();
+      ctx2d.moveTo(cx + sway + side * headRx * 0.95, headY - headRy * 0.75);
+      ctx2d.quadraticCurveTo(cx + sway + side * headRx * 1.12, headY + headRy * 0.3,
+                             cx + sway + side * headRx * 1.0, shoulderY + u * 0.12);
+      ctx2d.stroke();
+    });
+
+    // Headphones over the hair (turquoise cups, white cushions)
+    ctx2d.strokeStyle = "#0e7490"; ctx2d.lineWidth = u * 0.032; ctx2d.lineCap = "round";
+    ctx2d.beginPath();
+    ctx2d.ellipse(cx + sway, headY - headRy * 0.08, headRx * 1.22, headRy * 1.24, 0, Math.PI * 1.06, Math.PI * 1.94);
+    ctx2d.stroke();
+    ctx2d.strokeStyle = "rgba(255,255,255,.85)"; ctx2d.lineWidth = u * 0.012;
+    ctx2d.beginPath();
+    ctx2d.ellipse(cx + sway, headY - headRy * 0.08, headRx * 1.22, headRy * 1.24, 0, Math.PI * 1.2, Math.PI * 1.8);
+    ctx2d.stroke();
+    [-1, 1].forEach(function(side){
+      var cupX = cx + sway + side * headRx * 1.2, cupY = headY + headRy * 0.08;
+      var cupGrad = ctx2d.createRadialGradient(cupX - u * 0.015, cupY - u * 0.03, 2, cupX, cupY, u * 0.075);
+      cupGrad.addColorStop(0, "#a5f3fc"); cupGrad.addColorStop(0.55, "#06b6d4"); cupGrad.addColorStop(1, "#155e75");
+      ctx2d.fillStyle = cupGrad;
+      ctx2d.beginPath(); ctx2d.ellipse(cupX, cupY, u * 0.052, u * 0.078, 0, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.fillStyle = "rgba(255,255,255,.92)";
+      ctx2d.beginPath(); ctx2d.ellipse(cupX - side * u * 0.02, cupY, u * 0.026, u * 0.055, 0, 0, Math.PI * 2); ctx2d.fill();
+      drawSakura(cupX + side * u * 0.012, cupY, u * 0.026, side * 0.4, 0.95);
+    });
+
+    // Pink sakura hair clips
+    drawSakura(cx + sway + headRx * 0.78, headY - headRy * 0.78, u * 0.045, 0.3 + Math.sin(t * 2.4) * 0.12, 1);
+    drawSakura(cx + sway + headRx * 1.0, headY - headRy * 0.42, u * 0.034, -0.4, 1);
+    drawSakura(cx + sway - headRx * 0.86, headY - headRy * 0.66, u * 0.032, 0.8, 1);
+
+    /* ---- DJ booth + turntables + mixer ---- */
+    var boothGrad = ctx2d.createLinearGradient(0, tableTop, 0, H);
+    boothGrad.addColorStop(0, "#16263f"); boothGrad.addColorStop(1, "#050b16");
+    ctx2d.fillStyle = boothGrad;
+    ctx2d.beginPath();
+    ctx2d.moveTo(cx - tw / 2, tableTop);
+    ctx2d.lineTo(cx + tw / 2, tableTop);
+    ctx2d.lineTo(cx + tw * 0.46, H * 0.985);
+    ctx2d.lineTo(cx - tw * 0.46, H * 0.985);
+    ctx2d.closePath(); ctx2d.fill();
+    // Table top surface
+    var topGrad = ctx2d.createLinearGradient(0, tableTop - u * 0.09, 0, tableTop + u * 0.02);
+    topGrad.addColorStop(0, "#2b4166"); topGrad.addColorStop(1, "#101d30");
+    ctx2d.fillStyle = topGrad;
+    ctx2d.beginPath();
+    ctx2d.moveTo(cx - tw * 0.47, tableTop - u * 0.085);
+    ctx2d.lineTo(cx + tw * 0.47, tableTop - u * 0.085);
+    ctx2d.lineTo(cx + tw / 2, tableTop + u * 0.015);
+    ctx2d.lineTo(cx - tw / 2, tableTop + u * 0.015);
+    ctx2d.closePath(); ctx2d.fill();
+    ctx2d.strokeStyle = discoOn ? "hsla(" + hueShift + ",100%,72%,.9)" : "rgba(103,232,249,.65)";
+    ctx2d.lineWidth = 2.4;
+    ctx2d.shadowColor = discoOn ? "hsla(" + hueShift + ",100%,65%,.95)" : "rgba(56,189,248,.9)";
+    ctx2d.shadowBlur = 14;
+    ctx2d.beginPath(); ctx2d.moveTo(cx - tw / 2, tableTop + u * 0.015);
+    ctx2d.lineTo(cx + tw / 2, tableTop + u * 0.015); ctx2d.stroke();
+    ctx2d.shadowBlur = 0;
+
+    function drawDeck(deckX, angle, labelHue, scratching){
+      // Plinth
+      ctx2d.fillStyle = "#0d1626";
+      roundRect(deckX - vr * 1.32, deckY - vr * 0.62, vr * 2.64, vr * 1.28, u * 0.025); ctx2d.fill();
+      ctx2d.strokeStyle = "rgba(147,197,253,.35)"; ctx2d.lineWidth = 1.6; ctx2d.stroke();
+      // Vinyl (slightly elliptical for the tabletop perspective)
+      ctx2d.save();
+      ctx2d.translate(deckX, deckY); ctx2d.scale(1, 0.46);
+      var vg = ctx2d.createRadialGradient(-vr * 0.3, -vr * 0.3, vr * 0.1, 0, 0, vr);
+      vg.addColorStop(0, "#3f4756"); vg.addColorStop(0.55, "#11151d"); vg.addColorStop(1, "#05070b");
+      ctx2d.fillStyle = vg;
+      ctx2d.beginPath(); ctx2d.arc(0, 0, vr, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.strokeStyle = "rgba(226,240,255,.28)";
+      for (var gr = 0.55; gr < 0.98; gr += 0.11){
+        ctx2d.lineWidth = 1.2;
+        ctx2d.beginPath(); ctx2d.arc(0, 0, vr * gr, 0, Math.PI * 2); ctx2d.stroke();
+      }
+      // Rotating marker + sheen so the scratch motion reads clearly
+      ctx2d.rotate(angle);
+      ctx2d.fillStyle = "hsla(" + labelHue + ",95%,72%,.95)";
+      ctx2d.beginPath(); ctx2d.arc(vr * 0.8, 0, vr * 0.075, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.strokeStyle = "rgba(255,255,255,.55)"; ctx2d.lineWidth = vr * 0.05;
+      ctx2d.beginPath(); ctx2d.arc(0, 0, vr * 0.86, -0.5, 0.35); ctx2d.stroke();
+      ctx2d.rotate(-angle);
+      // Label
+      var lab = ctx2d.createRadialGradient(-vr * 0.12, -vr * 0.12, 2, 0, 0, vr * 0.42);
+      lab.addColorStop(0, "hsl(" + labelHue + ",95%,82%)");
+      lab.addColorStop(1, "hsl(" + labelHue + ",90%,52%)");
+      ctx2d.fillStyle = lab;
+      ctx2d.beginPath(); ctx2d.arc(0, 0, vr * 0.42, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.fillStyle = "#ffffff";
+      ctx2d.beginPath(); ctx2d.arc(0, 0, vr * 0.07, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.restore();
+      if (scratching) drawSakura(deckX, deckY, vr * 0.17, angle * 0.6, 0.95);
+      // Tonearm
+      var armBaseX = deckX + vr * 1.12, armBaseY = deckY - vr * 0.5;
+      ctx2d.fillStyle = "#94a3b8";
+      ctx2d.beginPath(); ctx2d.arc(armBaseX, armBaseY, u * 0.022, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.strokeStyle = "#cbd5e1"; ctx2d.lineWidth = Math.max(2, u * 0.008); ctx2d.lineCap = "round";
+      ctx2d.beginPath();
+      ctx2d.moveTo(armBaseX, armBaseY);
+      ctx2d.lineTo(deckX + vr * 0.52, deckY - vr * 0.3);
+      ctx2d.stroke();
+    }
+    var leftAngle = scratch * 1.15 + t * 0.35;            // rocking back & forth
+    var rightAngle = t * (2.2 + energy * 3.2);            // playing deck spins
+    drawDeck(leftDeckX, leftAngle, discoOn ? hueShift : 190, true);
+    drawDeck(rightDeckX, rightAngle, discoOn ? (hueShift + 160) % 360 : 330, false);
+
+    // Mixer in the middle: knobs, LED meters, crossfader
+    var mixW = tw * 0.19, mixX = cx - mixW / 2, mixY = deckY - vr * 0.62, mixH = vr * 1.28;
+    ctx2d.fillStyle = "#0a1322";
+    roundRect(mixX, mixY, mixW, mixH, u * 0.02); ctx2d.fill();
+    ctx2d.strokeStyle = "rgba(147,197,253,.4)"; ctx2d.lineWidth = 1.6; ctx2d.stroke();
+    for (var knob = 0; knob < 6; knob++){
+      var kx = mixX + mixW * (0.22 + (knob % 3) * 0.28);
+      var ky = mixY + mixH * (knob < 3 ? 0.24 : 0.48);
+      ctx2d.fillStyle = "#1e293b";
+      ctx2d.beginPath(); ctx2d.arc(kx, ky, u * 0.02, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.strokeStyle = discoOn ? "hsl(" + ((hueShift + knob * 55) % 360) + ",95%,70%)" : "#67e8f9";
+      ctx2d.lineWidth = 2;
+      ctx2d.beginPath();
+      ctx2d.moveTo(kx, ky);
+      ctx2d.lineTo(kx + Math.cos(t * 1.4 + knob * 2.2) * u * 0.02,
+                   ky + Math.sin(t * 1.4 + knob * 2.2) * u * 0.02);
+      ctx2d.stroke();
+    }
+    // LED level meters
+    for (var led = 0; led < 8; led++){
+      var lit = led / 8 < energy;
+      ctx2d.fillStyle = lit
+        ? (led > 5 ? "#fb7185" : led > 3 ? "#fbbf24" : "#34d399")
+        : "rgba(255,255,255,.12)";
+      var ledY = mixY + mixH * 0.78 - led * mixH * 0.055;
+      ctx2d.fillRect(mixX + mixW * 0.16, ledY, mixW * 0.26, mixH * 0.038);
+      ctx2d.fillRect(mixX + mixW * 0.58, ledY, mixW * 0.26, mixH * 0.038);
+    }
+    // Crossfader slot + knob (her left hand rides this)
+    var faderY = mixY + mixH * 0.9;
+    var faderX = cx - scratch * mixW * 0.3;
+    ctx2d.strokeStyle = "rgba(226,240,255,.6)"; ctx2d.lineWidth = 3; ctx2d.lineCap = "round";
+    ctx2d.beginPath(); ctx2d.moveTo(cx - mixW * 0.36, faderY); ctx2d.lineTo(cx + mixW * 0.36, faderY); ctx2d.stroke();
+    ctx2d.fillStyle = "#f472b6";
+    roundRect(faderX - u * 0.016, faderY - u * 0.02, u * 0.032, u * 0.04, 3); ctx2d.fill();
+
+    /* Arms over the decks: right hand scratching, left on the crossfader */
+    function drawArm(shoulderX, elbowX, elbowY, handX, handY){
+      ctx2d.strokeStyle = "#f6c9a8"; ctx2d.lineWidth = u * 0.052; ctx2d.lineCap = "round"; ctx2d.lineJoin = "round";
+      ctx2d.beginPath();
+      ctx2d.moveTo(shoulderX, shoulderY + u * 0.03);
+      ctx2d.quadraticCurveTo(elbowX, elbowY, handX, handY);
+      ctx2d.stroke();
+      // Turquoise wristband
+      var wx = handX + (elbowX - handX) * 0.16, wy = handY + (elbowY - handY) * 0.16;
+      ctx2d.strokeStyle = "#06b6d4"; ctx2d.lineWidth = u * 0.058;
+      ctx2d.beginPath(); ctx2d.moveTo(wx, wy);
+      ctx2d.lineTo(handX + (elbowX - handX) * 0.05, handY + (elbowY - handY) * 0.05);
+      ctx2d.stroke();
+      // Hand
+      ctx2d.fillStyle = "#ffd9bd";
+      ctx2d.beginPath(); ctx2d.ellipse(handX, handY, u * 0.04, u * 0.03, 0, 0, Math.PI * 2); ctx2d.fill();
+    }
+    var scratchHandX = leftDeckX + scratch * vr * 0.58;
+    var scratchHandY = deckY - vr * 0.18 + Math.cos(scratchPhase) * vr * 0.1;
+    drawArm(cx - u * 0.22 + sway, cx - tw * 0.34, shoulderY + u * 0.24, scratchHandX, scratchHandY);
+    // Fingers spread on the vinyl
+    ctx2d.strokeStyle = "#f0b98d"; ctx2d.lineWidth = Math.max(2, u * 0.011); ctx2d.lineCap = "round";
+    for (var fg = -1; fg <= 1; fg++){
+      ctx2d.beginPath();
+      ctx2d.moveTo(scratchHandX + fg * u * 0.02, scratchHandY + u * 0.012);
+      ctx2d.lineTo(scratchHandX + fg * u * 0.034, scratchHandY + u * 0.045);
+      ctx2d.stroke();
+    }
+    drawArm(cx + u * 0.22 + sway, cx + tw * 0.2, shoulderY + u * 0.26, faderX, faderY - u * 0.015);
+    // Shoulder caps (cheerleader straps)
+    [-1, 1].forEach(function(side){
+      ctx2d.fillStyle = "#14b8d4";
+      ctx2d.beginPath();
+      ctx2d.ellipse(cx + sway + side * u * 0.225, shoulderY + u * 0.025, u * 0.055, u * 0.045, side * 0.4, 0, Math.PI * 2);
+      ctx2d.fill();
+      ctx2d.fillStyle = "rgba(255,255,255,.9)";
+      ctx2d.beginPath();
+      ctx2d.ellipse(cx + sway + side * u * 0.225, shoulderY + u * 0.045, u * 0.055, u * 0.016, side * 0.4, 0, Math.PI * 2);
+      ctx2d.fill();
+    });
+
+    /* Booth front: LED equaliser strip + DJ sign */
+    var stripY = tableTop + u * 0.075, stripH = Math.max(10, H * 0.985 - stripY - u * 0.02);
+    var bars = 36;
+    for (var bi = 0; bi < bars; bi++){
+      var bv = barValue(freq, bi, bars, idle, t);
+      var bw2 = tw * 0.86 / bars;
+      var bx = cx - tw * 0.43 + bi * bw2;
+      var bh2 = Math.max(3, bv * stripH * 0.72);
+      var bhue = discoOn ? (hueShift + bi * 10) % 360 : 190 + bi * 2.2;
+      ctx2d.fillStyle = "hsla(" + bhue + ",100%,66%,.9)";
+      ctx2d.shadowColor = "hsla(" + bhue + ",100%,62%,.9)"; ctx2d.shadowBlur = 9;
+      roundRect(bx + 1.5, stripY + stripH * 0.78 - bh2, bw2 - 3, bh2, 2.5); ctx2d.fill();
+    }
+    ctx2d.shadowBlur = 0;
+    ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
+    ctx2d.font = "900 " + Math.round(u * 0.052) + "px sans-serif";
+    var djGrad = ctx2d.createLinearGradient(cx - u * 0.2, 0, cx + u * 0.2, 0);
+    if (discoOn){ for (var ds = 0; ds <= 6; ds++) djGrad.addColorStop(ds / 6, "hsl(" + ((hueShift + ds * 60) % 360) + ",100%,74%)"); }
+    else { djGrad.addColorStop(0, "#67e8f9"); djGrad.addColorStop(0.55, "#f9a8d4"); djGrad.addColorStop(1, "#7dd3fc"); }
+    ctx2d.fillStyle = djGrad;
+    ctx2d.shadowColor = "rgba(56,189,248,.85)"; ctx2d.shadowBlur = 16;
+    ctx2d.fillText("\u266A DJ \u266A", cx, stripY + stripH * 0.94);
+    ctx2d.shadowBlur = 0;
+
+    /* Floating notes */
+    for (var nn = 0; nn < 6; nn++){
+      var na = t * 0.8 + nn * (Math.PI * 2 / 6);
+      var nx = cx + Math.cos(na) * tw * 0.44;
+      var ny = H * 0.3 + Math.sin(na) * H * 0.2 - Math.sin(t * 2.2 + nn) * 7;
+      var nh = discoOn ? (hueShift + nn * 60) % 360 : 195 + nn * 22;
+      ctx2d.font = "700 " + Math.round(u * (0.05 + energy * 0.025)) + "px sans-serif";
+      ctx2d.fillStyle = "hsla(" + nh + ",100%,82%,.95)";
+      ctx2d.shadowColor = "hsla(" + nh + ",100%,64%,.95)"; ctx2d.shadowBlur = 14;
+      ctx2d.fillText(nn % 2 ? "\u266B" : "\u266A", nx, ny);
+    }
+    ctx2d.shadowBlur = 0;
   }
 
   function roundRect(x, y, w, h, r){

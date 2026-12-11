@@ -17,6 +17,14 @@
 - **Brick-wall 濾波器** — 高通濾波器（10–200 Hz）同低通濾波器（7,000–20,000 Hz），各自有開關掣同 slider，用多級串聯濾波做到陡峭斜率。
 - **Visualizer** — Windows Media Player 風格嘅視覺效果，預設關閉，有全螢幕按鈕同自動隱藏嘅螢幕控制。款式包括 Spectrum Bars、Bars + Wave、Alchemy Plasma、Oscilloscope、OIIA 旋轉貓同 3D 旋轉 disco 波。
 - **Rainbow Disco 效果** — 一個開關掣，可以喺任何 visualizer 款式加彩虹光束、閃爍同 RGB 循環變色，disco  feel 十足。
+- **DSF 播放** — DSF（同 DFF）檔案會喺瀏覽器用自 host 嘅解碼器解做 PCM 再播，唔使上傳，唔使靠 CDN。因為瀏覽器只出 PCM，DSD 會轉做 PCM（例如 DSD64 轉做 88.2 kHz），唔係原生 DSD 直出。
+- **Mega Bass / Groove** — Sony 卡式帶年代嘅效果，放喺 LPF 控制隔籬：開關掣、揀 Mega Bass 定 Groove 嘅 mode toggle，同四級 slider（0／25／50／75／100）。
+- **頭像 DJ 捽碟 visualizer** — 頭像化身 DJ 捽碟，跟住音樂郁，係其中一個 visualizer 款式。
+
+## 授權
+
+- **呢個播放器（`index.html`）** — 由 Muse 製作，暫時未揀授權條款。
+- **DSD 解碼器（`vendor/decode-dsd.js`）** — 嚟自 audiojs 嘅 `@audio/decode-dsd` v1.0.0，MIT 授權，版權所有 (c) 2025 audiojs。完整授權條文喺 `vendor/LICENSE`。解碼器係由原本嘅 source bundle 出嚟，除咗將佢變成瀏覽器 global（`window.DecodeDSD`）之外冇改過。
 - **iPad Pro Speaker DSP** — 獨立開關掣（預設關閉，訊號鏈最尾，喺濾波器同 Sound Enhancer 之後），用軟件模擬 iPad Pro 喇叭 DSP：方向感應分頻（直向 320 Hz／橫向 240 Hz）、虛擬低音同響度等化、低頻壓縮加振膜保護、串音消除拉闊音場。仲有自己嘅全螢幕按鈕，轉機身嗰陣唔會覺得古怪。注意：瀏覽器只出立體聲，所以呢個係軟件模擬，唔係四隻硬件喇叭。
 
 ## 點樣用
