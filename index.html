@@ -1746,7 +1746,7 @@
   var discoOn = false, catAngle = 0, ballAngle = 0, lastFrame = 0;
   var scratchPhase = 0;
   var borderOn = true, borderPhase = 0; // animated rainbow frame around the visualizer
-  var rallyDist = 0, rallySmoke = [], rallySpawnAcc = 0, rallyPrevBass = 0;
+  var rally = null; // New Rally-X state: random road map, cars, smoke, flags
   var pacDist = 0, pacChomp = 0, pacScaredUntil = 0, pacPrevMod = 0, pacHiScore = 0;
   var VIZ_COUNT = 9; // Bars, Bars+Wave, Plasma, Oscilloscope, OIIA Cat, 3D Disco Ball, Avatar DJ, New Rally-X, Pac-Man
 
@@ -1759,7 +1759,10 @@
   window.addEventListener("resize", function(){ if (vizOn) resizeCanvas(); });
 
   function setVizMode(m){
+    var prevMode = vizMode;
     vizMode = ((m % VIZ_COUNT) + VIZ_COUNT) % VIZ_COUNT;
+    // Entering New Rally-X deals a fresh random road layout each time
+    if (vizMode === 7 && prevMode !== 7 && typeof rallyNewStage === "function") rallyNewStage(false);
     $("vizModeName").textContent = t().vizModes[vizMode];
     peaks = [];
     // The two arcade styles come with the rainbow border switched on
@@ -2962,174 +2965,417 @@
     ctx2d.shadowBlur = 0;
   }
 
-  /* ---- New Rally-X: top-down arcade racer. The blue car laps the
-     circuit dropping a smoke screen (the famous "fart") that grows
-     with the beat, while red enemy cars chase it through the smoke. ---- */
-  function drawCar(x, y, ang, len, body, stripe){
-    var wid = len * 0.54;
+  /* ---- New Rally-X (放屁車): top-down like the original arcade game —
+     an orange/tan road network between green grass blocks, seen from
+     above with the camera following the blue car. The road layout is
+     randomly generated every time you enter the style (and again each
+     stage), the blue car runs randomly around the roads dropping a
+     smoke screen that puffs harder with the bass, and red enemy cars
+     hunt it down through the smoke. Yellow flags are there to collect,
+     and the little radar map in the corner shows the whole layout. ---- */
+  var RALLY_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  function rallyIsRoad(g, x, y){
+    return x >= 0 && y >= 0 && x < g.cols && y < g.rows && g.tiles[y * g.cols + x] === 1;
+  }
+  function rallyRandomRoadCell(g, avoid, minDist){
+    for (var tries = 0; tries < 300; tries++){
+      var x = 1 + Math.floor(Math.random() * (g.cols - 2));
+      var y = 1 + Math.floor(Math.random() * (g.rows - 2));
+      if (!rallyIsRoad(g, x, y)) continue;
+      if (avoid && Math.hypot(x - avoid.x, y - avoid.y) < minDist) continue;
+      return { x: x, y: y };
+    }
+    return { x: 1, y: 1 };
+  }
+  /* Random road network: carve a maze through the grass, then knock
+     out extra walls so the roads loop back on themselves like the
+     original game's street grid instead of ending in dead ends. */
+  function rallyGenerateMap(){
+    var cols = 27, rows = 21, tiles = new Array(cols * rows).fill(0);
+    var stack = [[1, 1]]; tiles[cols + 1] = 1;
+    while (stack.length){
+      var cur = stack[stack.length - 1], opts = [];
+      RALLY_DIRS.forEach(function(d){
+        var nx = cur[0] + d[0] * 2, ny = cur[1] + d[1] * 2;
+        if (nx > 0 && ny > 0 && nx < cols - 1 && ny < rows - 1 && !tiles[ny * cols + nx])
+          opts.push([nx, ny, d]);
+      });
+      if (!opts.length){ stack.pop(); continue; }
+      var pick = opts[Math.floor(Math.random() * opts.length)];
+      tiles[(cur[1] + pick[2][1]) * cols + (cur[0] + pick[2][0])] = 1;
+      tiles[pick[1] * cols + pick[0]] = 1;
+      stack.push([pick[0], pick[1]]);
+    }
+    for (var y = 1; y < rows - 1; y++)
+      for (var x = 1; x < cols - 1; x++){
+        if (tiles[y * cols + x]) continue;
+        var horiz = tiles[y * cols + x - 1] && tiles[y * cols + x + 1];
+        var vert = tiles[(y - 1) * cols + x] && tiles[(y + 1) * cols + x];
+        if ((horiz || vert) && Math.random() < 0.24) tiles[y * cols + x] = 1;
+      }
+    return { cols: cols, rows: rows, tiles: tiles };
+  }
+  function rallyMakeCar(cell, speedFactor){
+    return {
+      cellX: cell.x, cellY: cell.y,           // cell it is heading out of
+      x: cell.x + 0.5, y: cell.y + 0.5,       // position, in tile units
+      dirX: 1, dirY: 0, ang: 0, speedFactor: speedFactor, dizzy: 0
+    };
+  }
+  function rallyNewStage(keepScore){
+    var g = rallyGenerateMap();
+    var start = rallyRandomRoadCell(g, null, 0);
+    var player = rallyMakeCar(start, 1);
+    var enemies = [];
+    for (var i = 0; i < 3; i++)
+      enemies.push(rallyMakeCar(rallyRandomRoadCell(g, start, 9), 0.9 + i * 0.045));
+    var flags = [];
+    for (var f = 0; f < 8; f++) flags.push(rallyRandomRoadCell(g, start, 4));
+    rally = {
+      grid: g, player: player, enemies: enemies, flags: flags,
+      smoke: [], sparks: [], spawnAcc: 0, prevBass: 0,
+      score: keepScore && rally ? rally.score : 0,
+      stage: keepScore && rally ? rally.stage + 1 : 1,
+      flagsGot: 0, invuln: 0, crashFlash: 0,
+      camX: player.x, camY: player.y
+    };
+  }
+  /* BFS distance over the roads from a cell, for the enemy chase */
+  function rallyDistField(g, sx, sy){
+    var dist = new Array(g.cols * g.rows).fill(-1);
+    var queue = [[sx, sy]]; dist[sy * g.cols + sx] = 0;
+    for (var head = 0; head < queue.length; head++){
+      var c = queue[head], d0 = dist[c[1] * g.cols + c[0]];
+      for (var i = 0; i < 4; i++){
+        var nx = c[0] + RALLY_DIRS[i][0], ny = c[1] + RALLY_DIRS[i][1];
+        if (rallyIsRoad(g, nx, ny) && dist[ny * g.cols + nx] < 0){
+          dist[ny * g.cols + nx] = d0 + 1; queue.push([nx, ny]);
+        }
+      }
+    }
+    return dist;
+  }
+  function rallyOptions(g, car){
+    var opts = [];
+    RALLY_DIRS.forEach(function(d){
+      if (rallyIsRoad(g, car.cellX + d[0], car.cellY + d[1])) opts.push(d);
+    });
+    var fwd = opts.filter(function(d){ return !(d[0] === -car.dirX && d[1] === -car.dirY); });
+    return fwd.length ? fwd : opts;
+  }
+  /* Move a car cell-centre to cell-centre; chooseDir picks the way at
+     each junction. Returns true when it arrives at a new centre. */
+  function rallyMoveCar(g, car, dist, chooseDir){
+    var arrived = false, guard = 0;
+    while (dist > 0 && guard++ < 8){
+      var tx = car.cellX + car.dirX + 0.5, ty = car.cellY + car.dirY + 0.5;
+      if (!rallyIsRoad(g, car.cellX + car.dirX, car.cellY + car.dirY)){
+        var d0 = chooseDir(car); car.dirX = d0[0]; car.dirY = d0[1]; continue;
+      }
+      var remain = Math.hypot(tx - car.x, ty - car.y);
+      if (dist < remain){
+        car.x += car.dirX * dist; car.y += car.dirY * dist; dist = 0;
+      } else {
+        car.x = tx; car.y = ty; dist -= remain;
+        car.cellX += car.dirX; car.cellY += car.dirY; arrived = true;
+        var d1 = chooseDir(car); car.dirX = d1[0]; car.dirY = d1[1];
+      }
+    }
+    var targetAng = Math.atan2(car.dirY, car.dirX);
+    var diff = targetAng - car.ang;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    car.ang += diff * 0.35;
+    return arrived;
+  }
+  /* Blocky little sprite car, like the original: body, black wheels,
+     pale windscreen and a stripe down the middle. */
+  function drawRallyCar(x, y, ang, len, body, stripe, dizzy, t){
+    var wid = len * 0.58, px = len / 14; // sprite pixel
     ctx2d.save(); ctx2d.translate(x, y); ctx2d.rotate(ang);
-    ctx2d.fillStyle = "rgba(0,0,0,.38)";
-    ctx2d.beginPath(); ctx2d.ellipse(len * 0.03, len * 0.07, len * 0.52, wid * 0.58, 0, 0, Math.PI * 2); ctx2d.fill();
-    ctx2d.fillStyle = "#0f172a";
-    [[len * 0.28, -wid * 0.5], [len * 0.28, wid * 0.5], [-len * 0.3, -wid * 0.5], [-len * 0.3, wid * 0.5]].forEach(function(wp){
-      roundRect(wp[0] - len * 0.11, wp[1] - wid * 0.11, len * 0.22, wid * 0.22, wid * 0.07); ctx2d.fill();
+    if (dizzy) ctx2d.rotate(Math.sin(t * 18) * 0.14);
+    ctx2d.fillStyle = "rgba(60,30,0,.35)";
+    ctx2d.fillRect(-len * 0.46, -wid * 0.42 + px, len * 0.96, wid * 0.92);
+    ctx2d.fillStyle = "#111827";
+    [[4.2, -4.6], [4.2, 3.4], [-5.4, -4.6], [-5.4, 3.4]].forEach(function(w){
+      ctx2d.fillRect(w[0] * px, w[1] * px, px * 2.6, px * 1.6);
     });
-    roundRect(-len / 2, -wid / 2, len, wid, wid * 0.34); ctx2d.fillStyle = body; ctx2d.fill();
-    roundRect(len * 0.16, -wid * 0.4, len * 0.32, wid * 0.8, wid * 0.3);
-    ctx2d.fillStyle = "rgba(255,255,255,.16)"; ctx2d.fill();
-    roundRect(-len * 0.46, -wid * 0.09, len * 0.92, wid * 0.18, wid * 0.09);
-    ctx2d.fillStyle = stripe; ctx2d.globalAlpha = 0.92; ctx2d.fill(); ctx2d.globalAlpha = 1;
-    roundRect(-len * 0.18, -wid * 0.34, len * 0.36, wid * 0.68, wid * 0.16);
-    ctx2d.fillStyle = "#0b1e3a"; ctx2d.fill();
-    roundRect(-len * 0.56, -wid * 0.54, len * 0.1, wid * 1.08, wid * 0.05);
-    ctx2d.fillStyle = "rgba(10,14,24,.88)"; ctx2d.fill();
+    ctx2d.fillStyle = body;
+    ctx2d.fillRect(-7 * px, -3.4 * px, 14 * px, 6.8 * px);          // body
+    ctx2d.fillRect(5.4 * px, -2.6 * px, 1.8 * px, 5.2 * px);       // nose
+    ctx2d.fillStyle = stripe;
+    ctx2d.fillRect(-7 * px, -0.9 * px, 14.2 * px, 1.8 * px);       // centre stripe
+    ctx2d.fillStyle = "#0b1e3a";
+    ctx2d.fillRect(-2.6 * px, -2.7 * px, 4.6 * px, 5.4 * px);      // cabin
+    ctx2d.fillStyle = "#bae6fd";
+    ctx2d.fillRect(1.2 * px, -2.7 * px, 0.9 * px, 5.4 * px);       // windscreen
+    ctx2d.fillRect(-3.4 * px, -2.7 * px, 0.8 * px, 5.4 * px);      // rear window
     ctx2d.fillStyle = "#fde68a";
-    ctx2d.shadowColor = "#facc15"; ctx2d.shadowBlur = len * 0.14;
-    [-wid * 0.3, wid * 0.3].forEach(function(hy){
-      ctx2d.beginPath(); ctx2d.arc(len * 0.47, hy, len * 0.045, 0, Math.PI * 2); ctx2d.fill();
-    });
-    ctx2d.shadowBlur = 0; ctx2d.fillStyle = "#ef4444";
-    [-wid * 0.3, wid * 0.3].forEach(function(hy){
-      ctx2d.beginPath(); ctx2d.arc(-len * 0.5, hy, len * 0.035, 0, Math.PI * 2); ctx2d.fill();
-    });
+    ctx2d.fillRect(6.9 * px, -2.9 * px, 0.7 * px, 1.4 * px);       // headlights
+    ctx2d.fillRect(6.9 * px, 1.5 * px, 0.7 * px, 1.4 * px);
+    ctx2d.fillStyle = "#ef4444";
+    ctx2d.fillRect(-7.4 * px, -2.9 * px, 0.6 * px, 1.4 * px);      // tail lights
+    ctx2d.fillRect(-7.4 * px, 1.5 * px, 0.6 * px, 1.4 * px);
     ctx2d.restore();
   }
   function drawRallyX(W, H, freq, level, idle, t, dt){
+    if (!rally) rallyNewStage(false);
     var u = Math.min(W, H), bass = bassLevel(freq, idle, t), energy = energyOf(level, idle, t);
-    arcadePanel(W, H, "rgba(6,42,28,.92)", "rgba(2,18,12,.95)");
-    var halfW = Math.min(W * 0.36, u * 0.85), halfH = Math.min(H * 0.3, u * 0.34);
-    var x0 = W / 2 - halfW, x1 = W / 2 + halfW, y0 = H / 2 - halfH, y1 = H / 2 + halfH;
-    var g = pathGeom(roundedRectPoints(x0, y0, x1, y1, u * 0.17));
-    rallyDist += dt * u * (0.36 + energy * 0.82);
-    var player = g.at(rallyDist), carLen = u * 0.135;
+    var g = rally.grid, player = rally.player;
+    rally.invuln = Math.max(0, rally.invuln - dt);
+    rally.crashFlash = Math.max(0, rally.crashFlash - dt);
 
-    /* Infield trees + checkered flags, rocks outside the corners */
-    [[0.24, 0.3], [0.76, 0.3], [0.24, 0.7], [0.76, 0.7], [0.5, 0.5]].forEach(function(sp, i){
-      var tx = x0 + (x1 - x0) * sp[0], ty = y0 + (y1 - y0) * sp[1] + Math.sin(t * 2 + i * 1.6) * u * 0.006;
-      var tr = u * (i === 4 ? 0.062 : 0.045) * (1 + bass * 0.12);
-      ctx2d.fillStyle = "#14532d";
-      ctx2d.beginPath(); ctx2d.arc(tx, ty, tr, 0, Math.PI * 2); ctx2d.fill();
-      ctx2d.fillStyle = "#22c55e";
-      ctx2d.beginPath(); ctx2d.arc(tx - tr * 0.25, ty - tr * 0.3, tr * 0.68, 0, Math.PI * 2); ctx2d.fill();
+    /* --- movement: player runs randomly, enemies hunt it down --- */
+    var playerSpeed = 1.55 + energy * 2.1 + bass * 0.55; // tiles per second
+    rallyMoveCar(g, player, playerSpeed * dt, function(car){
+      var opts = rallyOptions(g, car), bag = [];
+      opts.forEach(function(d){
+        var w = (d[0] === car.dirX && d[1] === car.dirY) ? 3 : 1; // favour going straight
+        for (var i = 0; i < w; i++) bag.push(d);
+      });
+      return bag[Math.floor(Math.random() * bag.length)];
     });
-    [[x0 - u * 0.1, y0 - u * 0.1], [x1 + u * 0.1, y0 - u * 0.1], [x0 - u * 0.1, y1 + u * 0.1], [x1 + u * 0.1, y1 + u * 0.1]].forEach(function(rp, i){
-      var rr = u * 0.038;
-      ctx2d.fillStyle = "#64748b"; ctx2d.beginPath();
-      for (var k = 0; k < 6; k++){
-        var ra = k / 6 * Math.PI * 2 + i;
-        var rx = rp[0] + Math.cos(ra) * rr * (k % 2 ? 0.78 : 1), ry = rp[1] + Math.sin(ra) * rr * 0.8;
-        if (k === 0) ctx2d.moveTo(rx, ry); else ctx2d.lineTo(rx, ry);
+    var field = rallyDistField(g, player.cellX, player.cellY);
+    rally.enemies.forEach(function(enemy){
+      enemy.dizzy = Math.max(0, enemy.dizzy - dt);
+      var inSmoke = rally.smoke.some(function(p){
+        return p.life < p.max * 0.75 && Math.hypot(p.x - enemy.x, p.y - enemy.y) < 0.62;
+      });
+      if (inSmoke) enemy.dizzy = Math.max(enemy.dizzy, 0.9);
+      var speed = playerSpeed * enemy.speedFactor * (enemy.dizzy > 0 ? 0.32 : 1);
+      rallyMoveCar(g, enemy, speed * dt, function(car){
+        var opts = rallyOptions(g, car);
+        if (Math.random() < 0.22) return opts[Math.floor(Math.random() * opts.length)];
+        var best = opts[0], bestD = Infinity;
+        opts.forEach(function(d){
+          var dd = field[(car.cellY + d[1]) * g.cols + (car.cellX + d[0])];
+          if (dd >= 0 && dd < bestD){ bestD = dd; best = d; }
+        });
+        return best;
+      });
+      /* Caught! Flash, burst of smoke, enemy sent back far away */
+      if (rally.invuln <= 0 && Math.hypot(enemy.x - player.x, enemy.y - player.y) < 0.48){
+        rally.invuln = 2.2; rally.crashFlash = 0.45;
+        rally.score = Math.max(0, rally.score - 50);
+        for (var b = 0; b < 16; b++)
+          rally.smoke.push({ x: player.x, y: player.y,
+            vx: (Math.random() - 0.5) * 1.6, vy: (Math.random() - 0.5) * 1.6,
+            r: 0.14 + Math.random() * 0.16, life: 0, max: 0.8 + Math.random() * 0.7,
+            hue: (hueShift + Math.random() * 140) % 360 });
+        var far = rallyRandomRoadCell(g, { x: player.cellX, y: player.cellY }, 10);
+        enemy.cellX = far.x; enemy.cellY = far.y; enemy.x = far.x + 0.5; enemy.y = far.y + 0.5;
       }
-      ctx2d.closePath(); ctx2d.fill();
     });
 
-    /* Road: red/white kerbs, asphalt, dashed centre line */
-    strokeLoop(g, u * 0.19, "#dc2626", [u * 0.05, u * 0.05], 0);
-    strokeLoop(g, u * 0.19, "#f8fafc", [u * 0.05, u * 0.05], u * 0.05);
-    strokeLoop(g, u * 0.165, "#141b2a");
-    strokeLoop(g, u * 0.165, "rgba(56,189,248,.07)");
-    strokeLoop(g, u * 0.009, "rgba(250,204,21,.85)", [u * 0.04, u * 0.035], -rallyDist % (u * 0.075));
-
-    /* Roadside lights dancing to the spectrum */
-    var lights = 56;
-    for (var li = 0; li < lights; li++){
-      var lp = g.at(li / lights * g.len);
-      var nx = Math.cos(lp.ang + Math.PI / 2), ny = Math.sin(lp.ang + Math.PI / 2);
-      if ((lp.x - W / 2) * nx + (lp.y - H / 2) * ny < 0){ nx = -nx; ny = -ny; }
-      var lv = barValue(freq, li, lights, idle, t);
-      var lh = (hueShift + li / lights * 360) % 360;
-      ctx2d.fillStyle = "hsla(" + lh + ",100%,70%," + (0.35 + lv * 0.65) + ")";
-      ctx2d.shadowColor = "hsla(" + lh + ",100%,65%,.95)"; ctx2d.shadowBlur = 10;
-      ctx2d.beginPath();
-      ctx2d.arc(lp.x + nx * u * 0.125, lp.y + ny * u * 0.125, u * (0.007 + lv * 0.016), 0, Math.PI * 2);
-      ctx2d.fill();
+    /* --- flags --- */
+    for (var fi = rally.flags.length - 1; fi >= 0; fi--){
+      var flag = rally.flags[fi];
+      if (Math.hypot(flag.x + 0.5 - player.x, flag.y + 0.5 - player.y) < 0.55){
+        rally.flags.splice(fi, 1);
+        rally.score += 100; rally.flagsGot++;
+        for (var s = 0; s < 10; s++)
+          rally.sparks.push({ x: flag.x + 0.5, y: flag.y + 0.5,
+            vx: (Math.random() - 0.5) * 2.4, vy: (Math.random() - 0.5) * 2.4 - 0.6,
+            life: 0, max: 0.55 + Math.random() * 0.4 });
+        if (rally.flagsGot >= 6){ rallyNewStage(true); return; } // fresh random layout
+        rally.flags.push(rallyRandomRoadCell(g, { x: player.cellX, y: player.cellY }, 5));
+      }
     }
-    ctx2d.shadowBlur = 0;
 
-    /* Smoke screen dropped behind the player car */
-    var rearX = player.x - Math.cos(player.ang) * carLen * 0.58;
-    var rearY = player.y - Math.sin(player.ang) * carLen * 0.58;
-    var burst = (bass > 0.58 && rallyPrevBass <= 0.58) ? 12 : 0;
-    rallyPrevBass = bass;
-    rallySpawnAcc += dt * (15 + energy * 58) + burst;
-    while (rallySpawnAcc >= 1){
-      rallySpawnAcc -= 1;
-      var spread = (Math.random() - 0.5) * u * 0.05;
-      rallySmoke.push({
-        x: rearX + Math.cos(player.ang + Math.PI / 2) * spread,
-        y: rearY + Math.sin(player.ang + Math.PI / 2) * spread,
-        vx: -Math.cos(player.ang) * u * (0.08 + Math.random() * 0.15) + (Math.random() - 0.5) * u * 0.06,
-        vy: -Math.sin(player.ang) * u * (0.08 + Math.random() * 0.15) + (Math.random() - 0.5) * u * 0.06,
-        r: u * (0.016 + Math.random() * 0.02) * (burst ? 1.7 : 1),
+    /* --- smoke screen （放屁）: puffs harder on the bass --- */
+    var burst = (bass > 0.58 && rally.prevBass <= 0.58) ? 10 : 0;
+    rally.prevBass = bass;
+    rally.spawnAcc += dt * (7 + energy * 26) + burst;
+    while (rally.spawnAcc >= 1){
+      rally.spawnAcc -= 1;
+      rally.smoke.push({
+        x: player.x - Math.cos(player.ang) * 0.34 + (Math.random() - 0.5) * 0.16,
+        y: player.y - Math.sin(player.ang) * 0.34 + (Math.random() - 0.5) * 0.16,
+        vx: -Math.cos(player.ang) * (0.25 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.25,
+        vy: -Math.sin(player.ang) * (0.25 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.25,
+        r: (0.07 + Math.random() * 0.07) * (burst ? 1.55 : 1),
         life: 0, max: 0.9 + Math.random() * 0.9,
         hue: (hueShift + Math.random() * 140) % 360
       });
     }
-    if (rallySmoke.length > 240) rallySmoke.splice(0, rallySmoke.length - 240);
-    rallySmoke = rallySmoke.filter(function(p){ return p.life < p.max; });
-    rallySmoke.forEach(function(p){
+    if (rally.smoke.length > 220) rally.smoke.splice(0, rally.smoke.length - 220);
+    rally.smoke = rally.smoke.filter(function(p){ return p.life < p.max; });
+    rally.smoke.forEach(function(p){
       p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt;
-      p.vx *= 1 - 1.5 * dt; p.vy *= 1 - 1.5 * dt;
-      p.r += dt * u * 0.08;
-      var a = Math.max(0, 1 - p.life / p.max) * 0.52;
-      ctx2d.fillStyle = discoOn ? "hsla(" + p.hue + ",92%,80%," + a + ")" : "rgba(226,232,240," + a + ")";
-      ctx2d.beginPath(); ctx2d.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx2d.fill();
-      ctx2d.fillStyle = discoOn ? "hsla(" + p.hue + ",92%,92%," + a * 0.7 + ")" : "rgba(248,250,252," + a * 0.7 + ")";
-      ctx2d.beginPath(); ctx2d.arc(p.x - p.r * 0.25, p.y - p.r * 0.25, p.r * 0.55, 0, Math.PI * 2); ctx2d.fill();
+      p.vx *= 1 - 1.6 * dt; p.vy *= 1 - 1.6 * dt; p.r += dt * 0.2;
+    });
+    rally.sparks = rally.sparks.filter(function(p){ return p.life < p.max; });
+    rally.sparks.forEach(function(p){
+      p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += dt * 2.2;
     });
 
-    /* Enemy cars chasing through the smoke */
-    var enemyColors = ["#dc2626", "#ea580c", "#be123c"];
-    for (var ei = 2; ei >= 0; ei--){
-      var gap = u * (0.37 + ei * 0.35) + Math.sin(t * 0.9 + ei * 2.1) * u * 0.06 + energy * u * 0.1;
-      var ep = g.at(rallyDist - gap);
-      var lane = Math.sin(t * 1.3 + ei * 1.7) * u * 0.028;
-      var ex = ep.x + Math.cos(ep.ang + Math.PI / 2) * lane;
-      var ey = ep.y + Math.sin(ep.ang + Math.PI / 2) * lane;
-      var dizzy = gap < u * 0.52;
-      var wobble = dizzy ? Math.sin(t * 20 + ei * 2) * 0.16 : Math.sin(t * 6 + ei) * 0.03;
-      drawCar(ex, ey, ep.ang + wobble, u * 0.117, enemyColors[ei], "#fde68a");
-      if (dizzy){
-        ctx2d.fillStyle = "#facc15"; ctx2d.font = "700 " + Math.round(u * 0.035) + "px sans-serif";
+    /* --- camera follows the blue car, looking a little ahead --- */
+    var tile = (u / 4.4) * (1 + bass * 0.018);
+    var lookX = player.x + Math.cos(player.ang) * 0.55;
+    var lookY = player.y + Math.sin(player.ang) * 0.55;
+    var ease = Math.min(1, dt * 5.5);
+    rally.camX += (lookX - rally.camX) * ease;
+    rally.camY += (lookY - rally.camY) * ease;
+    var viewTilesX = W / tile, viewTilesY = H / tile;
+    var camX = Math.max(viewTilesX / 2, Math.min(g.cols - viewTilesX / 2, rally.camX));
+    var camY = Math.max(viewTilesY / 2, Math.min(g.rows - viewTilesY / 2, rally.camY));
+    if (g.cols < viewTilesX) camX = g.cols / 2;
+    if (g.rows < viewTilesY) camY = g.rows / 2;
+    function sx(wx){ return W / 2 + (wx - camX) * tile; }
+    function sy(wy){ return H / 2 + (wy - camY) * tile; }
+
+    /* --- the world: orange roads, green grass blocks --- */
+    ctx2d.fillStyle = discoOn ? "hsl(" + ((hueShift + 28) % 360) + ",72%,52%)" : "#d98a3d";
+    ctx2d.fillRect(0, 0, W, H);
+    /* faint dirt speckle on the roads, fixed to the world so it scrolls by */
+    ctx2d.fillStyle = "rgba(146,64,14,.20)";
+    var dotStep = tile / 3;
+    var ox = ((W / 2 - camX * tile) % dotStep + dotStep) % dotStep;
+    var oy = ((H / 2 - camY * tile) % dotStep + dotStep) % dotStep;
+    for (var dx = ox; dx < W; dx += dotStep)
+      for (var dy = oy; dy < H; dy += dotStep)
+        ctx2d.fillRect(dx, dy, Math.max(1.5, tile * 0.02), Math.max(1.5, tile * 0.02));
+    var xStart = Math.max(0, Math.floor(camX - viewTilesX / 2) - 1);
+    var xEnd = Math.min(g.cols - 1, Math.ceil(camX + viewTilesX / 2) + 1);
+    var yStart = Math.max(0, Math.floor(camY - viewTilesY / 2) - 1);
+    var yEnd = Math.min(g.rows - 1, Math.ceil(camY + viewTilesY / 2) + 1);
+    for (var gy = yStart; gy <= yEnd; gy++)
+      for (var gx = xStart; gx <= xEnd; gx++){
+        if (rallyIsRoad(g, gx, gy)) continue;
+        var hash = ((gx * 73856093) ^ (gy * 19349663)) % 5;
+        ctx2d.fillStyle = discoOn
+          ? "hsl(" + ((hueShift + 110 + hash * 7) % 360) + ",68%," + (34 + hash * 2) + "%)"
+          : ["#35b51a", "#38ba1d", "#32ad17", "#3bbf20", "#34b219"][Math.abs(hash)];
+        ctx2d.fillRect(sx(gx), sy(gy), tile + 1, tile + 1);
+        /* thin brown kerb where grass meets road, like the original */
+        ctx2d.fillStyle = "rgba(124,45,18,.85)";
+        var kerb = Math.max(2, tile * 0.035);
+        if (rallyIsRoad(g, gx, gy - 1)) ctx2d.fillRect(sx(gx), sy(gy), tile + 1, kerb);
+        if (rallyIsRoad(g, gx, gy + 1)) ctx2d.fillRect(sx(gx), sy(gy + 1) - kerb, tile + 1, kerb);
+        if (rallyIsRoad(g, gx - 1, gy)) ctx2d.fillRect(sx(gx), sy(gy), kerb, tile + 1);
+        if (rallyIsRoad(g, gx + 1, gy)) ctx2d.fillRect(sx(gx + 1) - kerb, sy(gy), kerb, tile + 1);
+      }
+
+    /* --- flags: yellow pennants waving on the road --- */
+    rally.flags.forEach(function(flag, i){
+      var fx = sx(flag.x + 0.5), fy = sy(flag.y + 0.5);
+      if (fx < -tile || fx > W + tile || fy < -tile || fy > H + tile) return;
+      var bob = Math.sin(t * 3.2 + i * 1.7) * tile * 0.03;
+      ctx2d.fillStyle = "rgba(60,30,0,.35)";
+      ctx2d.beginPath(); ctx2d.ellipse(fx, fy + tile * 0.16, tile * 0.13, tile * 0.05, 0, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.fillStyle = "#78350f";
+      ctx2d.fillRect(fx - tile * 0.016, fy - tile * 0.3 + bob, tile * 0.032, tile * 0.46);
+      var wave = Math.sin(t * 7 + i * 2.3) * tile * 0.035;
+      ctx2d.fillStyle = "#facc15";
+      ctx2d.shadowColor = "#facc15"; ctx2d.shadowBlur = tile * 0.12 * (0.5 + bass);
+      ctx2d.beginPath();
+      ctx2d.moveTo(fx, fy - tile * 0.3 + bob);
+      ctx2d.lineTo(fx + tile * 0.3, fy - tile * 0.2 + bob + wave);
+      ctx2d.lineTo(fx, fy - tile * 0.1 + bob);
+      ctx2d.closePath(); ctx2d.fill(); ctx2d.shadowBlur = 0;
+    });
+
+    /* --- smoke puffs --- */
+    rally.smoke.forEach(function(p){
+      var a = Math.max(0, 1 - p.life / p.max) * 0.45;
+      ctx2d.fillStyle = discoOn ? "hsla(" + p.hue + ",92%,82%," + a + ")" : "rgba(241,245,249," + a + ")";
+      ctx2d.beginPath(); ctx2d.arc(sx(p.x), sy(p.y), p.r * tile, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.fillStyle = discoOn ? "hsla(" + p.hue + ",92%,93%," + a * 0.75 + ")" : "rgba(255,255,255," + a * 0.75 + ")";
+      ctx2d.beginPath();
+      ctx2d.arc(sx(p.x) - p.r * tile * 0.25, sy(p.y) - p.r * tile * 0.25, p.r * tile * 0.55, 0, Math.PI * 2);
+      ctx2d.fill();
+    });
+    rally.sparks.forEach(function(p){
+      ctx2d.fillStyle = "rgba(250,204,21," + Math.max(0, 1 - p.life / p.max) + ")";
+      ctx2d.beginPath(); ctx2d.arc(sx(p.x), sy(p.y), tile * 0.045, 0, Math.PI * 2); ctx2d.fill();
+    });
+
+    /* --- cars --- */
+    var carLen = tile * 0.52;
+    rally.enemies.forEach(function(enemy){
+      drawRallyCar(sx(enemy.x), sy(enemy.y), enemy.ang, carLen * 0.94, "#dc2626", "#f8fafc", enemy.dizzy > 0, t);
+      if (enemy.dizzy > 0){
+        ctx2d.fillStyle = "#facc15";
+        ctx2d.font = "700 " + Math.round(tile * 0.17) + "px sans-serif";
         ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
         for (var st = 0; st < 3; st++){
-          var sa = t * 5 + st * Math.PI * 2 / 3 + ei;
-          ctx2d.fillText("\u2605", ex + Math.cos(sa) * u * 0.055, ey - u * 0.055 + Math.sin(sa) * u * 0.018);
+          var sa = t * 5 + st * Math.PI * 2 / 3;
+          ctx2d.fillText("\u2605", sx(enemy.x) + Math.cos(sa) * tile * 0.3,
+                         sy(enemy.y) - tile * 0.32 + Math.sin(sa) * tile * 0.09);
         }
       }
+    });
+    var blink = rally.invuln > 0 && Math.floor(t * 9) % 2 === 0;
+    if (!blink)
+      drawRallyCar(sx(player.x), sy(player.y), player.ang, carLen * (1 + bass * 0.06), "#1d4ed8", "#f8fafc", false, t);
+    if (rally.crashFlash > 0){
+      ctx2d.fillStyle = "rgba(239,68,68," + rally.crashFlash * 0.5 + ")";
+      ctx2d.fillRect(0, 0, W, H);
     }
 
-    /* Player car + exhaust flame on the beat */
-    if (bass > 0.25){
-      ctx2d.fillStyle = "hsla(" + (28 + bass * 22) + ",100%,60%," + bass * 0.85 + ")";
-      ctx2d.shadowColor = "#f97316"; ctx2d.shadowBlur = 16;
-      ctx2d.beginPath();
-      ctx2d.moveTo(rearX + Math.cos(player.ang + Math.PI / 2) * carLen * 0.14,
-                   rearY + Math.sin(player.ang + Math.PI / 2) * carLen * 0.14);
-      ctx2d.lineTo(rearX - Math.cos(player.ang) * carLen * (0.3 + bass * 0.55), rearY - Math.sin(player.ang) * carLen * (0.3 + bass * 0.55));
-      ctx2d.lineTo(rearX - Math.cos(player.ang + Math.PI / 2) * carLen * 0.14,
-                   rearY - Math.sin(player.ang + Math.PI / 2) * carLen * 0.14);
-      ctx2d.closePath(); ctx2d.fill(); ctx2d.shadowBlur = 0;
+    /* --- HUD on dark pills so it reads over the bright roads --- */
+    function hudPill(x, y, w, h){
+      roundRect(x, y, w, h, h / 2);
+      ctx2d.fillStyle = "rgba(20,12,4,.62)"; ctx2d.fill();
     }
-    drawCar(player.x, player.y, player.ang, carLen * (1 + bass * 0.05), "#2563eb", "#f8fafc");
+    var hudH = u * 0.085, hudY = u * 0.045;
+    ctx2d.font = "900 " + Math.round(u * 0.05) + "px 'Courier New', monospace";
+    hudPill(u * 0.045, hudY, ctx2d.measureText("NEW RALLY-X").width + u * 0.06, hudH);
+    rainbowText("NEW RALLY-X", u * 0.075, hudY + hudH / 2, u * 0.05, "left");
+    var scoreText = "SCORE " + rally.score + "  STAGE " + rally.stage;
+    ctx2d.font = "900 " + Math.round(u * 0.042) + "px 'Courier New', monospace";
+    var scoreW = ctx2d.measureText(scoreText).width + u * 0.07;
+    hudPill(W - u * 0.045 - scoreW, hudY, scoreW, hudH);
+    rainbowText(scoreText, W - u * 0.08, hudY + hudH / 2, u * 0.042, "right");
 
-    /* HUD */
-    rainbowText("NEW RALLY-X", u * 0.075, u * 0.088, u * 0.05, "left");
-    rainbowText("LAP " + (Math.floor(rallyDist / g.len) + 1), W - u * 0.075, u * 0.088, u * 0.05, "right");
-    var meterW = Math.min(W * 0.3, u * 0.62), meterX = u * 0.075, meterY = H - u * 0.085;
+    /* smoke meter, bottom left */
+    var meterW = Math.min(W * 0.26, u * 0.55), meterY = H - u * 0.075;
+    hudPill(u * 0.045, meterY - hudH / 2, meterW + u * 0.31, hudH);
     ctx2d.font = "900 " + Math.round(u * 0.034) + "px 'Courier New', monospace";
     ctx2d.textAlign = "left"; ctx2d.textBaseline = "middle";
-    ctx2d.fillStyle = "rgba(226,232,240,.92)";
-    ctx2d.fillText("SMOKE", meterX, meterY);
-    var barX = meterX + u * 0.19;
+    ctx2d.fillStyle = "rgba(255,255,255,.95)";
+    ctx2d.fillText("SMOKE", u * 0.075, meterY);
+    var barX = u * 0.265;
     roundRect(barX, meterY - u * 0.013, meterW, u * 0.026, u * 0.013);
-    ctx2d.fillStyle = "rgba(255,255,255,.16)"; ctx2d.fill();
+    ctx2d.fillStyle = "rgba(255,255,255,.25)"; ctx2d.fill();
     if (energy > 0.02){
       var mg = ctx2d.createLinearGradient(barX, 0, barX + meterW, 0);
       for (var ms = 0; ms <= 6; ms++) mg.addColorStop(ms / 6, "hsl(" + ((hueShift + ms * 60) % 360) + ",100%,64%)");
       roundRect(barX, meterY - u * 0.013, Math.max(u * 0.026, meterW * energy), u * 0.026, u * 0.013);
       ctx2d.fillStyle = mg; ctx2d.fill();
     }
+
+    /* --- radar: the whole random layout, like the original --- */
+    var radarW = Math.min(W * 0.3, u * 0.52), radarH = radarW * g.rows / g.cols;
+    var radarX = W - u * 0.045 - radarW, radarY = H - u * 0.045 - radarH;
+    roundRect(radarX - 4, radarY - 4, radarW + 8, radarH + 8, 8);
+    ctx2d.fillStyle = "rgba(20,12,4,.72)"; ctx2d.fill();
+    var cellW = radarW / g.cols, cellH = radarH / g.rows;
+    for (var ry = 0; ry < g.rows; ry++)
+      for (var rx = 0; rx < g.cols; rx++){
+        ctx2d.fillStyle = rallyIsRoad(g, rx, ry) ? "#d98a3d" : "#2c8f13";
+        ctx2d.fillRect(radarX + rx * cellW, radarY + ry * cellH, cellW + 0.5, cellH + 0.5);
+      }
+    ctx2d.fillStyle = "#facc15";
+    rally.flags.forEach(function(flag){
+      ctx2d.beginPath();
+      ctx2d.arc(radarX + (flag.x + 0.5) * cellW, radarY + (flag.y + 0.5) * cellH,
+                Math.max(1.6, cellW * 0.32), 0, Math.PI * 2);
+      ctx2d.fill();
+    });
+    ctx2d.fillStyle = "#ef4444";
+    rally.enemies.forEach(function(enemy){
+      ctx2d.beginPath();
+      ctx2d.arc(radarX + enemy.x * cellW, radarY + enemy.y * cellH,
+                Math.max(2, cellW * 0.42), 0, Math.PI * 2);
+      ctx2d.fill();
+    });
+    ctx2d.fillStyle = "#38bdf8";
+    ctx2d.strokeStyle = "#fff"; ctx2d.lineWidth = 1.4;
+    ctx2d.beginPath();
+    ctx2d.arc(radarX + player.x * cellW, radarY + player.y * cellH,
+              Math.max(2.4, cellW * 0.5) * (1 + bass * 0.25), 0, Math.PI * 2);
+    ctx2d.fill(); ctx2d.stroke();
   }
 
   /* ---- Pac-Man: neon maze, Pac-Man chomps dots around the circuit

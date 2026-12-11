@@ -21,7 +21,7 @@
 - **Mega Bass / Groove** — Sony 卡式帶年代嘅效果，放喺 LPF 控制隔籬：開關掣、揀 Mega Bass 定 Groove 嘅 mode toggle，同四級 slider（0／25／50／75／100）。
 - **頭像 DJ 捽碟 visualizer** — 頭像化身 DJ 捽碟，跟住音樂郁，係其中一個 visualizer 款式。
 - **彩虹邊框** — 一條彩虹邊框沿住 visualizer 四條邊走，有獨立開關掣（全螢幕 OSD 都有）。切到 New Rally-X 同 Pac-Man 款式嗰陣會自動著埋。
-- **New Rally-X visualizer** — 藍車喺賽道一路行一路放煙，煙量跟住低音，後面三架敵車追住。
+- **New Rally-X visualizer** — 原版俯視樣：橙色路網、綠色草地磚、藍色玩家車，後面三架紅車追住。路線隨機生成，藍車喺路口隨機揀路跑，煙量跟住低音，燻到敵車會減速。
 - **Pac-Man visualizer** — Pac-Man 喺霓虹迷宮食豆、食鬼，食到大力丸啲鬼會變藍驚青。
 
 ## 授權
