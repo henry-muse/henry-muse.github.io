@@ -25,6 +25,7 @@ The interface is available in English and Cantonese (Traditional Chinese). It de
 - **Fullscreen visualizer overlay** — a video-player-style bottom overlay in fullscreen with the song title, a seek bar with current/total time, previous / play-pause / next buttons, volume, and the Rainbow Disco, Rainbow Border and style-switch controls. It appears when you move the mouse or tap the screen and auto-hides after 4 seconds while playing.
 - **Pac-Man visualizer** — Pac-Man eating dots and ghosts in a neon maze, with power pellets that turn the ghosts blue and scared. The maze is randomly generated every time, like New Rally-X, so it never just loops in circles.
 - **FLAC Converter** — a separate page at https://henry-muse.github.io/converter/ that applies the same DSP effects (Sound Enhancer, brick-wall filters, Mega Bass / Groove) to an audio file and exports it as FLAC, with real-time preview and the source file's text tags copied over.
+- **Autotune** — a separate page at https://henry-muse.github.io/autotune/ for karaoke-style autotune: upload a song, remove the centre vocals by phase cancellation (leftover vocals act as backing vocals), sing along while the backing plays and record, pitch-correct the voice, and mix it back into the song. Exports WAV or FLAC. A live mode autotunes your microphone in real time through headphones. The key can be auto-detected or chosen manually.
 
 ## Licenses
 

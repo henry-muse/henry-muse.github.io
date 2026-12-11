@@ -1,0 +1,1463 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Autotune</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#eceeed; --panel:#f7f8f7; --panel2:#e2e6e3; --ink:#16181a; --muted:#5c6468;
+  --line:#c9cfcb; --accent:#0a8a5c; --accent-ink:#ffffff; --coral:#e0344a; --amber:#b97a08;
+  --chip:#dde4df; --track:#c3cbc6; --shadow:0 10px 30px rgba(20,30,25,.10);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0e1011; --panel:#171a1b; --panel2:#1f2324; --ink:#eef2f0; --muted:#9aa5a0;
+    --line:#2c3233; --accent:#2fd68f; --accent-ink:#06281a; --coral:#ff5468; --amber:#f2b544;
+    --chip:#232a28; --track:#333a39; --shadow:0 14px 36px rgba(0,0,0,.45);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Bricolage Grotesque","Noto Sans TC","PingFang HK","Microsoft JhengHei",system-ui,sans-serif;
+  padding:18px 16px calc(28px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+}
+.wrap{max-width:1180px;margin:0 auto}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.42;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* top bar */
+.topbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.mode-tabs{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px}
+.mode-tabs button{
+  border:0;background:transparent;border-radius:999px;padding:10px 20px;min-height:44px;
+  font-weight:700;font-size:16px;color:var(--muted);
+}
+.mode-tabs button[aria-selected="true"]{background:var(--ink);color:var(--bg)}
+.lang{display:flex;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px}
+.lang button{border:0;background:transparent;border-radius:999px;padding:8px 14px;min-height:40px;font-weight:700;color:var(--muted)}
+.lang button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+
+/* layout */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
+.card h2{margin:0 0 4px;font-size:21px;font-weight:800;letter-spacing:.01em}
+.card .sub{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.55}
+.step-no{
+  display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;
+  background:var(--accent);color:var(--accent-ink);font-family:"IBM Plex Mono",monospace;font-weight:600;
+  font-size:14px;margin-right:9px;vertical-align:-4px;
+}
+
+/* drop zone */
+.drop{
+  border:2px dashed var(--line);border-radius:16px;padding:26px 16px;text-align:center;
+  transition:border-color .15s,background .15s;cursor:pointer;min-height:44px;
+}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--panel2)}
+.drop .big{font-size:18px;font-weight:700}
+.drop .small{color:var(--muted);font-size:13px;margin-top:5px;line-height:1.5}
+.song-meta{display:none;margin-top:14px}
+.song-meta.show{display:block}
+.song-name{font-weight:700;word-break:break-all}
+.song-info{color:var(--muted);font-size:13px;font-family:"IBM Plex Mono",monospace;margin-top:2px}
+#wave{width:100%;height:84px;display:block;margin-top:12px;border-radius:12px;background:var(--panel2);cursor:pointer;touch-action:manipulation}
+.transport{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.time{font-family:"IBM Plex Mono",monospace;font-size:14px;color:var(--muted);min-width:104px}
+
+/* buttons */
+.btn{
+  border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:10px 18px;
+  min-height:44px;font-weight:700;font-size:15px;display:inline-flex;align-items:center;gap:8px;
+}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{background:var(--coral);border-color:var(--coral);color:#fff}
+.btn:active{transform:translateY(1px)}
+
+/* sliders */
+.ctl{margin-top:16px}
+.ctl label{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:15px;margin-bottom:6px;gap:10px}
+.ctl label output{font-family:"IBM Plex Mono",monospace;font-weight:600;color:var(--accent);font-size:14px;white-space:nowrap}
+.ctl .hint{color:var(--muted);font-size:13px;line-height:1.5;margin-top:4px}
+input[type=range]{width:100%;height:40px;accent-color:var(--accent);margin:0;cursor:pointer}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
+@media (max-width:560px){.two-col{grid-template-columns:1fr}}
+
+/* record */
+.rec-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.rec-btn{
+  width:92px;height:92px;border-radius:50%;border:4px solid var(--line);background:var(--panel2);
+  display:flex;align-items:center;justify-content:center;flex:none;padding:0;
+}
+.rec-btn .dot{width:38px;height:38px;border-radius:50%;background:var(--coral);transition:border-radius .15s,width .15s,height .15s}
+.rec-btn.recording{border-color:var(--coral);animation:pulse 1.2s ease-in-out infinite}
+.rec-btn.recording .dot{border-radius:9px;width:32px;height:32px}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(224,52,74,.35)}50%{box-shadow:0 0 0 14px rgba(224,52,74,0)}}
+@media (prefers-reduced-motion:reduce){.rec-btn.recording{animation:none}}
+.rec-status{font-weight:700;font-size:17px}
+.rec-sub{color:var(--muted);font-size:14px;line-height:1.55;margin-top:3px;max-width:520px}
+.meter{height:12px;border-radius:999px;background:var(--track);overflow:hidden;margin-top:14px}
+.meter i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--accent) 70%,var(--amber) 88%,var(--coral));border-radius:999px;transition:width .06s linear}
+.warn{
+  display:flex;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:14px;
+  padding:12px 14px;font-size:14px;line-height:1.55;margin-top:16px;
+}
+.warn b{color:var(--amber)}
+.progress{height:10px;border-radius:999px;background:var(--track);overflow:hidden;margin-top:12px;display:none}
+.progress.show{display:block}
+.progress i{display:block;height:100%;width:0%;background:var(--accent);transition:width .15s}
+.status-line{font-size:14px;color:var(--muted);margin-top:10px;line-height:1.55;min-height:1.2em}
+.status-line.err{color:var(--coral);font-weight:700}
+
+/* sidebar tuning */
+.toggle-row{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px}
+.toggle-row button{flex:1;border:0;background:transparent;border-radius:999px;padding:9px 10px;min-height:42px;font-weight:700;color:var(--muted)}
+.toggle-row button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.key-selects{display:flex;gap:10px;margin-top:14px}
+.key-selects select{
+  flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);
+  padding:8px 10px;font-weight:700;font-size:16px;
+}
+.key-selects select:disabled{opacity:.45}
+.detected{margin-top:12px;font-size:14px;color:var(--muted);line-height:1.55}
+.detected b{color:var(--ink);font-size:17px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{
+  font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;background:var(--chip);
+  border-radius:999px;padding:6px 11px;min-height:32px;display:inline-flex;align-items:center;
+}
+.chip.root{background:var(--accent);color:var(--accent-ink)}
+
+/* pitch display */
+.pitch-box{text-align:center;padding:6px 0 2px}
+.pitch-note{font-size:64px;font-weight:800;line-height:1;font-family:"Bricolage Grotesque",sans-serif}
+.pitch-note small{font-size:26px;color:var(--muted);font-weight:700}
+.pitch-meta{font-family:"IBM Plex Mono",monospace;color:var(--muted);font-size:14px;margin-top:6px;min-height:1.3em}
+.pitch-target{font-weight:700;margin-top:4px;min-height:1.4em}
+.pitch-target span{color:var(--accent)}
+.cents-bar{position:relative;height:14px;background:var(--track);border-radius:999px;margin:14px 4px 4px}
+.cents-bar::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--muted)}
+.cents-needle{
+  position:absolute;top:50%;left:50%;width:20px;height:20px;border-radius:50%;
+  background:var(--accent);border:3px solid var(--panel);transform:translate(-50%,-50%);
+  transition:left .07s linear;box-shadow:0 2px 8px rgba(0,0,0,.3);
+}
+.cents-labels{display:flex;justify-content:space-between;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);padding:0 2px}
+#trace{width:100%;height:110px;display:block;margin-top:14px;border-radius:12px;background:var(--panel2)}
+
+/* live */
+.live-start{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+[hidden]{display:none !important}
+footer{color:var(--muted);font-size:13px;line-height:1.6;text-align:center;margin-top:6px;padding:0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="mode-tabs" role="tablist" aria-label="Mode">
+      <button id="tabRecord" role="tab" aria-selected="true" data-i18n="tabRecord">錄音模式</button>
+      <button id="tabLive" role="tab" aria-selected="false" data-i18n="tabLive">實時模式</button>
+    </div>
+    <div class="lang" aria-label="Language">
+      <button id="langEn" aria-pressed="false">EN</button>
+      <button id="langZh" aria-pressed="true">廣東話</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <!-- RECORD MODE -->
+      <div id="panelRecord">
+        <section class="card">
+          <h2><span class="step-no">1</span><span data-i18n="s1Title">隊首歌入嚟</span></h2>
+          <p class="sub" data-i18n="s1Sub">用左右聲道相位相減抽走中央人聲，剩低少少原唱就當和音。冇歌都得，可以清唱錄。</p>
+          <div class="drop" id="drop" role="button" tabindex="0">
+            <div class="big" data-i18n="dropBig">撳呢度揀歌，或者拖個檔案入嚟</div>
+            <div class="small" data-i18n="dropSmall">MP3 / WAV / FLAC / M4A / OGG 都得，檔案只會喺你部機入面處理</div>
+          </div>
+          <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.aac" hidden>
+          <div class="song-meta" id="songMeta">
+            <div class="song-name" id="songName"></div>
+            <div class="song-info" id="songInfo"></div>
+            <canvas id="wave" aria-label="Waveform"></canvas>
+            <div class="transport">
+              <button class="btn primary" id="backingPlayBtn">▶ <span data-i18n="playBacking">播伴奏</span></button>
+              <span class="time" id="backingTime">0:00 / 0:00</span>
+              <span class="hint" style="color:var(--muted);font-size:13px" data-i18n="seekHint">撳波形可以跳去嗰個位</span>
+            </div>
+          </div>
+          <div class="ctl">
+            <label><span data-i18n="removal">抽人聲強度</span><output id="removalOut">85%</output></label>
+            <input type="range" id="removal" min="0" max="100" value="85">
+            <div class="hint" data-i18n="removalHint">100% 抽到最盡（伴奏會變單聲道）；較低啲會留返啲原唱做和音，伴奏亦立體啲。</div>
+          </div>
+          <div class="status-line" id="songStatus"></div>
+        </section>
+
+        <section class="card">
+          <h2><span class="step-no">2</span><span data-i18n="s2Title">跟住唱，錄低佢</span></h2>
+          <p class="sub" data-i18n="s2Sub">撳錄音掣，伴奏會由而家個位置開始播，你跟住唱就得。錄完會自動幫你修音。</p>
+          <div class="rec-row">
+            <button class="rec-btn" id="recBtn" aria-label="Record"><span class="dot"></span></button>
+            <div>
+              <div class="rec-status" id="recStatus" data-i18n="recReady">準備好就撳紅掣</div>
+              <div class="rec-sub" id="recSub" data-i18n="recReadySub">第一次會問你攞咪高峰權限。錄嗰陣右邊會即時顯示你唱緊邊個音。</div>
+            </div>
+          </div>
+          <div class="meter" aria-hidden="true"><i id="micMeter"></i></div>
+          <div class="warn"><span aria-hidden="true">🎧</span><span data-i18n-html="headphoneWarn"><b>記得戴耳機。</b>唔戴嘅話伴奏聲會入返咪高峰，錄出嚟會有回音，仲可能嘯叫。</span></div>
+          <div class="progress" id="tuneProgress"><i></i></div>
+          <div class="status-line" id="takeStatus"></div>
+          <div class="transport" id="takeTransport" hidden>
+            <button class="btn" id="takePlayBtn">▶ <span data-i18n="playRaw">聽原聲</span></button>
+            <button class="btn" id="tunedPlayBtn">▶ <span data-i18n="playTuned">聽修咗音</span></button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2><span class="step-no">3</span><span data-i18n="s3Title">Mix 埋，出歌</span></h2>
+          <p class="sub" data-i18n="s3Sub">將修好嘅人聲 P 返落伴奏度，較好音量就可以下載成首歌。</p>
+          <div class="two-col">
+            <div class="ctl">
+              <label><span data-i18n="backingVol">伴奏音量</span><output id="backingVolOut">80%</output></label>
+              <input type="range" id="backingVol" min="0" max="150" value="80">
+            </div>
+            <div class="ctl">
+              <label><span data-i18n="vocalVol">人聲音量</span><output id="vocalVolOut">100%</output></label>
+              <input type="range" id="vocalVol" min="0" max="200" value="100">
+            </div>
+            <div class="ctl">
+              <label><span data-i18n="reverb">混響（Reverb）</span><output id="reverbOut">18%</output></label>
+              <input type="range" id="reverb" min="0" max="80" value="18">
+            </div>
+            <div class="ctl">
+              <label><span data-i18n="nudge">人聲時間微調</span><output id="nudgeOut">0 ms</output></label>
+              <input type="range" id="nudge" min="-300" max="300" step="5" value="0">
+              <div class="hint" data-i18n="nudgeHint">覺得人聲快咗／慢咗少少就推呢個。</div>
+            </div>
+          </div>
+          <div class="transport" style="margin-top:18px">
+            <button class="btn primary" id="mixPlayBtn" disabled>▶ <span data-i18n="playMix">試聽成首</span></button>
+            <span class="time" id="mixTime"></span>
+          </div>
+          <div class="transport">
+            <button class="btn" id="dlWavBtn" disabled>⬇ WAV</button>
+            <button class="btn" id="dlFlacBtn" disabled>⬇ FLAC</button>
+          </div>
+          <div class="status-line" id="mixStatus"></div>
+        </section>
+      </div>
+
+      <!-- LIVE MODE -->
+      <div id="panelLive" hidden>
+        <section class="card">
+          <h2 data-i18n="liveTitle">實時 Autotune</h2>
+          <p class="sub" data-i18n="liveSub">開咪即唱，耳機即刻聽到修咗音嘅自己。可以一邊播伴奏一邊唱，即場聽成個效果。</p>
+          <div class="live-start">
+            <button class="btn primary" id="liveBtn" style="font-size:17px;padding:14px 26px" data-i18n="liveStart">開咪，開始唱</button>
+            <button class="btn" id="liveBackingBtn" disabled>▶ <span data-i18n="playBacking2">播伴奏</span></button>
+            <span class="time" id="liveBackingTime"></span>
+          </div>
+          <div class="meter" aria-hidden="true"><i id="liveMeter"></i></div>
+          <div class="warn"><span aria-hidden="true">🎧</span><span data-i18n-html="liveWarn"><b>一定要戴耳機。</b>用喇叭嘅話把聲會入返咪高峰，即刻嘯叫。實時修音會有少少延遲，係正常嘅。</span></div>
+          <div class="two-col">
+            <div class="ctl">
+              <label><span data-i18n="monitorVol">耳機入面自己把聲</span><output id="monitorVolOut">100%</output></label>
+              <input type="range" id="monitorVol" min="0" max="200" value="100">
+            </div>
+            <div class="ctl">
+              <label><span data-i18n="dryMix">混入原聲</span><output id="dryMixOut">0%</output></label>
+              <input type="range" id="dryMix" min="0" max="100" value="0">
+              <div class="hint" data-i18n="dryMixHint">加少少原聲會自然啲；推到盡修音效果就冇咁明顯。</div>
+            </div>
+          </div>
+          <div class="status-line" id="liveStatus"></div>
+        </section>
+        <section class="card">
+          <h2 data-i18n="liveSongTitle">想跟歌唱？</h2>
+          <p class="sub" data-i18n="liveSongSub">喺錄音模式嗰邊隊一首歌入嚟，呢度就可以播住抽咗人聲嘅伴奏嚟唱。</p>
+          <button class="btn" id="gotoRecordBtn" data-i18n="gotoRecord">去錄音模式揀歌</button>
+        </section>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <aside>
+      <section class="card">
+        <h2 data-i18n="pitchTitle">你唱緊</h2>
+        <div class="pitch-box">
+          <div class="pitch-note" id="pitchNote">—</div>
+          <div class="pitch-meta" id="pitchMeta" data-i18n="pitchIdle">開咪之後會顯示你嘅音高</div>
+          <div class="pitch-target" id="pitchTarget"></div>
+        </div>
+        <div class="cents-bar"><div class="cents-needle" id="centsNeedle"></div></div>
+        <div class="cents-labels"><span>-50¢</span><span data-i18n="inTune">準</span><span>+50¢</span></div>
+        <canvas id="trace" aria-label="Pitch trace"></canvas>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="keyTitle">調 Key</h2>
+        <p class="sub" data-i18n="keySub">Auto 會分析首歌估佢係咩 key；唔啱你就自己揀。</p>
+        <div class="toggle-row" role="group" aria-label="Key mode">
+          <button id="keyAutoBtn" aria-pressed="true" data-i18n="keyAuto">Auto 自動</button>
+          <button id="keyManualBtn" aria-pressed="false" data-i18n="keyManual">自己揀</button>
+        </div>
+        <div class="detected" id="detectedKey"></div>
+        <div class="key-selects">
+          <select id="rootSelect" aria-label="Root note"></select>
+          <select id="modeSelect" aria-label="Major or minor">
+            <option value="major" data-i18n="major">大調</option>
+            <option value="minor" data-i18n="minor">小調</option>
+          </select>
+        </div>
+        <div class="chips" id="scaleChips"></div>
+        <div class="ctl">
+          <label><span data-i18n="strength">修音強度</span><output id="strengthOut">85%</output></label>
+          <input type="range" id="strength" min="0" max="100" value="85">
+          <div class="hint" data-i18n="strengthHint">推盡就係 T-Pain 嗰種硬修味；低啲就自然啲，留返少少人味。</div>
+        </div>
+        <div class="ctl">
+          <label><span data-i18n="speed">修音速度</span><output id="speedOut">40 ms</output></label>
+          <input type="range" id="speed" min="0" max="250" step="5" value="40">
+          <div class="hint" data-i18n="speedHint">0 ms 即刻啪去準音；慢啲會滑過去，似真人唱多啲。</div>
+        </div>
+        <div class="status-line" id="tuneStatus"></div>
+      </section>
+    </aside>
+  </div>
+
+  <footer data-i18n="footer">相位抽人聲係粗糙版：中央人聲抽得走，但中央嘅鼓同 bass 都會受影響，殘留原唱當和音啦。所有處理都喺你部機度做，唔會上傳。</footer>
+</div>
+<script>
+"use strict";
+/* ================= i18n ================= */
+var I18N = {
+  zh: {
+    tabRecord:"錄音模式", tabLive:"實時模式",
+    s1Title:"隊首歌入嚟", s1Sub:"用左右聲道相位相減抽走中央人聲，剩低少少原唱就當和音。冇歌都得，可以清唱錄。",
+    dropBig:"撳呢度揀歌，或者拖個檔案入嚟", dropSmall:"MP3 / WAV / FLAC / M4A / OGG 都得，檔案只會喺你部機入面處理",
+    playBacking:"播伴奏", pauseBacking:"暫停伴奏", seekHint:"撳波形可以跳去嗰個位",
+    removal:"抽人聲強度", removalHint:"100% 抽到最盡（伴奏會變單聲道）；較低啲會留返啲原唱做和音，伴奏亦立體啲。",
+    s2Title:"跟住唱，錄低佢", s2Sub:"撳錄音掣，伴奏會由而家個位置開始播，你跟住唱就得。錄完會自動幫你修音。",
+    recReady:"準備好就撳紅掣", recReadySub:"第一次會問你攞咪高峰權限。錄嗰陣右邊會即時顯示你唱緊邊個音。",
+    recNow:"錄緊…跟住唱啦", recNowSub:"再撳一次紅掣就停。唱錯唔緊要，修音會幫你啪返準。",
+    headphoneWarn:"<b>記得戴耳機。</b>唔戴嘅話伴奏聲會入返咪高峰，錄出嚟會有回音，仲可能嘯叫。",
+    playRaw:"聽原聲", playTuned:"聽修咗音", stopPlay:"停",
+    s3Title:"Mix 埋，出歌", s3Sub:"將修好嘅人聲 P 返落伴奏度，較好音量就可以下載成首歌。",
+    backingVol:"伴奏音量", vocalVol:"人聲音量", reverb:"混響（Reverb）", nudge:"人聲時間微調",
+    nudgeHint:"覺得人聲快咗／慢咗少少就推呢個。",
+    playMix:"試聽成首", pauseMix:"暫停",
+    liveTitle:"實時 Autotune", liveSub:"開咪即唱，耳機即刻聽到修咗音嘅自己。可以一邊播伴奏一邊唱，即場聽成個效果。",
+    liveStart:"開咪，開始唱", liveStop:"熄咪",
+    playBacking2:"播伴奏",
+    liveWarn:"<b>一定要戴耳機。</b>用喇叭嘅話把聲會入返咪高峰，即刻嘯叫。實時修音會有少少延遲，係正常嘅。",
+    monitorVol:"耳機入面自己把聲", dryMix:"混入原聲",
+    dryMixHint:"加少少原聲會自然啲；推到盡修音效果就冇咁明顯。",
+    liveSongTitle:"想跟歌唱？", liveSongSub:"喺錄音模式嗰邊隊一首歌入嚟，呢度就可以播住抽咗人聲嘅伴奏嚟唱。",
+    gotoRecord:"去錄音模式揀歌",
+    pitchTitle:"你唱緊", pitchIdle:"開咪之後會顯示你嘅音高", inTune:"準",
+    keyTitle:"調 Key", keySub:"Auto 會分析首歌估佢係咩 key；唔啱你就自己揀。",
+    keyAuto:"Auto 自動", keyManual:"自己揀", major:"大調", minor:"小調",
+    strength:"修音強度", strengthHint:"推盡就係 T-Pain 嗰種硬修味；低啲就自然啲，留返少少人味。",
+    speed:"修音速度", speedHint:"0 ms 即刻啪去準音；慢啲會滑過去，似真人唱多啲。",
+    footer:"相位抽人聲係粗糙版：中央人聲抽得走，但中央嘅鼓同 bass 都會受影響，殘留原唱當和音啦。所有處理都喺你部機度做，唔會上傳。",
+    decoding:"讀緊首歌…", decodeFail:"讀唔到呢個檔案，試下轉做 MP3 / WAV 再隊入嚟。",
+    monoWarn:"呢首歌係單聲道，冇得用相位抽人聲，伴奏會照播原曲。",
+    detectedIs:"估計首歌係", detectedNone:"未有歌分析，暫時用 C 大調。隊首歌入嚟就會自動估。",
+    usingKey:"而家用緊", confidence:"信心",
+    micFail:"攞唔到咪高峰。檢查下瀏覽器有冇俾權限，或者有冇其他 app 用緊個咪。",
+    tuning:"修緊音…", tunedDone:"修好喇，可以去下面試聽同下載。改 key／強度／速度會自動再修過。",
+    takeInfo:"錄咗 {sec} 秒", rendering:"Mix 緊…", mixReady:"Mix 好喇。",
+    liveOn:"開咗咪，唱啦。右邊會顯示你嘅音高同修去邊個音。",
+    targetNote:"修去", centsOff:"偏離準音",
+    noTake:"未錄人聲，錄完先有得 mix 同下載。"
+  },
+  en: {
+    tabRecord:"Record mode", tabLive:"Live mode",
+    s1Title:"Drop in a song", s1Sub:"Centre vocals are removed by phase cancellation between the left and right channels — whatever original vocal leaks through becomes your backing harmony. No song? You can record a cappella.",
+    dropBig:"Tap to pick a song, or drag a file here", dropSmall:"MP3 / WAV / FLAC / M4A / OGG — the file is processed only on your device",
+    playBacking:"Play backing", pauseBacking:"Pause backing", seekHint:"Tap the waveform to jump there",
+    removal:"Vocal removal", removalHint:"100% removes the most (backing turns mono); lower keeps some original vocal as harmony and more stereo width.",
+    s2Title:"Sing along & record", s2Sub:"Hit record and the backing plays from the current position. Sing along — tuning is applied automatically when you stop.",
+    recReady:"Hit the red button when ready", recReadySub:"Your browser will ask for microphone permission the first time. Your pitch shows live on the right while you sing.",
+    recNow:"Recording… sing!", recNowSub:"Tap the red button again to stop. Off notes are fine — autotune will snap them in.",
+    headphoneWarn:"<b>Wear headphones.</b> Otherwise the backing bleeds into the mic, leaving echo on the take and possibly feedback.",
+    playRaw:"Raw take", playTuned:"Tuned take", stopPlay:"Stop",
+    s3Title:"Mix & export", s3Sub:"Your tuned vocal is laid back over the backing. Set the levels, then download the finished song.",
+    backingVol:"Backing volume", vocalVol:"Vocal volume", reverb:"Reverb", nudge:"Vocal timing nudge",
+    nudgeHint:"Push this if the vocal feels slightly early or late.",
+    playMix:"Preview mix", pauseMix:"Pause",
+    liveTitle:"Live autotune", liveSub:"Open the mic and sing — you hear your tuned voice in your headphones instantly. Play the backing at the same time for the full effect.",
+    liveStart:"Open mic & sing", liveStop:"Close mic",
+    playBacking2:"Play backing",
+    liveWarn:"<b>Headphones are a must.</b> Through speakers your voice feeds back into the mic and howls. A slight delay is normal for live tuning.",
+    monitorVol:"Your voice in headphones", dryMix:"Blend in raw voice",
+    dryMixHint:"A little raw voice sounds more natural; too much hides the tuning effect.",
+    liveSongTitle:"Want to sing along to a song?", liveSongSub:"Load a song in Record mode, then come back here to sing over its vocal-removed backing.",
+    gotoRecord:"Go pick a song",
+    pitchTitle:"You're singing", pitchIdle:"Your pitch will show here once the mic is open", inTune:"in tune",
+    keyTitle:"Key", keySub:"Auto analyses the song to guess its key; switch to manual if it guesses wrong.",
+    keyAuto:"Auto", keyManual:"Manual", major:"Major", minor:"Minor",
+    strength:"Tuning strength", strengthHint:"Full strength is that hard T-Pain snap; lower keeps it natural with some human wobble.",
+    speed:"Retune speed", speedHint:"0 ms snaps instantly; slower glides into the note like a real singer.",
+    footer:"Phase vocal removal is the rough-and-ready method: centre vocals go, but centre drums and bass suffer too — treat leftover original vocal as harmony. Everything runs on your device; nothing is uploaded.",
+    decoding:"Loading the song…", decodeFail:"Couldn't read that file — try converting it to MP3 / WAV first.",
+    monoWarn:"This song is mono, so phase removal can't work — the backing is the original track.",
+    detectedIs:"Song is probably in", detectedNone:"No song to analyse yet — using C major for now. Load a song and it will guess the key.",
+    usingKey:"Currently using", confidence:"confidence",
+    micFail:"Couldn't get the microphone. Check the browser permission, or whether another app is using the mic.",
+    tuning:"Tuning…", tunedDone:"Tuned. Preview and download below — changing key, strength or speed re-tunes automatically.",
+    takeInfo:"Recorded {sec} s", rendering:"Mixing…", mixReady:"Mix ready.",
+    liveOn:"Mic is open — sing! Your pitch and target note show on the right.",
+    targetNote:"tuned to", centsOff:"off pitch by",
+    noTake:"No vocal recorded yet — record a take before mixing and downloading."
+  }
+};
+var lang = (navigator.language || "en").toLowerCase().indexOf("zh") === 0 ? "zh" : "en";
+function t(k){ return (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k; }
+function applyLang(){
+  document.documentElement.lang = lang === "zh" ? "zh-Hant" : "en";
+  document.querySelectorAll("[data-i18n]").forEach(function(el){ el.textContent = t(el.getAttribute("data-i18n")); });
+  document.querySelectorAll("[data-i18n-html]").forEach(function(el){ el.innerHTML = t(el.getAttribute("data-i18n-html")); });
+  document.getElementById("langEn").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
+  document.getElementById("langZh").setAttribute("aria-pressed", lang === "zh" ? "true" : "false");
+  refreshKeyUI(); refreshTransportLabels();
+  if (!state.recording) setText("recStatus", t("recReady")), setText("recSub", t("recReadySub"));
+  if (!state.liveOn) setText("pitchMeta", t("pitchIdle"));
+}
+function setText(id, s){ var el = document.getElementById(id); if (el) el.textContent = s; }
+function fmtTime(sec){
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return m + ":" + (s < 10 ? "0" : "") + s;
+}
+
+/* ================= state ================= */
+var NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+var SCALES = { major:[0,2,4,5,7,9,11], minor:[0,2,3,5,7,8,10] };
+var state = {
+  ctx:null, songBuffer:null, backingBuffer:null, songName:"", seekPos:0,
+  detectedKey:null, keyMode:"auto", manualRoot:0, manualMode:"major",
+  take:null,          /* {data:Float32Array, startOffset:Number} */
+  tuned:null,         /* Float32Array */
+  mixBuffer:null, mixDirty:true,
+  recording:false, liveOn:false,
+  lastPitch:null      /* {freq,midi,targetMidi} */
+};
+function ensureCtx(){
+  if (!state.ctx) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    state.ctx = new AC();
+  }
+  if (state.ctx.state === "suspended") state.ctx.resume();
+  return state.ctx;
+}
+function currentKey(){
+  if (state.keyMode === "manual") return { root: state.manualRoot, mode: state.manualMode };
+  if (state.detectedKey) return state.detectedKey;
+  return { root: 0, mode: "major" };
+}
+function keyLabel(k){
+  return NOTE_NAMES[k.root] + " " + (k.mode === "major" ? t("major") : t("minor"));
+}
+function nearestScaleMidi(midi, key){
+  var scale = SCALES[key.mode], best = Math.round(midi), bestDist = 1e9;
+  for (var m = Math.floor(midi) - 6; m <= Math.ceil(midi) + 6; m++) {
+    var pc = ((m - key.root) % 12 + 12) % 12;
+    if (scale.indexOf(pc) === -1) continue;
+    var d = Math.abs(m - midi);
+    if (d < bestDist) { bestDist = d; best = m; }
+  }
+  return best;
+}
+function sliderVal(id){ return parseFloat(document.getElementById(id).value); }
+
+/* ================= pitch detection (YIN) ================= */
+function detectPitch(buf, sampleRate){
+  var n = buf.length, rms = 0, i;
+  for (i = 0; i < n; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / n);
+  if (rms < 0.012) return null;
+  /* downsample x4 for speed */
+  var ds = 4, sr = sampleRate / ds, m = Math.floor(n / ds);
+  var x = new Float32Array(m);
+  for (i = 0; i < m; i++) x[i] = (buf[i*4] + buf[i*4+1] + buf[i*4+2] + buf[i*4+3]) * 0.25;
+  var tauMin = Math.max(2, Math.floor(sr / 1000));
+  var tauMax = Math.min(m - 2, Math.ceil(sr / 60));
+  var win = m - tauMax;
+  if (win < 64) return null;
+  var diff = new Float32Array(tauMax + 1);
+  for (var tau = tauMin; tau <= tauMax; tau++) {
+    var sum = 0;
+    for (i = 0; i < win; i++) { var d = x[i] - x[i + tau]; sum += d * d; }
+    diff[tau] = sum;
+  }
+  /* cumulative mean normalised difference */
+  var cmnd = new Float32Array(tauMax + 1), running = 0;
+  cmnd[0] = 1;
+  for (tau = 1; tau <= tauMax; tau++) {
+    running += diff[tau];
+    cmnd[tau] = running > 0 ? diff[tau] * tau / running : 1;
+  }
+  var threshold = 0.15, tauEst = -1;
+  for (tau = tauMin; tau <= tauMax; tau++) {
+    if (cmnd[tau] < threshold) {
+      while (tau + 1 <= tauMax && cmnd[tau + 1] < cmnd[tau]) tau++;
+      tauEst = tau; break;
+    }
+  }
+  if (tauEst === -1) {
+    var minV = 1e9;
+    for (tau = tauMin; tau <= tauMax; tau++) if (cmnd[tau] < minV) { minV = cmnd[tau]; tauEst = tau; }
+    if (minV > 0.35) return null;
+  }
+  /* parabolic interpolation */
+  var shift = 0;
+  if (tauEst > tauMin && tauEst < tauMax) {
+    var a = cmnd[tauEst - 1], b = cmnd[tauEst], c = cmnd[tauEst + 1];
+    var denom = a - 2 * b + c;
+    if (denom !== 0) shift = 0.5 * (a - c) / denom;
+  }
+  var freq = sr / (tauEst + shift);
+  if (freq < 55 || freq > 1100) return null;
+  return { freq: freq, rms: rms };
+}
+function freqToMidi(f){ return 69 + 12 * Math.log2(f / 440); }
+
+/* ================= key detection ================= */
+function fft(re, im){
+  var n = re.length, j = 0, i, len, ang, wr, wi, tr, ti, ur, ui, vr, vi;
+  for (i = 1; i < n; i++) {
+    var bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { var t1 = re[i]; re[i] = re[j]; re[j] = t1; var t2 = im[i]; im[i] = im[j]; im[j] = t2; }
+  }
+  for (len = 2; len <= n; len <<= 1) {
+    ang = -2 * Math.PI / len;
+    wr = Math.cos(ang); wi = Math.sin(ang);
+    for (i = 0; i < n; i += len) {
+      ur = 1; ui = 0;
+      for (j = 0; j < len / 2; j++) {
+        vr = re[i+j+len/2] * ur - im[i+j+len/2] * ui;
+        vi = re[i+j+len/2] * ui + im[i+j+len/2] * ur;
+        re[i+j+len/2] = re[i+j] - vr; im[i+j+len/2] = im[i+j] - vi;
+        re[i+j] += vr; im[i+j] += vi;
+        var nwr = ur * wr - ui * wi; ui = ur * wi + ui * wr; ur = nwr;
+      }
+    }
+  }
+}
+function detectKey(buffer){
+  var sr = buffer.sampleRate, L = buffer.getChannelData(0);
+  var R = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : L;
+  var N = 4096, chroma = new Float64Array(12);
+  var frames = 260, total = buffer.length;
+  var re = new Float64Array(N), im = new Float64Array(N);
+  for (var f = 0; f < frames; f++) {
+    var start = Math.floor((total - N) * f / frames);
+    if (start < 0) break;
+    for (var i = 0; i < N; i++) {
+      var w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+      re[i] = (L[start + i] + R[start + i]) * 0.5 * w; im[i] = 0;
+    }
+    fft(re, im);
+    for (var bin = 2; bin < N / 2; bin++) {
+      var freq = bin * sr / N;
+      if (freq < 55 || freq > 4200) continue;
+      var mag = Math.sqrt(re[bin]*re[bin] + im[bin]*im[bin]);
+      var midi = Math.round(freqToMidi(freq));
+      chroma[((midi % 12) + 12) % 12] += Math.sqrt(mag);
+    }
+  }
+  var majorP = [6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+  var minorP = [6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+  function corr(profile, root){
+    var mx = 0, my = 0, i;
+    for (i = 0; i < 12; i++) { mx += chroma[i]; my += profile[i]; }
+    mx /= 12; my /= 12;
+    var num = 0, dx = 0, dy = 0;
+    for (i = 0; i < 12; i++) {
+      var a = chroma[(i + root) % 12] - mx, b = profile[i] - my;
+      num += a * b; dx += a * a; dy += b * b;
+    }
+    return num / Math.sqrt(dx * dy || 1);
+  }
+  var best = null, second = -2;
+  for (var root = 0; root < 12; root++) {
+    [["major", majorP], ["minor", minorP]].forEach(function(pair){
+      var c = corr(pair[1], root);
+      if (!best || c > best.score) { if (best) second = Math.max(second, best.score); best = { root: root, mode: pair[0], score: c }; }
+      else second = Math.max(second, c);
+    });
+  }
+  best.confidence = Math.max(0, Math.min(1, (best.score - second) * 4 + 0.35));
+  return best;
+}
+
+/* ================= backing (phase vocal removal) ================= */
+function buildBacking(){
+  var ctx = ensureCtx(), src = state.songBuffer;
+  if (!src) { state.backingBuffer = null; return; }
+  var s = sliderVal("removal") / 100;
+  var out = ctx.createBuffer(2, src.length, src.sampleRate);
+  var L = src.getChannelData(0);
+  var R = src.numberOfChannels > 1 ? src.getChannelData(1) : L;
+  var oL = out.getChannelData(0), oR = out.getChannelData(1);
+  var mono = src.numberOfChannels < 2;
+  for (var i = 0; i < src.length; i++) {
+    if (mono) { oL[i] = L[i]; oR[i] = L[i]; continue; }
+    var diff = (L[i] - R[i]) * 0.62;         /* centre-cancelled, gain-compensated */
+    oL[i] = L[i] * (1 - s) + diff * s;
+    oR[i] = R[i] * (1 - s) + diff * s;
+  }
+  state.backingBuffer = out;
+  drawWave();
+}
+function drawWave(){
+  var canvas = document.getElementById("wave");
+  var buf = state.backingBuffer;
+  var dpr = window.devicePixelRatio || 1;
+  var w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w) return;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  var g = canvas.getContext("2d"); g.scale(dpr, dpr);
+  var styles = getComputedStyle(document.documentElement);
+  g.clearRect(0, 0, w, h);
+  if (!buf) return;
+  var data = buf.getChannelData(0), peaks = Math.floor(w / 3);
+  var block = Math.floor(data.length / peaks);
+  var played = buf.duration ? (backingPlayer.position() / buf.duration) : 0;
+  for (var p = 0; p < peaks; p++) {
+    var max = 0;
+    for (var i = 0; i < block; i += Math.max(1, Math.floor(block / 64))) {
+      var v = Math.abs(data[p * block + i]); if (v > max) max = v;
+    }
+    var bh = Math.max(2, max * (h - 10));
+    g.fillStyle = (p / peaks <= played) ? styles.getPropertyValue("--accent") : styles.getPropertyValue("--muted");
+    g.globalAlpha = (p / peaks <= played) ? 1 : 0.45;
+    g.fillRect(p * 3, (h - bh) / 2, 2, bh);
+  }
+  g.globalAlpha = 1;
+  var sx = (state.seekPos / buf.duration) * w;
+  g.fillStyle = styles.getPropertyValue("--coral");
+  g.fillRect(sx - 1, 0, 2, h);
+}
+
+/* ================= simple buffer player ================= */
+function Player(onTick){
+  this.source = null; this.gain = null; this.buffer = null;
+  this.startedAt = 0; this.offset = 0; this.playing = false; this.onTick = onTick;
+  this._timer = null;
+}
+Player.prototype.position = function(){
+  if (!this.buffer) return 0;
+  if (this.playing) return Math.min(this.buffer.duration, this.offset + (state.ctx.currentTime - this.startedAt));
+  return this.offset;
+};
+Player.prototype.play = function(buffer, offset, volume){
+  this.stop(true);
+  var ctx = ensureCtx();
+  this.buffer = buffer;
+  this.offset = Math.max(0, Math.min(offset || 0, buffer.duration - 0.05));
+  this.source = ctx.createBufferSource(); this.source.buffer = buffer;
+  this.gain = ctx.createGain(); this.gain.gain.value = volume == null ? 1 : volume;
+  this.source.connect(this.gain); this.gain.connect(ctx.destination);
+  var self = this;
+  this.source.onended = function(){
+    if (self.playing && self.position() >= buffer.duration - 0.1) {
+      self.playing = false; self.offset = 0; self._stopTimer();
+      if (self.onTick) self.onTick();
+    }
+  };
+  this.source.start(0, this.offset);
+  this.startedAt = ctx.currentTime; this.playing = true;
+  this._startTimer();
+};
+Player.prototype.pause = function(){
+  if (!this.playing) return;
+  this.offset = this.position(); this.playing = false;
+  if (this.source) { try { this.source.onended = null; this.source.stop(); } catch(e){} this.source = null; }
+  this._stopTimer(); if (this.onTick) this.onTick();
+};
+Player.prototype.stop = function(silent){
+  this.playing = false; this.offset = 0;
+  if (this.source) { try { this.source.onended = null; this.source.stop(); } catch(e){} this.source = null; }
+  this._stopTimer();
+  if (!silent && this.onTick) this.onTick();
+};
+Player.prototype.setVolume = function(v){ if (this.gain) this.gain.gain.value = v; };
+Player.prototype._startTimer = function(){
+  this._stopTimer();
+  var self = this;
+  this._timer = setInterval(function(){ if (self.onTick) self.onTick(); }, 200);
+};
+Player.prototype._stopTimer = function(){ if (this._timer) { clearInterval(this._timer); this._timer = null; } };
+
+var backingPlayer = new Player(function(){ refreshBackingUI(); });
+var mixPlayer = new Player(function(){ refreshMixUI(); });
+var takePlayer = new Player(function(){ refreshTakeUI(); });
+</script>
+<script>
+"use strict";
+/* ================= offline autotune ================= */
+function nextFrame(){ return new Promise(function(r){ setTimeout(r, 0); }); }
+async function autotuneOffline(data, sampleRate, onProgress){
+  var key = currentKey();
+  var strength = sliderVal("strength") / 100;
+  var speedMs = sliderVal("speed");
+  var hop = 1024, win = 2048, len = data.length;
+  var frames = Math.max(1, Math.ceil(len / hop));
+  var ratios = new Float32Array(frames);
+  var midis = new Float32Array(frames), voiced = new Uint8Array(frames);
+  var buf = new Float32Array(win);
+  var f, i;
+  for (f = 0; f < frames; f++) {
+    var center = f * hop;
+    for (i = 0; i < win; i++) {
+      var idx = center - win / 2 + i;
+      buf[i] = (idx >= 0 && idx < len) ? data[idx] : 0;
+    }
+    var p = detectPitch(buf, sampleRate);
+    if (p) { voiced[f] = 1; midis[f] = freqToMidi(p.freq); }
+    if (f % 120 === 119) { onProgress(0.55 * f / frames); await nextFrame(); }
+  }
+  /* median-of-3 to kill octave blips */
+  var med = new Float32Array(midis);
+  for (f = 1; f < frames - 1; f++) {
+    if (voiced[f-1] && voiced[f] && voiced[f+1]) {
+      var a = midis[f-1], b = midis[f], c = midis[f+1];
+      med[f] = a + b + c - Math.min(a,b,c) - Math.max(a,b,c);
+    }
+  }
+  var alpha = speedMs <= 0 ? 1 : (hop / sampleRate) / (hop / sampleRate + speedMs / 1000);
+  var cur = 1;
+  for (f = 0; f < frames; f++) {
+    var target = 1;
+    if (voiced[f]) {
+      var tMidi = nearestScaleMidi(med[f], key);
+      target = Math.pow(2, (tMidi - med[f]) * strength / 12);
+      target = Math.max(0.7, Math.min(1.45, target));
+    }
+    cur += (target - cur) * (voiced[f] ? alpha : Math.min(1, alpha + 0.08));
+    ratios[f] = cur;
+  }
+  /* Two-head crossfading delay-line pitch shift (harmoniser style):
+     read heads drift at the pitch ratio and wrap inside a window,
+     crossfading so the wrap is inaudible. Near ratio 1 we blend back
+     to the dry signal to avoid comb filtering. */
+  var out = new Float32Array(len);
+  var W = 1536, d = W / 2, kSm = 0;
+  function sampleAt(pos){
+    var s0 = Math.floor(pos), frac = pos - s0;
+    if (s0 < 0 || s0 + 1 >= len) return 0;
+    return data[s0] * (1 - frac) + data[s0 + 1] * frac;
+  }
+  for (var tIdx = 0; tIdx < len; tIdx++) {
+    var fPos = tIdx / hop;
+    var f0 = Math.min(frames - 1, Math.floor(fPos));
+    var f1 = Math.min(frames - 1, f0 + 1);
+    var r = ratios[f0] + (ratios[f1] - ratios[f0]) * (fPos - f0);
+    d += (1 - r);
+    d = ((d % W) + W) % W;
+    var dB = d + W / 2 >= W ? d - W / 2 : d + W / 2;
+    var sinD = Math.sin(Math.PI * d / W);
+    var wA = sinD * sinD;
+    var wet = wA * sampleAt(tIdx + W / 2 - d) + (1 - wA) * sampleAt(tIdx + W / 2 - dB);
+    var k = Math.min(1, Math.abs(r - 1) / 0.03);
+    kSm += (k - kSm) * 0.002;
+    out[tIdx] = data[tIdx] * (1 - kSm) + wet * kSm;
+    if (tIdx % 262144 === 262143) { onProgress(0.55 + 0.45 * tIdx / len); await nextFrame(); }
+  }
+  onProgress(1);
+  return out;
+}
+async function retuneTake(){
+  if (!state.take) return;
+  var bar = document.getElementById("tuneProgress");
+  bar.classList.add("show");
+  var fill = bar.querySelector("i");
+  setText("takeStatus", t("tuning"));
+  var sr = state.ctx.sampleRate;
+  state.tuned = await autotuneOffline(state.take.data, sr, function(p){
+    fill.style.width = Math.round(p * 100) + "%";
+  });
+  bar.classList.remove("show"); fill.style.width = "0%";
+  state.mixDirty = true;
+  setText("takeStatus", t("tunedDone"));
+  document.getElementById("takeTransport").hidden = false;
+  ["mixPlayBtn","dlWavBtn","dlFlacBtn"].forEach(function(id){ document.getElementById(id).disabled = false; });
+  setText("mixStatus", "");
+}
+function monoBuffer(data){
+  var ctx = ensureCtx();
+  var b = ctx.createBuffer(1, data.length, ctx.sampleRate);
+  b.getChannelData(0).set(data);
+  return b;
+}
+
+/* ================= mix render ================= */
+async function renderMix(){
+  if (!state.tuned || !state.take) return null;
+  if (state.mixBuffer && !state.mixDirty) return state.mixBuffer;
+  setText("mixStatus", t("rendering"));
+  var sr = state.ctx.sampleRate;
+  var backing = state.backingBuffer;
+  var vocalStart = Math.max(0, state.take.startOffset + sliderVal("nudge") / 1000);
+  var vocalDur = state.tuned.length / sr;
+  var dur = Math.max(backing ? backing.duration : 0, vocalStart + vocalDur) + 0.3;
+  var off = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
+  if (backing) {
+    var bs = off.createBufferSource(); bs.buffer = backing;
+    var bg = off.createGain(); bg.gain.value = sliderVal("backingVol") / 100;
+    bs.connect(bg); bg.connect(off.destination); bs.start(0);
+  }
+  var vs = off.createBufferSource();
+  var vb = off.createBuffer(1, state.tuned.length, sr);
+  vb.getChannelData(0).set(state.tuned);
+  vs.buffer = vb;
+  var vg = off.createGain(); vg.gain.value = sliderVal("vocalVol") / 100;
+  vs.connect(vg); vg.connect(off.destination);
+  var wetAmt = sliderVal("reverb") / 100;
+  if (wetAmt > 0.005) {
+    var irLen = Math.floor(sr * 1.9);
+    var ir = off.createBuffer(2, irLen, sr);
+    for (var ch = 0; ch < 2; ch++) {
+      var d = ir.getChannelData(ch);
+      for (var i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.6);
+    }
+    var conv = off.createConvolver(); conv.buffer = ir;
+    var wet = off.createGain(); wet.gain.value = wetAmt * 0.9;
+    vs.connect(conv); conv.connect(wet); wet.connect(off.destination);
+  }
+  vs.start(vocalStart);
+  /* gentle limiter-ish ceiling via compressor */
+  state.mixBuffer = await off.startRendering();
+  /* soft-clip peaks above 0.98 */
+  for (var c = 0; c < 2; c++) {
+    var chd = state.mixBuffer.getChannelData(c);
+    for (var j = 0; j < chd.length; j++) {
+      var v = chd[j];
+      if (v > 0.98) chd[j] = 0.98 + (v - 0.98) * 0.1;
+      else if (v < -0.98) chd[j] = -0.98 + (v + 0.98) * 0.1;
+    }
+  }
+  state.mixDirty = false;
+  setText("mixStatus", t("mixReady"));
+  return state.mixBuffer;
+}
+
+/* ================= encoders ================= */
+function encodeWAV(buffer){
+  var ch = Math.min(2, buffer.numberOfChannels), sr = buffer.sampleRate, len = buffer.length;
+  var bytes = 44 + len * ch * 2;
+  var ab = new ArrayBuffer(bytes), v = new DataView(ab);
+  function str(off, s){ for (var i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); }
+  str(0, "RIFF"); v.setUint32(4, bytes - 8, true); str(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * ch * 2, true);
+  v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, len * ch * 2, true);
+  var chans = [];
+  for (var c = 0; c < ch; c++) chans.push(buffer.getChannelData(c));
+  var off = 44;
+  for (var i = 0; i < len; i++) for (c = 0; c < ch; c++) {
+    var s = Math.max(-1, Math.min(1, chans[c][i]));
+    v.setInt16(off, s < 0 ? s * 32768 : s * 32767, true); off += 2;
+  }
+  return new Blob([ab], { type: "audio/wav" });
+}
+/* Minimal FLAC encoder using verbatim subframes (valid FLAC, no compression). */
+function encodeFLAC(buffer){
+  var ch = Math.min(2, buffer.numberOfChannels), sr = buffer.sampleRate, len = buffer.length;
+  var chans = [];
+  for (var c = 0; c < ch; c++) chans.push(buffer.getChannelData(c));
+  var out = [];
+  function pushBytes(arr){ for (var i = 0; i < arr.length; i++) out.push(arr[i] & 0xff); }
+  /* bit writer over a byte array */
+  function BitWriter(){ this.bytes = []; this.acc = 0; this.nbits = 0; }
+  BitWriter.prototype.write = function(value, bits){
+    for (var i = bits - 1; i >= 0; i--) {
+      this.acc = (this.acc << 1) | ((value >>> i) & 1);
+      if (++this.nbits === 8) { this.bytes.push(this.acc & 0xff); this.acc = 0; this.nbits = 0; }
+    }
+  };
+  BitWriter.prototype.writeSigned = function(value, bits){
+    this.write(value < 0 ? value + Math.pow(2, bits) : value, bits);
+  };
+  BitWriter.prototype.align = function(){
+    if (this.nbits) { this.bytes.push((this.acc << (8 - this.nbits)) & 0xff); this.acc = 0; this.nbits = 0; }
+  };
+  function crc8(bytes){
+    var crc = 0;
+    for (var i = 0; i < bytes.length; i++) {
+      crc ^= bytes[i];
+      for (var b = 0; b < 8; b++) crc = (crc & 0x80) ? ((crc << 1) ^ 0x07) & 0xff : (crc << 1) & 0xff;
+    }
+    return crc;
+  }
+  function crc16(bytes){
+    var crc = 0;
+    for (var i = 0; i < bytes.length; i++) {
+      crc ^= bytes[i] << 8;
+      for (var b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x8005) & 0xffff : (crc << 1) & 0xffff;
+    }
+    return crc;
+  }
+  function utf8Number(n){
+    if (n < 0x80) return [n];
+    var bytes = [], bits = 0, tmp = n;
+    while (tmp) { bits++; tmp >>= 1; }
+    var extra = Math.ceil((bits - 6) / 5); /* continuation bytes beyond first payload */
+    if (extra < 1) extra = 1;
+    var totalBits = 7 - (extra + 1) + 6 * extra;
+    while (totalBits < bits) { extra++; totalBits = 7 - (extra + 1) + 6 * extra; }
+    var first = 0;
+    for (var i = 0; i < extra + 1; i++) first |= 0x80 >> i;
+    var payloadBitsFirst = 7 - (extra + 1);
+    first |= (n >> (6 * extra)) & ((1 << payloadBitsFirst) - 1);
+    bytes.push(first);
+    for (i = extra - 1; i >= 0; i--) bytes.push(0x80 | ((n >> (6 * i)) & 0x3f));
+    return bytes;
+  }
+  pushBytes([0x66, 0x4c, 0x61, 0x43]); /* fLaC */
+  var BLOCK = 4096;
+  /* STREAMINFO, last metadata block */
+  pushBytes([0x80, 0, 0, 34]);
+  var bw = new BitWriter();
+  bw.write(BLOCK, 16); bw.write(BLOCK, 16);
+  bw.write(0, 24); bw.write(0, 24);
+  bw.write(sr, 20); bw.write(ch - 1, 3); bw.write(15, 5);
+  bw.write(Math.floor(len / Math.pow(2, 32)), 4); bw.write(len >>> 0, 32);
+  for (var i = 0; i < 16; i++) bw.write(0, 8); /* MD5 unset */
+  bw.align(); pushBytes(bw.bytes);
+  var frameNo = 0;
+  for (var start = 0; start < len; start += BLOCK, frameNo++) {
+    var count = Math.min(BLOCK, len - start);
+    var fw = new BitWriter();
+    fw.write(0x3ffe, 14); fw.write(0, 1); fw.write(0, 1); /* sync, reserved, fixed blocking */
+    fw.write(0x7, 4);          /* blocksize: 16-bit follows */
+    fw.write(0, 4);            /* sample rate from STREAMINFO */
+    fw.write(ch - 1, 4);       /* independent channels */
+    fw.write(0x4, 3);          /* 16 bps */
+    fw.write(0, 1);            /* reserved */
+    fw.align();
+    var header = fw.bytes.concat(utf8Number(frameNo));
+    header.push(((count - 1) >> 8) & 0xff, (count - 1) & 0xff);
+    header.push(crc8(header));
+    var body = new BitWriter();
+    for (c = 0; c < ch; c++) {
+      body.write(0, 1);        /* padding */
+      body.write(1, 6);        /* verbatim subframe (000001) */
+      body.write(0, 1);        /* no wasted bits */
+      for (i = 0; i < count; i++) {
+        var s = Math.max(-1, Math.min(1, chans[c][start + i]));
+        body.writeSigned(Math.round(s < 0 ? s * 32768 : s * 32767), 16);
+      }
+    }
+    body.align();
+    var frame = header.concat(body.bytes);
+    var crc = crc16(frame);
+    frame.push((crc >> 8) & 0xff, crc & 0xff);
+    pushBytes(frame);
+  }
+  return new Blob([new Uint8Array(out)], { type: "audio/flac" });
+}
+function downloadBlob(blob, name){
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+function exportName(ext){
+  var base = (state.songName || "autotune").replace(/\.[^.]+$/, "");
+  return base + " (autotune)." + ext;
+}
+</script>
+<script>
+"use strict";
+/* ================= pitch display ================= */
+var traceData = []; /* midi or null */
+function showPitch(p){
+  var noteEl = document.getElementById("pitchNote");
+  var metaEl = document.getElementById("pitchMeta");
+  var targetEl = document.getElementById("pitchTarget");
+  var needle = document.getElementById("centsNeedle");
+  if (!p) {
+    noteEl.textContent = "—";
+    metaEl.textContent = (state.recording || state.liveOn) ? "…" : t("pitchIdle");
+    targetEl.textContent = "";
+    needle.style.left = "50%";
+    state.lastPitch = null;
+    traceData.push(null);
+  } else {
+    var midi = freqToMidi(p.freq);
+    var nearest = Math.round(midi);
+    var cents = Math.round((midi - nearest) * 100);
+    var target = nearestScaleMidi(midi, currentKey());
+    noteEl.innerHTML = NOTE_NAMES[((nearest % 12) + 12) % 12] + "<small>" + (Math.floor(nearest / 12) - 1) + "</small>";
+    metaEl.textContent = p.freq.toFixed(1) + " Hz · " + (cents >= 0 ? "+" : "") + cents + "¢";
+    targetEl.innerHTML = t("targetNote") + " <span>" + NOTE_NAMES[((target % 12) + 12) % 12] + (Math.floor(target / 12) - 1) + "</span>";
+    needle.style.left = (50 + Math.max(-50, Math.min(50, cents))) + "%";
+    state.lastPitch = { freq: p.freq, midi: midi, targetMidi: target };
+    traceData.push(midi);
+  }
+  if (traceData.length > 140) traceData.shift();
+  drawTrace();
+}
+function drawTrace(){
+  var canvas = document.getElementById("trace");
+  var dpr = window.devicePixelRatio || 1;
+  var w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w) return;
+  if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+  var g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  var styles = getComputedStyle(document.documentElement);
+  var key = currentKey(), scale = SCALES[key.mode];
+  var lo = 48, hi = 84; /* C3..C6 */
+  function y(midi){ return h - (midi - lo) / (hi - lo) * h; }
+  g.strokeStyle = styles.getPropertyValue("--line"); g.lineWidth = 1;
+  for (var m = lo; m <= hi; m++) {
+    var pc = ((m - key.root) % 12 + 12) % 12;
+    if (scale.indexOf(pc) === -1) continue;
+    g.globalAlpha = pc === 0 ? 0.9 : 0.4;
+    g.beginPath(); g.moveTo(0, y(m)); g.lineTo(w, y(m)); g.stroke();
+  }
+  g.globalAlpha = 1;
+  g.strokeStyle = styles.getPropertyValue("--accent"); g.lineWidth = 2.5;
+  g.lineJoin = "round"; g.beginPath();
+  var started = false;
+  for (var i = 0; i < traceData.length; i++) {
+    var v = traceData[i];
+    var x = i / 139 * w;
+    if (v == null) { started = false; continue; }
+    var yy = y(Math.max(lo, Math.min(hi, v)));
+    if (!started) { g.moveTo(x, yy); started = true; } else g.lineTo(x, yy);
+  }
+  g.stroke();
+}
+
+/* ================= microphone ================= */
+async function openMic(){
+  var stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+  });
+  return stream;
+}
+function micError(id){
+  var el = document.getElementById(id);
+  el.textContent = t("micFail"); el.classList.add("err");
+  setTimeout(function(){ el.classList.remove("err"); }, 6000);
+}
+
+/* ---- recording ---- */
+var rec = { stream:null, source:null, proc:null, chunks:[], songOffset:0 };
+async function startRecording(){
+  var ctx = ensureCtx();
+  stopLive(); takePlayer.stop(); mixPlayer.stop();
+  var stream;
+  try { stream = await openMic(); }
+  catch(e){ micError("takeStatus"); return; }
+  rec.stream = stream; rec.chunks = [];
+  rec.songOffset = state.backingBuffer ? backingPlayer.position() : 0;
+  rec.source = ctx.createMediaStreamSource(stream);
+  rec.proc = ctx.createScriptProcessor(2048, 1, 1);
+  var mute = ctx.createGain(); mute.gain.value = 0;
+  rec.proc.onaudioprocess = function(ev){
+    var input = ev.inputBuffer.getChannelData(0);
+    rec.chunks.push(new Float32Array(input));
+    var p = detectPitch(input, ctx.sampleRate);
+    showPitch(p);
+    var rms = 0;
+    for (var i = 0; i < input.length; i++) rms += input[i] * input[i];
+    rms = Math.sqrt(rms / input.length);
+    document.getElementById("micMeter").style.width = Math.min(100, rms * 320) + "%";
+  };
+  rec.source.connect(rec.proc); rec.proc.connect(mute); mute.connect(ctx.destination);
+  state.recording = true;
+  document.getElementById("recBtn").classList.add("recording");
+  setText("recStatus", t("recNow")); setText("recSub", t("recNowSub"));
+  setText("takeStatus", "");
+  if (state.backingBuffer) {
+    backingPlayer.play(state.backingBuffer, rec.songOffset, sliderVal("backingVol") / 100);
+  }
+}
+async function stopRecording(){
+  if (!state.recording) return;
+  state.recording = false;
+  document.getElementById("recBtn").classList.remove("recording");
+  document.getElementById("micMeter").style.width = "0%";
+  setText("recStatus", t("recReady")); setText("recSub", t("recReadySub"));
+  backingPlayer.pause();
+  state.seekPos = backingPlayer.position();
+  if (rec.proc) { rec.proc.onaudioprocess = null; rec.proc.disconnect(); }
+  if (rec.source) rec.source.disconnect();
+  if (rec.stream) rec.stream.getTracks().forEach(function(tr){ tr.stop(); });
+  showPitch(null);
+  var total = rec.chunks.reduce(function(a, c){ return a + c.length; }, 0);
+  if (total < state.ctx.sampleRate * 0.3) return;
+  var data = new Float32Array(total), off = 0;
+  rec.chunks.forEach(function(c){ data.set(c, off); off += c.length; });
+  rec.chunks = [];
+  state.take = { data: data, startOffset: rec.songOffset };
+  setText("takeStatus", t("takeInfo").replace("{sec}", (total / state.ctx.sampleRate).toFixed(1)));
+  await retuneTake();
+}
+
+/* ---- live mode ---- */
+var live = { stream:null, source:null, proc:null, gain:null, shifter:null };
+function LiveShifter(sampleRate){
+  this.sr = sampleRate;
+  this.size = 32768;
+  this.input = new Float32Array(this.size);
+  this.writeAbs = 0;
+  this.latency = 4096;
+  this.ratio = 1;
+  this.W = 1536;
+  this.d = this.W / 2;
+  this.kSm = 0;
+}
+LiveShifter.prototype.sampleAt = function(pos){
+  if (pos < 0) return 0;
+  var s0 = Math.floor(pos), frac = pos - s0, size = this.size;
+  var a = this.input[((s0 % size) + size) % size];
+  var b = this.input[(((s0 + 1) % size) + size) % size];
+  return a * (1 - frac) + b * frac;
+};
+LiveShifter.prototype.process = function(input, output, targetRatio, dryMix){
+  var n = input.length, size = this.size, i;
+  for (i = 0; i < n; i++) this.input[(this.writeAbs + i) % size] = input[i];
+  var blockStart = this.writeAbs;
+  this.writeAbs += n;
+  var W = this.W;
+  for (i = 0; i < n; i++) {
+    var tIn = blockStart + i - this.latency; /* input-time this output sample represents */
+    this.d += (1 - this.ratio);
+    this.d = ((this.d % W) + W) % W;
+    var dB = this.d + W / 2 >= W ? this.d - W / 2 : this.d + W / 2;
+    var sinD = Math.sin(Math.PI * this.d / W);
+    var wA = sinD * sinD;
+    var wet = wA * this.sampleAt(tIn + W / 2 - this.d) +
+              (1 - wA) * this.sampleAt(tIn + W / 2 - dB);
+    var k = Math.min(1, Math.abs(this.ratio - 1) / 0.03);
+    this.kSm += (k - this.kSm) * 0.002;
+    var dry = this.sampleAt(tIn);
+    var tuned = dry * (1 - this.kSm) + wet * this.kSm;
+    output[i] = tuned * (1 - dryMix) + dry * dryMix;
+  }
+};
+async function startLive(){
+  var ctx = ensureCtx();
+  if (state.recording) await stopRecording();
+  takePlayer.stop(); mixPlayer.stop();
+  var stream;
+  try { stream = await openMic(); }
+  catch(e){ micError("liveStatus"); return; }
+  live.stream = stream;
+  live.shifter = new LiveShifter(ctx.sampleRate);
+  live.source = ctx.createMediaStreamSource(stream);
+  live.proc = ctx.createScriptProcessor(1024, 1, 1);
+  live.gain = ctx.createGain();
+  live.gain.gain.value = sliderVal("monitorVol") / 100;
+  live.proc.onaudioprocess = function(ev){
+    var input = ev.inputBuffer.getChannelData(0);
+    var output = ev.outputBuffer.getChannelData(0);
+    var p = detectPitch(input.length >= 2048 ? input : padTo2048(input), ctx.sampleRate);
+    showPitch(p);
+    var target = 1;
+    if (p) {
+      var midi = freqToMidi(p.freq);
+      var tMidi = nearestScaleMidi(midi, currentKey());
+      target = Math.pow(2, (tMidi - midi) * (sliderVal("strength") / 100) / 12);
+      target = Math.max(0.7, Math.min(1.45, target));
+    }
+    var speedMs = sliderVal("speed");
+    var alpha = speedMs <= 0 ? 1 : (input.length / ctx.sampleRate) / (input.length / ctx.sampleRate + speedMs / 1000);
+    live.shifter.ratio += (target - live.shifter.ratio) * alpha;
+    live.shifter.process(input, output, target, sliderVal("dryMix") / 100);
+    var rms = 0;
+    for (var i = 0; i < input.length; i++) rms += input[i] * input[i];
+    rms = Math.sqrt(rms / input.length);
+    document.getElementById("liveMeter").style.width = Math.min(100, rms * 320) + "%";
+  };
+  live.source.connect(live.proc); live.proc.connect(live.gain); live.gain.connect(ctx.destination);
+  state.liveOn = true;
+  var btn = document.getElementById("liveBtn");
+  btn.textContent = t("liveStop"); btn.classList.add("danger"); btn.classList.remove("primary");
+  setText("liveStatus", t("liveOn"));
+}
+var _padBuf = new Float32Array(2048);
+function padTo2048(input){
+  _padBuf.fill(0);
+  _padBuf.set(input, 2048 - input.length);
+  return _padBuf;
+}
+function stopLive(){
+  if (!state.liveOn) return;
+  state.liveOn = false;
+  if (live.proc) { live.proc.onaudioprocess = null; live.proc.disconnect(); }
+  if (live.source) live.source.disconnect();
+  if (live.gain) live.gain.disconnect();
+  if (live.stream) live.stream.getTracks().forEach(function(tr){ tr.stop(); });
+  document.getElementById("liveMeter").style.width = "0%";
+  var btn = document.getElementById("liveBtn");
+  btn.textContent = t("liveStart"); btn.classList.remove("danger"); btn.classList.add("primary");
+  setText("liveStatus", "");
+  showPitch(null);
+}
+
+/* ================= UI refresh ================= */
+function refreshTransportLabels(){
+  var bp = document.getElementById("backingPlayBtn");
+  if (bp) bp.innerHTML = backingPlayer.playing
+    ? "⏸ <span>" + t("pauseBacking") + "</span>"
+    : "▶ <span>" + t("playBacking") + "</span>";
+  var lb = document.getElementById("liveBackingBtn");
+  if (lb) lb.innerHTML = backingPlayer.playing
+    ? "⏸ <span>" + t("pauseBacking") + "</span>"
+    : "▶ <span>" + t("playBacking2") + "</span>";
+  var mp = document.getElementById("mixPlayBtn");
+  if (mp) mp.innerHTML = mixPlayer.playing
+    ? "⏸ <span>" + t("pauseMix") + "</span>"
+    : "▶ <span>" + t("playMix") + "</span>";
+}
+function refreshBackingUI(){
+  if (state.backingBuffer) {
+    var pos = backingPlayer.playing ? backingPlayer.position() : state.seekPos;
+    setText("backingTime", fmtTime(pos) + " / " + fmtTime(state.backingBuffer.duration));
+    setText("liveBackingTime", fmtTime(pos) + " / " + fmtTime(state.backingBuffer.duration));
+    drawWave();
+  }
+  refreshTransportLabels();
+}
+function refreshMixUI(){
+  if (state.mixBuffer) {
+    setText("mixTime", fmtTime(mixPlayer.position()) + " / " + fmtTime(state.mixBuffer.duration));
+  }
+  refreshTransportLabels();
+}
+function refreshTakeUI(){ /* labels stay static */ }
+function refreshKeyUI(){
+  document.getElementById("keyAutoBtn").setAttribute("aria-pressed", state.keyMode === "auto" ? "true" : "false");
+  document.getElementById("keyManualBtn").setAttribute("aria-pressed", state.keyMode === "manual" ? "true" : "false");
+  var manual = state.keyMode === "manual";
+  document.getElementById("rootSelect").disabled = !manual;
+  document.getElementById("modeSelect").disabled = !manual;
+  var det = document.getElementById("detectedKey");
+  if (state.detectedKey) {
+    det.innerHTML = t("detectedIs") + " <b>" + keyLabel(state.detectedKey) + "</b> · " +
+      t("confidence") + " " + Math.round(state.detectedKey.confidence * 100) + "%<br>" +
+      t("usingKey") + " <b>" + keyLabel(currentKey()) + "</b>";
+  } else {
+    det.innerHTML = t("detectedNone") + "<br>" + t("usingKey") + " <b>" + keyLabel(currentKey()) + "</b>";
+  }
+  var key = currentKey(), chips = document.getElementById("scaleChips");
+  chips.innerHTML = "";
+  SCALES[key.mode].forEach(function(iv){
+    var span = document.createElement("span");
+    span.className = "chip" + (iv === 0 ? " root" : "");
+    span.textContent = NOTE_NAMES[(key.root + iv) % 12];
+    chips.appendChild(span);
+  });
+  drawTrace();
+}
+var retuneTimer = null;
+function scheduleRetune(){
+  state.mixDirty = true;
+  if (!state.take || state.recording) return;
+  clearTimeout(retuneTimer);
+  retuneTimer = setTimeout(function(){ retuneTake(); }, 600);
+}
+
+/* ================= song loading ================= */
+async function loadSong(file){
+  var ctx = ensureCtx();
+  setText("songStatus", t("decoding"));
+  try {
+    var ab = await file.arrayBuffer();
+    state.songBuffer = await ctx.decodeAudioData(ab);
+  } catch(e) {
+    var el = document.getElementById("songStatus");
+    el.textContent = t("decodeFail"); el.classList.add("err");
+    setTimeout(function(){ el.classList.remove("err"); }, 6000);
+    return;
+  }
+  state.songName = file.name;
+  backingPlayer.stop(); state.seekPos = 0;
+  buildBacking();
+  document.getElementById("songMeta").classList.add("show");
+  setText("songName", file.name);
+  var sr = state.songBuffer.sampleRate;
+  setText("songInfo", fmtTime(state.songBuffer.duration) + " · " +
+    (sr / 1000).toFixed(1) + " kHz · " +
+    (state.songBuffer.numberOfChannels > 1 ? "Stereo" : "Mono"));
+  setText("songStatus", state.songBuffer.numberOfChannels < 2 ? t("monoWarn") : "");
+  document.getElementById("liveBackingBtn").disabled = false;
+  state.detectedKey = detectKey(state.songBuffer);
+  refreshKeyUI(); refreshBackingUI();
+  scheduleRetune();
+}
+
+/* ================= wiring ================= */
+function bindSlider(id, outId, format, onChange){
+  var el = document.getElementById(id);
+  function update(){
+    document.getElementById(outId).textContent = format(parseFloat(el.value));
+    if (onChange) onChange(parseFloat(el.value));
+  }
+  el.addEventListener("input", update);
+  update();
+}
+function init(){
+  /* root select options */
+  var rootSel = document.getElementById("rootSelect");
+  NOTE_NAMES.forEach(function(n, i){
+    var o = document.createElement("option");
+    o.value = i; o.textContent = n; rootSel.appendChild(o);
+  });
+  /* language */
+  document.getElementById("langEn").addEventListener("click", function(){ lang = "en"; applyLang(); });
+  document.getElementById("langZh").addEventListener("click", function(){ lang = "zh"; applyLang(); });
+  /* mode tabs */
+  var tabR = document.getElementById("tabRecord"), tabL = document.getElementById("tabLive");
+  function setMode(liveMode){
+    tabR.setAttribute("aria-selected", liveMode ? "false" : "true");
+    tabL.setAttribute("aria-selected", liveMode ? "true" : "false");
+    document.getElementById("panelRecord").hidden = liveMode;
+    document.getElementById("panelLive").hidden = !liveMode;
+    if (!liveMode) stopLive();
+    drawTrace();
+    if (!liveMode) drawWave();
+  }
+  tabR.addEventListener("click", function(){ setMode(false); });
+  tabL.addEventListener("click", function(){ setMode(true); });
+  document.getElementById("gotoRecordBtn").addEventListener("click", function(){ setMode(false); });
+  /* file */
+  var drop = document.getElementById("drop"), fileInput = document.getElementById("fileInput");
+  drop.addEventListener("click", function(){ fileInput.click(); });
+  drop.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
+  fileInput.addEventListener("change", function(){ if (fileInput.files[0]) loadSong(fileInput.files[0]); });
+  ["dragover","dragenter"].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function(e){
+    var f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadSong(f);
+  });
+  /* waveform seek */
+  document.getElementById("wave").addEventListener("click", function(e){
+    if (!state.backingBuffer || state.recording) return;
+    var rect = e.currentTarget.getBoundingClientRect();
+    var ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    state.seekPos = ratio * state.backingBuffer.duration;
+    if (backingPlayer.playing) backingPlayer.play(state.backingBuffer, state.seekPos, sliderVal("backingVol") / 100);
+    else { backingPlayer.offset = state.seekPos; refreshBackingUI(); }
+  });
+  /* backing transport */
+  function toggleBacking(){
+    if (!state.backingBuffer) return;
+    ensureCtx();
+    if (backingPlayer.playing) { backingPlayer.pause(); state.seekPos = backingPlayer.position(); }
+    else backingPlayer.play(state.backingBuffer, state.seekPos, sliderVal("backingVol") / 100);
+    refreshBackingUI();
+  }
+  document.getElementById("backingPlayBtn").addEventListener("click", toggleBacking);
+  document.getElementById("liveBackingBtn").addEventListener("click", toggleBacking);
+  /* sliders */
+  var removalTimer = null;
+  bindSlider("removal", "removalOut", function(v){ return v + "%"; }, function(){
+    clearTimeout(removalTimer);
+    removalTimer = setTimeout(function(){
+      if (!state.songBuffer) return;
+      var wasPlaying = backingPlayer.playing, pos = backingPlayer.position();
+      buildBacking(); state.mixDirty = true;
+      if (wasPlaying && !state.recording) backingPlayer.play(state.backingBuffer, pos, sliderVal("backingVol") / 100);
+      refreshBackingUI();
+    }, 250);
+  });
+  bindSlider("backingVol", "backingVolOut", function(v){ return v + "%"; }, function(v){
+    backingPlayer.setVolume(v / 100); state.mixDirty = true;
+  });
+  bindSlider("vocalVol", "vocalVolOut", function(v){ return v + "%"; }, function(){ state.mixDirty = true; });
+  bindSlider("reverb", "reverbOut", function(v){ return v + "%"; }, function(){ state.mixDirty = true; });
+  bindSlider("nudge", "nudgeOut", function(v){ return (v > 0 ? "+" : "") + v + " ms"; }, function(){ state.mixDirty = true; });
+  bindSlider("strength", "strengthOut", function(v){ return v + "%"; }, scheduleRetune);
+  bindSlider("speed", "speedOut", function(v){ return v + " ms"; }, scheduleRetune);
+  bindSlider("monitorVol", "monitorVolOut", function(v){ return v + "%"; }, function(v){
+    if (live.gain) live.gain.gain.value = v / 100;
+  });
+  bindSlider("dryMix", "dryMixOut", function(v){ return v + "%"; });
+  /* key controls */
+  document.getElementById("keyAutoBtn").addEventListener("click", function(){
+    state.keyMode = "auto"; refreshKeyUI(); scheduleRetune();
+  });
+  document.getElementById("keyManualBtn").addEventListener("click", function(){
+    state.keyMode = "manual"; refreshKeyUI(); scheduleRetune();
+  });
+  rootSel.addEventListener("change", function(){
+    state.manualRoot = parseInt(rootSel.value, 10); refreshKeyUI(); scheduleRetune();
+  });
+  document.getElementById("modeSelect").addEventListener("change", function(e){
+    state.manualMode = e.target.value; refreshKeyUI(); scheduleRetune();
+  });
+  /* record */
+  document.getElementById("recBtn").addEventListener("click", function(){
+    if (state.recording) stopRecording(); else startRecording();
+  });
+  document.getElementById("takePlayBtn").addEventListener("click", function(){
+    if (!state.take) return;
+    ensureCtx();
+    if (takePlayer.playing) takePlayer.stop();
+    else takePlayer.play(monoBuffer(state.take.data), 0, 1);
+  });
+  document.getElementById("tunedPlayBtn").addEventListener("click", function(){
+    if (!state.tuned) return;
+    ensureCtx();
+    if (takePlayer.playing) takePlayer.stop();
+    else takePlayer.play(monoBuffer(state.tuned), 0, 1);
+  });
+  /* mix + export */
+  document.getElementById("mixPlayBtn").addEventListener("click", async function(){
+    ensureCtx();
+    if (mixPlayer.playing) { mixPlayer.pause(); refreshMixUI(); return; }
+    var buf = await renderMix();
+    if (buf) { mixPlayer.play(buf, mixPlayer.offset || 0, 1); refreshMixUI(); }
+  });
+  document.getElementById("dlWavBtn").addEventListener("click", async function(){
+    var buf = await renderMix();
+    if (buf) downloadBlob(encodeWAV(buf), exportName("wav"));
+  });
+  document.getElementById("dlFlacBtn").addEventListener("click", async function(){
+    var buf = await renderMix();
+    if (buf) downloadBlob(encodeFLAC(buf), exportName("flac"));
+  });
+  /* live */
+  document.getElementById("liveBtn").addEventListener("click", function(){
+    if (state.liveOn) stopLive(); else startLive();
+  });
+  window.addEventListener("resize", function(){ drawWave(); drawTrace(); });
+  applyLang();
+  drawTrace();
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>

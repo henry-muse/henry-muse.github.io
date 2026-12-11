@@ -25,6 +25,7 @@
 - **全螢幕 visualizer overlay** — 全螢幕嗰陣下面有條好似睇片咁嘅 overlay：歌名、進度條加現時／總時間、上一首／播放暫停／下一首掣、音量，仲有 Rainbow Disco、Rainbow Border 同換款式。郁滑鼠或者㩒下螢幕就出嚟，播緊歌唔郁 4 秒自動收埋。
 - **Pac-Man visualizer** — Pac-Man 喺霓虹迷宮食豆、食鬼，食到大力丸啲鬼會變藍驚青。迷宮每次隨機生成，同放屁車一樣玩法，唔再係固定迷宮喺度轉圈。
 - **FLAC 轉換器** — 獨立網頁 https://henry-muse.github.io/converter/，用同一堆 DSP 效果（Sound Enhancer、brick-wall 濾波器、Mega Bass／Groove）處理音樂檔再出返 FLAC，有實時 preview，仲會抄返原本檔案嘅文字 tag。
+- **Autotune** — 獨立網頁 https://henry-muse.github.io/autotune/，卡拉 OK 式 autotune：上傳一首歌，用相位相減抽走中間人聲（剩返啲當和音），播伴奏跟住唱錄音，修音之後再 P 返落首歌。可以出 WAV 或者 FLAC。實時模式用耳機即唱即修音。Key 可以自動偵測或者自己揀。
 
 ## 授權
 
