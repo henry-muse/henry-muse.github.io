@@ -361,6 +361,9 @@
       <button class="pill" id="discoBtn" hidden aria-pressed="false">
         <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8zm0-13a5 5 0 1 0 5 5 5 5 0 0 0-5-5zm0 8a3 3 0 1 1 3-3 3 3 0 0 1-3 3z"/></svg><span id="discoLabel">Rainbow Disco</span>
       </button>
+      <button class="pill on" id="borderBtn" hidden aria-pressed="true">
+        <svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h18v18H3V3zm3.5 3.5v11h11v-11h-11z"/></svg><span id="borderLabel">Rainbow Border</span>
+      </button>
       <button class="pill" id="vizModeBtn" hidden>
         <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg><span id="vizModeLabel">Change style</span>
       </button>
@@ -386,6 +389,7 @@
           <span class="time" id="osdDur">0:00</span>
           <input class="osd-vol" id="osdVolume" type="range" min="0" max="100" value="85" aria-label="Volume" />
           <button class="pill" id="osdDisco" aria-pressed="false">Rainbow Disco</button>
+          <button class="pill on" id="osdBorder" aria-pressed="true">Rainbow Border</button>
           <button class="pill" id="osdMode">Change style</button>
           <button class="pill" id="osdExit">Exit fullscreen</button>
         </div>
@@ -574,6 +578,7 @@
       viz:"Visualizer", changeStyle:"Change style", fullscreen:"Fullscreen",
       exitFullscreen:"Exit fullscreen", toggleViz:"Toggle visualizer",
       disco:"Rainbow Disco", discoOn:"Rainbow Disco: On", discoOff:"Rainbow Disco: Off",
+      border:"Rainbow Border", borderOn:"Rainbow Border: On", borderOff:"Rainbow Border: Off",
       playlist:"Playlist", clear:"Clear", addSongs:"Add songs",
       emptyTitle:"Your playlist is empty",
       emptyDesc:"Tap \u201CAdd songs\u201D to pick local files, or drag songs straight onto this page.",
@@ -622,7 +627,7 @@
         ["3 \u00B7 Compression + excursion limiter","The bass band is compressed so peaks don't swamp the mids, and a fast final limiter models driver excursion protection \u2014 loud, but no bottoming-out distortion."],
         ["4 \u00B7 Spatial + crosstalk cancellation","A delayed, inverted copy of each channel cancels part of what the opposite ear hears, widening the stage beyond the device's physical width."]
       ],
-      vizModes:["Spectrum Bars","Bars + Wave","Alchemy Plasma","Oscilloscope","OIIA Spinning Cat","3D Disco Ball","Avatar DJ Scratch"]
+      vizModes:["Spectrum Bars","Bars + Wave","Alchemy Plasma","Oscilloscope","OIIA Spinning Cat","3D Disco Ball","Avatar DJ Scratch","New Rally-X","Pac-Man"]
     },
     zh: {
       nowPlaying:"現正播放", noTrack:"未揀歌",
@@ -633,6 +638,7 @@
       viz:"Visualizer 視覺效果", changeStyle:"換款式", fullscreen:"全螢幕",
       exitFullscreen:"退出全螢幕", toggleViz:"開關 Visualizer",
       disco:"彩虹 Disco", discoOn:"彩虹 Disco：開", discoOff:"彩虹 Disco：關",
+      border:"彩虹邊框", borderOn:"彩虹邊框：開", borderOff:"彩虹邊框：關",
       playlist:"歌單 Playlist", clear:"清空", addSongs:"加入歌曲",
       emptyTitle:"歌單仲係空嘅",
       emptyDesc:"撳「加入歌曲」揀本地檔案，或者直接拖啲歌入嚟呢頁。",
@@ -681,7 +687,7 @@
         ["3 \u00B7 壓縮＋振膜保護","低頻段先壓縮，峰值唔會遮住人聲；最尾有快速限幅器模擬振膜衝程保護——大聲得嚟唔會打底破音。"],
         ["4 \u00B7 空間音訊＋串音消除","將每個聲道延遲兼反相少量混入對面，抵消對面隻耳聽到嘅串擾，音場拉闊到超越機身物理寬度。"]
       ],
-      vizModes:["頻譜柱","頻譜柱 + 波形","Alchemy 電漿","示波器","OIIA 旋轉貓","3D Disco 波","頭像 DJ 捽碟"]
+      vizModes:["頻譜柱","頻譜柱 + 波形","Alchemy 電漿","示波器","OIIA 旋轉貓","3D Disco 波","頭像 DJ 捽碟","New Rally-X 放屁車","Pac-Man 食鬼"]
     }
   };
   var lang = "en";
@@ -721,6 +727,8 @@
     $("osdExit").textContent = s.exitFullscreen;
     $("discoLabel").textContent = s.disco;
     $("osdDisco").textContent = s.disco;
+    $("borderLabel").textContent = s.border;
+    $("osdBorder").textContent = s.border;
     $("vizSwitchLabel").title = s.toggleViz;
     $("vizSwitchSr").textContent = s.toggleViz;
     $("vizToggle").setAttribute("aria-label", s.toggleViz);
@@ -1737,7 +1745,10 @@
   var vizOn = false, vizMode = 0, rafId = null, peaks = [], hueShift = 0;
   var discoOn = false, catAngle = 0, ballAngle = 0, lastFrame = 0;
   var scratchPhase = 0;
-  var VIZ_COUNT = 7; // Bars, Bars+Wave, Plasma, Oscilloscope, OIIA Cat, 3D Disco Ball, Avatar DJ
+  var borderOn = true, borderPhase = 0; // animated rainbow frame around the visualizer
+  var rallyDist = 0, rallySmoke = [], rallySpawnAcc = 0, rallyPrevBass = 0;
+  var pacDist = 0, pacChomp = 0, pacScaredUntil = 0, pacPrevMod = 0, pacHiScore = 0;
+  var VIZ_COUNT = 9; // Bars, Bars+Wave, Plasma, Oscilloscope, OIIA Cat, 3D Disco Ball, Avatar DJ, New Rally-X, Pac-Man
 
   function resizeCanvas(){
     var r = vizWrap.getBoundingClientRect();
@@ -1751,6 +1762,8 @@
     vizMode = ((m % VIZ_COUNT) + VIZ_COUNT) % VIZ_COUNT;
     $("vizModeName").textContent = t().vizModes[vizMode];
     peaks = [];
+    // The two arcade styles come with the rainbow border switched on
+    if (vizMode >= 7) setBorder(true, false);
   }
   $("vizModeBtn").addEventListener("click", function(){ setVizMode(vizMode + 1); pokeOsd(); });
   $("osdMode").addEventListener("click", function(){ setVizMode(vizMode + 1); pokeOsd(); });
@@ -1768,12 +1781,28 @@
   $("discoBtn").addEventListener("click", function(){ setDisco(!discoOn, true); });
   $("osdDisco").addEventListener("click", function(){ setDisco(!discoOn, true); });
 
+  /* Rainbow border toggle: a rainbow frame running around all four
+     sides of the visualizer (drawn on the canvas, so fullscreen too) */
+  function setBorder(on, announce){
+    borderOn = !!on;
+    [$("borderBtn"), $("osdBorder")].forEach(function(b){
+      b.classList.toggle("on", borderOn);
+      b.setAttribute("aria-pressed", String(borderOn));
+    });
+    if (announce) toast(borderOn ? t().borderOn : t().borderOff);
+    pokeOsd();
+  }
+  $("borderBtn").addEventListener("click", function(){ setBorder(!borderOn, true); });
+  $("osdBorder").addEventListener("click", function(){ setBorder(!borderOn, true); });
+  setBorder(true, false);
+
   $("vizToggle").addEventListener("change", function(){
     vizOn = this.checked;
     vizWrap.classList.toggle("open", vizOn);
     $("vizFsBtn").hidden = !vizOn;
     $("vizModeBtn").hidden = !vizOn;
     $("discoBtn").hidden = !vizOn;
+    $("borderBtn").hidden = !vizOn;
     $("vizModeName").hidden = !vizOn;
     if (vizOn){
       ensureAudioGraph(); // analyser needs the graph; harmless before play
@@ -1860,7 +1889,10 @@
     if (vizMode === 4) drawOiiaCat(W, H, freq, level, idle, t, dt);
     if (vizMode === 5) drawDiscoBall(W, H, freq, level, idle, t, dt);
     if (vizMode === 6) drawAvatarDj(W, H, freq, level, idle, t, dt);
+    if (vizMode === 7) drawRallyX(W, H, freq, level, idle, t, dt);
+    if (vizMode === 8) drawPacMan(W, H, freq, level, idle, t, dt);
     if (discoOn) drawSparkles(W, H, t, energy);
+    drawRainbowBorder(W, H, t, energy, dt);
   }
 
   /* Sweeping coloured light beams + floor glow for Rainbow Disco */
@@ -2808,6 +2840,489 @@
       ctx2d.fillText(nn % 2 ? "\u266B" : "\u266A", nx, ny);
     }
     ctx2d.shadowBlur = 0;
+  }
+
+  /* ---- Shared helpers for the rainbow border + arcade styles ---- */
+  function bassLevel(freq, idle, t){
+    if (idle || !freq) return Math.max(0, 0.34 + 0.3 * Math.sin(t * 2.4));
+    var sum = 0, n = Math.min(14, freq.length);
+    for (var i = 1; i < n; i++) sum += freq[i];
+    return sum / Math.max(1, n - 1) / 255;
+  }
+  function energyOf(level, idle, t){
+    return idle ? 0.3 + 0.14 * Math.sin(t * 1.8) : Math.min(1, 0.25 + level * 1.6);
+  }
+  /* Clockwise points around a rounded rectangle */
+  function roundedRectPoints(x0, y0, x1, y1, r){
+    var pts = [], corners = [
+      [x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0],
+      [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]
+    ];
+    for (var c = 0; c < 4; c++){
+      for (var i = 0; i <= 8; i++){
+        var a = corners[c][2] + (i / 8) * Math.PI / 2;
+        pts.push([corners[c][0] + Math.cos(a) * r, corners[c][1] + Math.sin(a) * r]);
+      }
+    }
+    return pts;
+  }
+  /* Closed-loop path with arc-length lookup: at(s) -> {x, y, ang} */
+  function pathGeom(pts){
+    var segs = [], total = 0;
+    for (var i = 0; i < pts.length; i++){
+      var a = pts[i], b = pts[(i + 1) % pts.length];
+      var len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      segs.push({ a: a, b: b, len: len, cum: total });
+      total += len;
+    }
+    return {
+      pts: pts, len: total,
+      at: function(s){
+        s = ((s % total) + total) % total;
+        for (var j = 0; j < segs.length; j++){
+          var sg = segs[j];
+          if (s <= sg.cum + sg.len || j === segs.length - 1){
+            var f = sg.len ? (s - sg.cum) / sg.len : 0;
+            return {
+              x: sg.a[0] + (sg.b[0] - sg.a[0]) * f,
+              y: sg.a[1] + (sg.b[1] - sg.a[1]) * f,
+              ang: Math.atan2(sg.b[1] - sg.a[1], sg.b[0] - sg.a[0])
+            };
+          }
+        }
+        return { x: pts[0][0], y: pts[0][1], ang: 0 };
+      }
+    };
+  }
+  function strokeLoop(g, width, style, dash, offset){
+    ctx2d.lineWidth = width; ctx2d.strokeStyle = style;
+    ctx2d.lineJoin = "round"; ctx2d.lineCap = "round";
+    ctx2d.setLineDash(dash || []); ctx2d.lineDashOffset = offset || 0;
+    ctx2d.beginPath();
+    ctx2d.moveTo(g.pts[0][0], g.pts[0][1]);
+    for (var i = 1; i < g.pts.length; i++) ctx2d.lineTo(g.pts[i][0], g.pts[i][1]);
+    ctx2d.closePath(); ctx2d.stroke();
+    ctx2d.setLineDash([]);
+  }
+  function arcadePanel(W, H, top, bottom){
+    var u = Math.min(W, H), inset = u * 0.032;
+    var grad = ctx2d.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, top); grad.addColorStop(1, bottom);
+    ctx2d.fillStyle = grad;
+    roundRect(inset, inset, W - inset * 2, H - inset * 2, u * 0.04); ctx2d.fill();
+    ctx2d.fillStyle = "rgba(255,255,255,.045)";
+    var sp = u * 0.085;
+    for (var x = inset + sp * 0.7; x < W - inset; x += sp)
+      for (var y = inset + sp * 0.7; y < H - inset; y += sp){
+        ctx2d.beginPath(); ctx2d.arc(x, y, Math.max(1.2, u * 0.004), 0, Math.PI * 2); ctx2d.fill();
+      }
+  }
+  function rainbowText(text, x, y, size, align){
+    ctx2d.font = "900 " + Math.round(size) + "px 'Courier New', monospace";
+    ctx2d.textAlign = align || "center"; ctx2d.textBaseline = "middle";
+    var w = ctx2d.measureText(text).width;
+    var x0 = align === "left" ? x : align === "right" ? x - w : x - w / 2;
+    var grad = ctx2d.createLinearGradient(x0, 0, x0 + w, 0);
+    for (var s = 0; s <= 6; s++)
+      grad.addColorStop(s / 6, "hsl(" + ((hueShift + s * 60) % 360) + ",100%,72%)");
+    ctx2d.fillStyle = grad;
+    ctx2d.shadowColor = "hsla(" + hueShift + ",100%,65%,.9)"; ctx2d.shadowBlur = size * 0.35;
+    ctx2d.fillText(text, x, y);
+    ctx2d.shadowBlur = 0;
+  }
+
+  /* ---- Rainbow border: rainbow colours running around all four
+     sides of the visualizer frame, pulsing with the music ---- */
+  function drawRainbowBorder(W, H, t, energy, dt){
+    if (!borderOn) return;
+    borderPhase = (borderPhase + dt * (75 + energy * 190)) % 360;
+    var u = Math.min(W, H);
+    var inset = Math.max(5, u * 0.017);
+    var g = pathGeom(roundedRectPoints(inset, inset, W - inset, H - inset, u * 0.045));
+    var seg = Math.max(96, Math.round(g.len / (u * 0.034)));
+    var lw = Math.max(5, u * 0.018) * (1 + energy * 0.32);
+    ctx2d.lineCap = "round";
+    for (var pass = 0; pass < 2; pass++){
+      ctx2d.lineWidth = pass ? lw : lw * 2.7;
+      for (var i = 0; i < seg; i++){
+        var p0 = g.at(i / seg * g.len), p1 = g.at((i + 1.2) / seg * g.len);
+        var hue = ((i / seg * 720 - borderPhase) % 360 + 360) % 360;
+        ctx2d.strokeStyle = "hsla(" + hue + ",100%," + (pass ? 62 : 56) + "%," + (pass ? 0.97 : 0.16) + ")";
+        ctx2d.beginPath(); ctx2d.moveTo(p0.x, p0.y); ctx2d.lineTo(p1.x, p1.y); ctx2d.stroke();
+      }
+    }
+    /* Bright comet heads racing around the frame */
+    for (var c = 0; c < 2; c++){
+      var cp = g.at(((t * 0.11 + c * 0.5) % 1) * g.len);
+      ctx2d.fillStyle = "rgba(255,255,255,.95)";
+      ctx2d.shadowColor = "hsla(" + ((borderPhase + c * 180) % 360) + ",100%,70%,1)";
+      ctx2d.shadowBlur = lw * 2.4;
+      ctx2d.beginPath(); ctx2d.arc(cp.x, cp.y, lw * 0.52, 0, Math.PI * 2); ctx2d.fill();
+    }
+    ctx2d.shadowBlur = 0;
+  }
+
+  /* ---- New Rally-X: top-down arcade racer. The blue car laps the
+     circuit dropping a smoke screen (the famous "fart") that grows
+     with the beat, while red enemy cars chase it through the smoke. ---- */
+  function drawCar(x, y, ang, len, body, stripe){
+    var wid = len * 0.54;
+    ctx2d.save(); ctx2d.translate(x, y); ctx2d.rotate(ang);
+    ctx2d.fillStyle = "rgba(0,0,0,.38)";
+    ctx2d.beginPath(); ctx2d.ellipse(len * 0.03, len * 0.07, len * 0.52, wid * 0.58, 0, 0, Math.PI * 2); ctx2d.fill();
+    ctx2d.fillStyle = "#0f172a";
+    [[len * 0.28, -wid * 0.5], [len * 0.28, wid * 0.5], [-len * 0.3, -wid * 0.5], [-len * 0.3, wid * 0.5]].forEach(function(wp){
+      roundRect(wp[0] - len * 0.11, wp[1] - wid * 0.11, len * 0.22, wid * 0.22, wid * 0.07); ctx2d.fill();
+    });
+    roundRect(-len / 2, -wid / 2, len, wid, wid * 0.34); ctx2d.fillStyle = body; ctx2d.fill();
+    roundRect(len * 0.16, -wid * 0.4, len * 0.32, wid * 0.8, wid * 0.3);
+    ctx2d.fillStyle = "rgba(255,255,255,.16)"; ctx2d.fill();
+    roundRect(-len * 0.46, -wid * 0.09, len * 0.92, wid * 0.18, wid * 0.09);
+    ctx2d.fillStyle = stripe; ctx2d.globalAlpha = 0.92; ctx2d.fill(); ctx2d.globalAlpha = 1;
+    roundRect(-len * 0.18, -wid * 0.34, len * 0.36, wid * 0.68, wid * 0.16);
+    ctx2d.fillStyle = "#0b1e3a"; ctx2d.fill();
+    roundRect(-len * 0.56, -wid * 0.54, len * 0.1, wid * 1.08, wid * 0.05);
+    ctx2d.fillStyle = "rgba(10,14,24,.88)"; ctx2d.fill();
+    ctx2d.fillStyle = "#fde68a";
+    ctx2d.shadowColor = "#facc15"; ctx2d.shadowBlur = len * 0.14;
+    [-wid * 0.3, wid * 0.3].forEach(function(hy){
+      ctx2d.beginPath(); ctx2d.arc(len * 0.47, hy, len * 0.045, 0, Math.PI * 2); ctx2d.fill();
+    });
+    ctx2d.shadowBlur = 0; ctx2d.fillStyle = "#ef4444";
+    [-wid * 0.3, wid * 0.3].forEach(function(hy){
+      ctx2d.beginPath(); ctx2d.arc(-len * 0.5, hy, len * 0.035, 0, Math.PI * 2); ctx2d.fill();
+    });
+    ctx2d.restore();
+  }
+  function drawRallyX(W, H, freq, level, idle, t, dt){
+    var u = Math.min(W, H), bass = bassLevel(freq, idle, t), energy = energyOf(level, idle, t);
+    arcadePanel(W, H, "rgba(6,42,28,.92)", "rgba(2,18,12,.95)");
+    var halfW = Math.min(W * 0.36, u * 0.85), halfH = Math.min(H * 0.3, u * 0.34);
+    var x0 = W / 2 - halfW, x1 = W / 2 + halfW, y0 = H / 2 - halfH, y1 = H / 2 + halfH;
+    var g = pathGeom(roundedRectPoints(x0, y0, x1, y1, u * 0.17));
+    rallyDist += dt * u * (0.36 + energy * 0.82);
+    var player = g.at(rallyDist), carLen = u * 0.135;
+
+    /* Infield trees + checkered flags, rocks outside the corners */
+    [[0.24, 0.3], [0.76, 0.3], [0.24, 0.7], [0.76, 0.7], [0.5, 0.5]].forEach(function(sp, i){
+      var tx = x0 + (x1 - x0) * sp[0], ty = y0 + (y1 - y0) * sp[1] + Math.sin(t * 2 + i * 1.6) * u * 0.006;
+      var tr = u * (i === 4 ? 0.062 : 0.045) * (1 + bass * 0.12);
+      ctx2d.fillStyle = "#14532d";
+      ctx2d.beginPath(); ctx2d.arc(tx, ty, tr, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.fillStyle = "#22c55e";
+      ctx2d.beginPath(); ctx2d.arc(tx - tr * 0.25, ty - tr * 0.3, tr * 0.68, 0, Math.PI * 2); ctx2d.fill();
+    });
+    [[x0 - u * 0.1, y0 - u * 0.1], [x1 + u * 0.1, y0 - u * 0.1], [x0 - u * 0.1, y1 + u * 0.1], [x1 + u * 0.1, y1 + u * 0.1]].forEach(function(rp, i){
+      var rr = u * 0.038;
+      ctx2d.fillStyle = "#64748b"; ctx2d.beginPath();
+      for (var k = 0; k < 6; k++){
+        var ra = k / 6 * Math.PI * 2 + i;
+        var rx = rp[0] + Math.cos(ra) * rr * (k % 2 ? 0.78 : 1), ry = rp[1] + Math.sin(ra) * rr * 0.8;
+        if (k === 0) ctx2d.moveTo(rx, ry); else ctx2d.lineTo(rx, ry);
+      }
+      ctx2d.closePath(); ctx2d.fill();
+    });
+
+    /* Road: red/white kerbs, asphalt, dashed centre line */
+    strokeLoop(g, u * 0.19, "#dc2626", [u * 0.05, u * 0.05], 0);
+    strokeLoop(g, u * 0.19, "#f8fafc", [u * 0.05, u * 0.05], u * 0.05);
+    strokeLoop(g, u * 0.165, "#141b2a");
+    strokeLoop(g, u * 0.165, "rgba(56,189,248,.07)");
+    strokeLoop(g, u * 0.009, "rgba(250,204,21,.85)", [u * 0.04, u * 0.035], -rallyDist % (u * 0.075));
+
+    /* Roadside lights dancing to the spectrum */
+    var lights = 56;
+    for (var li = 0; li < lights; li++){
+      var lp = g.at(li / lights * g.len);
+      var nx = Math.cos(lp.ang + Math.PI / 2), ny = Math.sin(lp.ang + Math.PI / 2);
+      if ((lp.x - W / 2) * nx + (lp.y - H / 2) * ny < 0){ nx = -nx; ny = -ny; }
+      var lv = barValue(freq, li, lights, idle, t);
+      var lh = (hueShift + li / lights * 360) % 360;
+      ctx2d.fillStyle = "hsla(" + lh + ",100%,70%," + (0.35 + lv * 0.65) + ")";
+      ctx2d.shadowColor = "hsla(" + lh + ",100%,65%,.95)"; ctx2d.shadowBlur = 10;
+      ctx2d.beginPath();
+      ctx2d.arc(lp.x + nx * u * 0.125, lp.y + ny * u * 0.125, u * (0.007 + lv * 0.016), 0, Math.PI * 2);
+      ctx2d.fill();
+    }
+    ctx2d.shadowBlur = 0;
+
+    /* Smoke screen dropped behind the player car */
+    var rearX = player.x - Math.cos(player.ang) * carLen * 0.58;
+    var rearY = player.y - Math.sin(player.ang) * carLen * 0.58;
+    var burst = (bass > 0.58 && rallyPrevBass <= 0.58) ? 12 : 0;
+    rallyPrevBass = bass;
+    rallySpawnAcc += dt * (15 + energy * 58) + burst;
+    while (rallySpawnAcc >= 1){
+      rallySpawnAcc -= 1;
+      var spread = (Math.random() - 0.5) * u * 0.05;
+      rallySmoke.push({
+        x: rearX + Math.cos(player.ang + Math.PI / 2) * spread,
+        y: rearY + Math.sin(player.ang + Math.PI / 2) * spread,
+        vx: -Math.cos(player.ang) * u * (0.08 + Math.random() * 0.15) + (Math.random() - 0.5) * u * 0.06,
+        vy: -Math.sin(player.ang) * u * (0.08 + Math.random() * 0.15) + (Math.random() - 0.5) * u * 0.06,
+        r: u * (0.016 + Math.random() * 0.02) * (burst ? 1.7 : 1),
+        life: 0, max: 0.9 + Math.random() * 0.9,
+        hue: (hueShift + Math.random() * 140) % 360
+      });
+    }
+    if (rallySmoke.length > 240) rallySmoke.splice(0, rallySmoke.length - 240);
+    rallySmoke = rallySmoke.filter(function(p){ return p.life < p.max; });
+    rallySmoke.forEach(function(p){
+      p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vx *= 1 - 1.5 * dt; p.vy *= 1 - 1.5 * dt;
+      p.r += dt * u * 0.08;
+      var a = Math.max(0, 1 - p.life / p.max) * 0.52;
+      ctx2d.fillStyle = discoOn ? "hsla(" + p.hue + ",92%,80%," + a + ")" : "rgba(226,232,240," + a + ")";
+      ctx2d.beginPath(); ctx2d.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.fillStyle = discoOn ? "hsla(" + p.hue + ",92%,92%," + a * 0.7 + ")" : "rgba(248,250,252," + a * 0.7 + ")";
+      ctx2d.beginPath(); ctx2d.arc(p.x - p.r * 0.25, p.y - p.r * 0.25, p.r * 0.55, 0, Math.PI * 2); ctx2d.fill();
+    });
+
+    /* Enemy cars chasing through the smoke */
+    var enemyColors = ["#dc2626", "#ea580c", "#be123c"];
+    for (var ei = 2; ei >= 0; ei--){
+      var gap = u * (0.37 + ei * 0.35) + Math.sin(t * 0.9 + ei * 2.1) * u * 0.06 + energy * u * 0.1;
+      var ep = g.at(rallyDist - gap);
+      var lane = Math.sin(t * 1.3 + ei * 1.7) * u * 0.028;
+      var ex = ep.x + Math.cos(ep.ang + Math.PI / 2) * lane;
+      var ey = ep.y + Math.sin(ep.ang + Math.PI / 2) * lane;
+      var dizzy = gap < u * 0.52;
+      var wobble = dizzy ? Math.sin(t * 20 + ei * 2) * 0.16 : Math.sin(t * 6 + ei) * 0.03;
+      drawCar(ex, ey, ep.ang + wobble, u * 0.117, enemyColors[ei], "#fde68a");
+      if (dizzy){
+        ctx2d.fillStyle = "#facc15"; ctx2d.font = "700 " + Math.round(u * 0.035) + "px sans-serif";
+        ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
+        for (var st = 0; st < 3; st++){
+          var sa = t * 5 + st * Math.PI * 2 / 3 + ei;
+          ctx2d.fillText("\u2605", ex + Math.cos(sa) * u * 0.055, ey - u * 0.055 + Math.sin(sa) * u * 0.018);
+        }
+      }
+    }
+
+    /* Player car + exhaust flame on the beat */
+    if (bass > 0.25){
+      ctx2d.fillStyle = "hsla(" + (28 + bass * 22) + ",100%,60%," + bass * 0.85 + ")";
+      ctx2d.shadowColor = "#f97316"; ctx2d.shadowBlur = 16;
+      ctx2d.beginPath();
+      ctx2d.moveTo(rearX + Math.cos(player.ang + Math.PI / 2) * carLen * 0.14,
+                   rearY + Math.sin(player.ang + Math.PI / 2) * carLen * 0.14);
+      ctx2d.lineTo(rearX - Math.cos(player.ang) * carLen * (0.3 + bass * 0.55), rearY - Math.sin(player.ang) * carLen * (0.3 + bass * 0.55));
+      ctx2d.lineTo(rearX - Math.cos(player.ang + Math.PI / 2) * carLen * 0.14,
+                   rearY - Math.sin(player.ang + Math.PI / 2) * carLen * 0.14);
+      ctx2d.closePath(); ctx2d.fill(); ctx2d.shadowBlur = 0;
+    }
+    drawCar(player.x, player.y, player.ang, carLen * (1 + bass * 0.05), "#2563eb", "#f8fafc");
+
+    /* HUD */
+    rainbowText("NEW RALLY-X", u * 0.075, u * 0.088, u * 0.05, "left");
+    rainbowText("LAP " + (Math.floor(rallyDist / g.len) + 1), W - u * 0.075, u * 0.088, u * 0.05, "right");
+    var meterW = Math.min(W * 0.3, u * 0.62), meterX = u * 0.075, meterY = H - u * 0.085;
+    ctx2d.font = "900 " + Math.round(u * 0.034) + "px 'Courier New', monospace";
+    ctx2d.textAlign = "left"; ctx2d.textBaseline = "middle";
+    ctx2d.fillStyle = "rgba(226,232,240,.92)";
+    ctx2d.fillText("SMOKE", meterX, meterY);
+    var barX = meterX + u * 0.19;
+    roundRect(barX, meterY - u * 0.013, meterW, u * 0.026, u * 0.013);
+    ctx2d.fillStyle = "rgba(255,255,255,.16)"; ctx2d.fill();
+    if (energy > 0.02){
+      var mg = ctx2d.createLinearGradient(barX, 0, barX + meterW, 0);
+      for (var ms = 0; ms <= 6; ms++) mg.addColorStop(ms / 6, "hsl(" + ((hueShift + ms * 60) % 360) + ",100%,64%)");
+      roundRect(barX, meterY - u * 0.013, Math.max(u * 0.026, meterW * energy), u * 0.026, u * 0.013);
+      ctx2d.fillStyle = mg; ctx2d.fill();
+    }
+  }
+
+  /* ---- Pac-Man: neon maze, Pac-Man chomps dots around the circuit
+     to the beat, four ghosts chase behind; power pellets at the
+     corners turn the ghosts blue and scared. ---- */
+  function drawGhost(x, y, r, color, ang, scared, t, phase){
+    ctx2d.save(); ctx2d.translate(x, y);
+    ctx2d.fillStyle = color;
+    ctx2d.shadowColor = color; ctx2d.shadowBlur = r * 0.55;
+    ctx2d.beginPath();
+    ctx2d.moveTo(-r, r);
+    ctx2d.lineTo(-r, -r * 0.1);
+    ctx2d.arc(0, -r * 0.1, r, Math.PI, 0);
+    ctx2d.lineTo(r, r);
+    var feet = 4, step = Math.floor(t * 9 + phase);
+    for (var i = 1; i <= feet; i++){
+      var fx = r - 2 * r * i / feet;
+      var fy = r - ((i + step) % 2) * r * 0.32;
+      ctx2d.lineTo(fx + r / feet, fy - r * 0.16);
+      ctx2d.lineTo(fx, fy);
+    }
+    ctx2d.closePath(); ctx2d.fill();
+    ctx2d.shadowBlur = 0;
+    if (scared){
+      ctx2d.fillStyle = "#fbc9a7";
+      [-r * 0.34, r * 0.34].forEach(function(ex){
+        ctx2d.beginPath(); ctx2d.arc(ex, -r * 0.28, r * 0.12, 0, Math.PI * 2); ctx2d.fill();
+      });
+      ctx2d.strokeStyle = "#fbc9a7"; ctx2d.lineWidth = r * 0.1; ctx2d.lineJoin = "round";
+      ctx2d.beginPath();
+      for (var m = 0; m <= 6; m++){
+        var mx = -r * 0.52 + m * r * 0.173, my = r * 0.3 + (m % 2 ? -r * 0.13 : r * 0.05);
+        if (m === 0) ctx2d.moveTo(mx, my); else ctx2d.lineTo(mx, my);
+      }
+      ctx2d.stroke();
+    } else {
+      var dx = Math.cos(ang), dy = Math.sin(ang);
+      [-r * 0.36, r * 0.36].forEach(function(ex){
+        ctx2d.fillStyle = "#fff";
+        ctx2d.beginPath();
+        ctx2d.ellipse(ex + dx * r * 0.16, -r * 0.3 + dy * r * 0.16, r * 0.21, r * 0.27, 0, 0, Math.PI * 2);
+        ctx2d.fill();
+        ctx2d.fillStyle = "#2121de";
+        ctx2d.beginPath();
+        ctx2d.arc(ex + dx * r * 0.3, -r * 0.3 + dy * r * 0.3, r * 0.12, 0, Math.PI * 2);
+        ctx2d.fill();
+      });
+    }
+    ctx2d.restore();
+  }
+  function drawPacMan(W, H, freq, level, idle, t, dt){
+    var u = Math.min(W, H), bass = bassLevel(freq, idle, t), energy = energyOf(level, idle, t);
+    arcadePanel(W, H, "rgba(4,4,26,.94)", "rgba(1,1,12,.96)");
+    var halfW = Math.min(W * 0.43, u * 0.92), halfH = Math.min(H * 0.4, u * 0.46);
+    var mx0 = W / 2 - halfW, mx1 = W / 2 + halfW, my0 = H / 2 - halfH, my1 = H / 2 + halfH;
+    var mw = mx1 - mx0, mh = my1 - my0;
+    var inset = Math.min(u * 0.082, mw * 0.1);
+    var g = pathGeom(roundedRectPoints(mx0 + inset, my0 + inset, mx1 - inset, my1 - inset, u * 0.09));
+
+    var scared = t < pacScaredUntil;
+    pacDist += dt * u * (0.3 + energy * 0.64) * (scared ? 1.24 : 1);
+    pacChomp += dt * (6 + energy * 11);
+    var pacMod = ((pacDist % g.len) + g.len) % g.len;
+
+    /* Power pellets at the four corners */
+    var corners = [[mx0 + inset, my0 + inset], [mx1 - inset, my0 + inset],
+                   [mx1 - inset, my1 - inset], [mx0 + inset, my1 - inset]];
+    var pelletS = corners.map(function(cn){
+      var best = 0, bestD = Infinity;
+      for (var s = 0; s < 240; s++){
+        var p = g.at(s / 240 * g.len);
+        var d = (p.x - cn[0]) * (p.x - cn[0]) + (p.y - cn[1]) * (p.y - cn[1]);
+        if (d < bestD){ bestD = d; best = s / 240 * g.len; }
+      }
+      return best;
+    });
+    pelletS.forEach(function(ps){
+      var crossed = pacPrevMod < pacMod
+        ? (ps > pacPrevMod && ps <= pacMod)
+        : (ps > pacPrevMod || ps <= pacMod);
+      if (crossed && pacDist > u) pacScaredUntil = t + 4.5;
+    });
+    pacPrevMod = pacMod;
+    scared = t < pacScaredUntil;
+
+    /* Maze walls: neon blue (rainbow in disco), pulsing with the bass */
+    var wallHue = discoOn ? hueShift : 240;
+    function wall(x, y, w, h, r){
+      roundRect(x, y, w, h, r);
+      ctx2d.strokeStyle = "hsla(" + wallHue + ",100%," + (58 + bass * 18) + "%,.95)";
+      ctx2d.lineWidth = u * (0.011 + bass * 0.005);
+      ctx2d.shadowColor = "hsla(" + wallHue + ",100%,64%,.95)";
+      ctx2d.shadowBlur = u * (0.014 + bass * 0.02);
+      ctx2d.stroke(); ctx2d.shadowBlur = 0;
+      roundRect(x + u * 0.012, y + u * 0.012, w - u * 0.024, h - u * 0.024, Math.max(2, r - u * 0.012));
+      ctx2d.strokeStyle = "hsla(" + wallHue + ",100%,78%,.5)";
+      ctx2d.lineWidth = Math.max(1.2, u * 0.0035);
+      ctx2d.stroke();
+    }
+    wall(mx0, my0, mw, mh, u * 0.045);
+    [[0.2, 0.22], [0.65, 0.22], [0.2, 0.64], [0.65, 0.64]].forEach(function(bp){
+      wall(mx0 + mw * bp[0], my0 + mh * bp[1], mw * 0.15, mh * 0.14, u * 0.03);
+    });
+    /* Ghost house in the middle, with its pink door */
+    var houseW = mw * 0.26, houseH = mh * 0.26;
+    wall(W / 2 - houseW / 2, H / 2 - houseH / 2, houseW, houseH, u * 0.03);
+    ctx2d.fillStyle = "rgba(2,2,18,1)";
+    ctx2d.fillRect(W / 2 - houseW * 0.18, H / 2 - houseH / 2 - u * 0.012, houseW * 0.36, u * 0.026);
+    ctx2d.fillStyle = "#f9a8d4";
+    ctx2d.fillRect(W / 2 - houseW * 0.18, H / 2 - houseH / 2 - u * 0.004, houseW * 0.36, u * 0.009);
+
+    /* Cherry bobbing in the ghost house, bouncing with the bass */
+    var cherryY = H / 2 + Math.sin(t * 2.6) * u * 0.014 - bass * u * 0.02;
+    var cr = u * 0.034 * (1 + bass * 0.18);
+    ctx2d.strokeStyle = "#84cc16"; ctx2d.lineWidth = Math.max(2, u * 0.006); ctx2d.lineCap = "round";
+    ctx2d.beginPath();
+    ctx2d.moveTo(W / 2 - cr * 0.8, cherryY + cr * 0.2);
+    ctx2d.quadraticCurveTo(W / 2 - cr * 0.2, cherryY - cr * 1.5, W / 2 + cr * 1.1, cherryY - cr * 1.7);
+    ctx2d.moveTo(W / 2 + cr * 0.85, cherryY + cr * 0.55);
+    ctx2d.quadraticCurveTo(W / 2 + cr * 0.9, cherryY - cr * 0.9, W / 2 + cr * 1.1, cherryY - cr * 1.7);
+    ctx2d.stroke();
+    [[-cr * 0.8, cr * 0.45], [cr * 0.85, cr * 0.8]].forEach(function(cp){
+      ctx2d.fillStyle = "#e11d48";
+      ctx2d.shadowColor = "#f43f5e"; ctx2d.shadowBlur = cr * 0.8;
+      ctx2d.beginPath(); ctx2d.arc(W / 2 + cp[0], cherryY + cp[1], cr, 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.shadowBlur = 0; ctx2d.fillStyle = "rgba(255,255,255,.85)";
+      ctx2d.beginPath(); ctx2d.arc(W / 2 + cp[0] - cr * 0.32, cherryY + cp[1] - cr * 0.32, cr * 0.26, 0, Math.PI * 2); ctx2d.fill();
+    });
+
+    /* Dots along the circuit; eaten ones vanish until the next lap */
+    var dotGap = u * 0.062, dotCount = Math.floor(g.len / dotGap), eaten = 0;
+    for (var di = 0; di < dotCount; di++){
+      var ds = di / dotCount * g.len;
+      if (ds <= pacMod){ eaten++; continue; }
+      var dp = g.at(ds);
+      ctx2d.fillStyle = "#fde8c8";
+      ctx2d.beginPath();
+      ctx2d.arc(dp.x, dp.y, u * 0.0095 * (1 + bass * 0.35), 0, Math.PI * 2);
+      ctx2d.fill();
+    }
+    var pelletsEaten = 0;
+    pelletS.forEach(function(ps){
+      if (ps <= pacMod){ pelletsEaten++; return; }
+      var pp = g.at(ps);
+      var pr = u * (0.021 + 0.007 * Math.sin(t * 6));
+      ctx2d.fillStyle = "#fff7e0";
+      ctx2d.shadowColor = "#fde68a"; ctx2d.shadowBlur = u * 0.03;
+      ctx2d.beginPath(); ctx2d.arc(pp.x, pp.y, Math.max(3, pr), 0, Math.PI * 2); ctx2d.fill();
+      ctx2d.shadowBlur = 0;
+    });
+
+    /* Ghosts chasing behind (blue + scared after a power pellet) */
+    var ghostColors = ["#ff2b2b", "#ffb8de", "#00e5ff", "#ffb847"];
+    var flashing = scared && pacScaredUntil - t < 1.3 && Math.floor(t * 6) % 2 === 0;
+    for (var gi = 3; gi >= 0; gi--){
+      var ggap = u * (0.32 + gi * 0.27) * (scared ? 1.38 : 1) + Math.sin(t * 1.1 + gi * 1.9) * u * 0.03;
+      var gp = g.at(pacDist - ggap);
+      var gbob = Math.sin(t * 7 + gi * 1.4) * u * 0.008;
+      drawGhost(gp.x, gp.y + gbob, u * 0.042,
+        scared ? (flashing ? "#f8fafc" : "#2121de") : ghostColors[gi],
+        gp.ang, scared, t, gi * 1.7);
+    }
+
+    /* Pac-Man himself, chomping to the beat */
+    var pac = g.at(pacDist);
+    var mouth = Math.abs(Math.sin(pacChomp)) * 0.34 * Math.PI + 0.03;
+    var pacR = u * 0.047 * (1 + bass * 0.1);
+    ctx2d.fillStyle = "#ffe600";
+    ctx2d.shadowColor = "#facc15"; ctx2d.shadowBlur = pacR * 0.9;
+    ctx2d.beginPath();
+    ctx2d.moveTo(pac.x, pac.y);
+    ctx2d.arc(pac.x, pac.y, pacR, pac.ang + mouth, pac.ang + Math.PI * 2 - mouth);
+    ctx2d.closePath(); ctx2d.fill();
+    ctx2d.shadowBlur = 0;
+
+    /* HUD */
+    var score = eaten * 10 + pelletsEaten * 50;
+    if (score > pacHiScore) pacHiScore = score;
+    rainbowText("PAC-MAN", W / 2, u * 0.088, u * 0.05, "center");
+    ctx2d.font = "900 " + Math.round(u * 0.038) + "px 'Courier New', monospace";
+    ctx2d.textBaseline = "middle";
+    ctx2d.fillStyle = "#f8fafc"; ctx2d.textAlign = "left";
+    ctx2d.fillText("SCORE " + ("00000" + score).slice(-5), u * 0.075, u * 0.088);
+    ctx2d.textAlign = "right";
+    ctx2d.fillText("HI " + ("00000" + pacHiScore).slice(-5), W - u * 0.075, u * 0.088);
+    if (pacMod < g.len * 0.04 && Math.floor(t * 3) % 2 === 0){
+      ctx2d.font = "900 " + Math.round(u * 0.052) + "px 'Courier New', monospace";
+      ctx2d.textAlign = "center";
+      ctx2d.fillStyle = "#ffe600";
+      ctx2d.shadowColor = "#facc15"; ctx2d.shadowBlur = 18;
+      ctx2d.fillText("READY!", W / 2, my1 - inset - u * 0.055);
+      ctx2d.shadowBlur = 0;
+    }
   }
 
   function roundRect(x, y, w, h, r){

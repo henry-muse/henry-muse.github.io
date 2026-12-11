@@ -20,6 +20,9 @@ The interface is available in English and Cantonese (Traditional Chinese). It de
 - **DSF playback** — DSF (and DFF) files are decoded in the browser to PCM with a self-hosted decoder, so nothing is uploaded and no CDN is needed. DSD is converted to PCM (for example DSD64 to 88.2 kHz) because browsers only output PCM, not native DSD.
 - **Mega Bass / Groove** — a Sony cassette-era effect next to the LPF controls: an enable toggle, a mode toggle to choose Mega Bass or Groove, and a four-step slider (0 / 25 / 50 / 75 / 100).
 - **Avatar DJ Scratch visualizer** — the avatar as a DJ scratching vinyl, animated to the music, as an additional visualizer style.
+- **Rainbow Border** — an animated rainbow border that runs around all four sides of the visualizer frame, with its own toggle (also in the fullscreen OSD). It switches on automatically for the New Rally-X and Pac-Man visualizer styles.
+- **New Rally-X visualizer** — a blue car racing around a circuit dropping smoke, with the smoke following the bass and three enemy cars chasing behind.
+- **Pac-Man visualizer** — Pac-Man eating dots and ghosts in a neon maze, with power pellets that turn the ghosts blue and scared.
 
 ## Licenses
 

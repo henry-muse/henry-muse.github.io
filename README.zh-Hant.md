@@ -20,6 +20,9 @@
 - **DSF 播放** — DSF（同 DFF）檔案會喺瀏覽器用自 host 嘅解碼器解做 PCM 再播，唔使上傳，唔使靠 CDN。因為瀏覽器只出 PCM，DSD 會轉做 PCM（例如 DSD64 轉做 88.2 kHz），唔係原生 DSD 直出。
 - **Mega Bass / Groove** — Sony 卡式帶年代嘅效果，放喺 LPF 控制隔籬：開關掣、揀 Mega Bass 定 Groove 嘅 mode toggle，同四級 slider（0／25／50／75／100）。
 - **頭像 DJ 捽碟 visualizer** — 頭像化身 DJ 捽碟，跟住音樂郁，係其中一個 visualizer 款式。
+- **彩虹邊框** — 一條彩虹邊框沿住 visualizer 四條邊走，有獨立開關掣（全螢幕 OSD 都有）。切到 New Rally-X 同 Pac-Man 款式嗰陣會自動著埋。
+- **New Rally-X visualizer** — 藍車喺賽道一路行一路放煙，煙量跟住低音，後面三架敵車追住。
+- **Pac-Man visualizer** — Pac-Man 喺霓虹迷宮食豆、食鬼，食到大力丸啲鬼會變藍驚青。
 
 ## 授權
 
