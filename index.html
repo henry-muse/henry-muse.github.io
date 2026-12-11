@@ -1,0 +1,1081 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Local Music Player</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  :root{
+    --bg:#070b14; --bg2:#0b1220; --panel:#101a2c; --panel2:#0d1626;
+    --line:rgba(125,180,255,.16); --line2:rgba(125,180,255,.28);
+    --text:#eaf2ff; --muted:#93a7c4; --faint:#617691;
+    --accent:#38bdf8; --accent2:#2563eb; --accent3:#7dd3fc;
+    --good:#34d399; --warn:#fbbf24; --danger:#fb7185;
+    --radius:18px;
+  }
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(37,99,235,.35), transparent 60%),
+      radial-gradient(800px 480px at 95% 0%, rgba(14,165,233,.22), transparent 55%),
+      linear-gradient(180deg,var(--bg2),var(--bg) 320px);
+    color:var(--text); min-height:100vh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:36px}
+  input[type=range]{accent-color:var(--accent)}
+  .wrap{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+
+  /* ---------- Now playing ---------- */
+  .now{
+    background:linear-gradient(160deg,rgba(56,189,248,.14),rgba(16,26,44,.92) 45%,rgba(13,22,38,.95));
+    border:1px solid var(--line);border-radius:24px;padding:20px;
+    box-shadow:0 24px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .now-top{display:flex;gap:18px;align-items:center}
+  .disc{
+    width:104px;height:104px;flex:0 0 auto;border-radius:50%;position:relative;
+    background:
+      radial-gradient(circle at 50% 50%, #0b1220 0 16%, transparent 17%),
+      conic-gradient(from 210deg,#1e3a5f,#38bdf8,#1d4ed8,#0ea5e9,#172554,#38bdf8,#1e3a5f);
+    box-shadow:0 14px 34px rgba(0,0,0,.55), inset 0 0 0 6px rgba(255,255,255,.05), inset 0 0 0 22px rgba(0,0,0,.18);
+    display:grid;place-items:center;
+  }
+  .disc::after{content:"";width:14px;height:14px;border-radius:50%;background:#dbeafe;box-shadow:0 0 0 4px rgba(11,18,32,.9)}
+  .disc.spin{animation:spin 7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.disc.spin{animation:none}}
+  .now-meta{min-width:0;flex:1}
+  .now-label{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent3);font-weight:700}
+  .now-title{font-size:clamp(22px,4.5vw,34px);font-weight:800;line-height:1.15;margin:5px 0 6px;overflow-wrap:anywhere}
+  .now-sub{color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .badge{font-size:11px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:999px;background:rgba(56,189,248,.16);color:var(--accent3);border:1px solid var(--line2)}
+  .badge.dim{background:rgba(255,255,255,.05);color:var(--muted);border-color:var(--line)}
+
+  .seek-row{display:flex;align-items:center;gap:12px;margin-top:18px}
+  .time{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);min-width:42px;text-align:center}
+  input.seek{flex:1;-webkit-appearance:none;appearance:none;height:36px;background:transparent;cursor:pointer}
+  input.seek::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--accent) var(--fill,0%),rgba(255,255,255,.14) var(--fill,0%))}
+  input.seek::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;margin-top:-6px;box-shadow:0 2px 10px rgba(0,0,0,.5);border:2px solid var(--accent)}
+  input.seek::-moz-range-track{height:8px;border-radius:99px;background:rgba(255,255,255,.14)}
+  input.seek::-moz-range-progress{height:8px;border-radius:99px;background:var(--accent)}
+  input.seek::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--accent)}
+
+  .controls{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+  .ctl{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--muted);transition:background .15s,color .15s}
+  .ctl:hover{background:rgba(255,255,255,.07);color:var(--text)}
+  .ctl.on{color:var(--accent);background:rgba(56,189,248,.14)}
+  .ctl svg{width:24px;height:24px;fill:currentColor}
+  .play{
+    width:68px;height:68px;border-radius:50%;display:grid;place-items:center;color:#fff;
+    background:linear-gradient(160deg,#38bdf8,#2563eb);
+    box-shadow:0 12px 30px rgba(37,99,235,.5), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .play:hover{filter:brightness(1.1)}
+  .play svg{width:32px;height:32px;fill:#fff}
+  .vol-row{display:flex;align-items:center;gap:6px;margin-left:10px}
+  .vol-row input{width:110px;height:36px;cursor:pointer}
+  @media(max-width:560px){.vol-row{margin-left:0}.vol-row input{width:84px}.disc{width:76px;height:76px}}
+
+  /* ---------- Visualizer ---------- */
+  .viz-section{margin-top:16px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .viz-head{display:flex;align-items:center;gap:12px;padding:12px 16px;flex-wrap:wrap}
+  .viz-head h2{font-size:16px;margin:0;flex:1;min-width:140px}
+  .viz-head .hint{color:var(--faint);font-size:12px}
+  .viz-wrap{position:relative;background:#000;display:none}
+  .viz-wrap.open{display:block}
+  .viz-wrap canvas{display:block;width:100%;height:min(46vh,420px)}
+  .viz-wrap:fullscreen{width:100%;height:100%}
+  .viz-wrap:fullscreen canvas{height:100%}
+  .viz-wrap:-webkit-full-screen canvas{height:100%}
+  .osd{
+    position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:linear-gradient(180deg,transparent,rgba(2,6,16,.88) 45%);
+    opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,visibility .25s;
+  }
+  .viz-wrap:fullscreen.show-osd .osd,
+  .viz-wrap:-webkit-full-screen.show-osd .osd{opacity:1;visibility:visible;pointer-events:auto}
+  .osd-title{font-weight:700;font-size:15px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 8px #000}
+  .osd-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .osd .ctl{color:#dbeafe}
+  .osd .play{width:54px;height:54px}
+  .osd .play svg{width:26px;height:26px}
+  .osd-seek{flex:1;min-width:120px}
+  .osd-vol{width:90px;height:36px;cursor:pointer}
+  .pill{
+    min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--line2);
+    background:rgba(56,189,248,.1);color:var(--accent3);font-size:13px;font-weight:700;
+    display:inline-flex;align-items:center;gap:7px;
+  }
+  .pill:hover{background:rgba(56,189,248,.2)}
+  .pill svg{width:16px;height:16px;fill:currentColor}
+
+  /* ---------- Layout ---------- */
+  .grid{display:grid;grid-template-columns:1fr 360px;gap:16px;margin-top:16px;align-items:start}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .card-head h2{font-size:16px;margin:0;flex:1}
+  .card-head .count{color:var(--muted);font-size:13px}
+  .btn{
+    min-height:40px;padding:8px 16px;border-radius:12px;font-weight:700;font-size:14px;
+    background:linear-gradient(160deg,#38bdf8,#2563eb);color:#fff;
+    display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 18px rgba(37,99,235,.35);
+  }
+  .btn:hover{filter:brightness(1.1)}
+  .btn.ghost{background:rgba(255,255,255,.06);color:var(--text);box-shadow:none;border:1px solid var(--line2)}
+  .btn svg{width:17px;height:17px;fill:currentColor}
+
+  /* Playlist */
+  .empty{padding:44px 24px;text-align:center;color:var(--muted)}
+  .empty .big{font-size:44px;line-height:1;margin-bottom:12px}
+  .empty p{margin:6px 0}
+  .empty .formats{color:var(--faint);font-size:13px}
+  ul.playlist{list-style:none;margin:0;padding:6px}
+  li.track{
+    display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;
+    border:1px solid transparent;user-select:none;
+  }
+  li.track:hover{background:rgba(255,255,255,.04)}
+  li.track.current{background:rgba(56,189,248,.13);border-color:var(--line2)}
+  li.track.dragging{opacity:.45;background:rgba(56,189,248,.18)}
+  .handle{
+    width:36px;height:44px;flex:0 0 auto;display:grid;place-items:center;color:var(--faint);
+    cursor:grab;touch-action:none;border-radius:8px;font-size:18px;letter-spacing:-2px;
+  }
+  .handle:active{cursor:grabbing;color:var(--accent3)}
+  .track-num{width:26px;flex:0 0 auto;text-align:center;color:var(--faint);font-size:13px;font-variant-numeric:tabular-nums}
+  .eq{display:none;gap:2.5px;align-items:flex-end;height:16px;justify-content:center}
+  .eq i{width:3.5px;background:var(--accent);border-radius:2px;animation:eq 0.9s ease-in-out infinite}
+  .eq i:nth-child(2){animation-delay:.25s}.eq i:nth-child(3){animation-delay:.5s}
+  @keyframes eq{0%,100%{height:5px}50%{height:16px}}
+  li.track.current.playing .eq{display:flex}
+  li.track.current.playing .num-txt{display:none}
+  .track-main{flex:1;min-width:0;text-align:left;padding:4px 0;min-height:44px}
+  .track-name{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  li.track.current .track-name{color:var(--accent3)}
+  .track-sub{font-size:12px;color:var(--faint);margin-top:2px}
+  .track-dur{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .remove{width:40px;height:44px;flex:0 0 auto;border-radius:10px;color:var(--faint);display:grid;place-items:center}
+  .remove:hover{color:var(--danger);background:rgba(251,113,133,.1)}
+  .remove svg{width:17px;height:17px;fill:currentColor}
+  .drop-hint{padding:10px 16px;color:var(--faint);font-size:12.5px;border-top:1px solid var(--line)}
+  body.dropping::after{
+    content:"放開加入歌單";position:fixed;inset:14px;z-index:60;display:grid;place-items:center;
+    border:2.5px dashed var(--accent);border-radius:24px;background:rgba(7,11,20,.82);
+    font-size:26px;font-weight:800;color:var(--accent3);pointer-events:none;
+  }
+
+  /* Effects */
+  .fx{padding:16px;border-bottom:1px solid var(--line)}
+  .fx:last-child{border-bottom:0}
+  .fx-top{display:flex;align-items:center;gap:10px}
+  .fx-top h3{margin:0;font-size:15px;flex:1}
+  .fx-val{font-variant-numeric:tabular-nums;font-weight:800;color:var(--accent3);font-size:14px;min-width:74px;text-align:right}
+  .fx p{margin:7px 0 4px;color:var(--muted);font-size:12.5px;line-height:1.5}
+  .fx input[type=range]{width:100%;height:40px;cursor:pointer}
+  .fx.disabled .fx-body{opacity:.35;pointer-events:none}
+  .ticks{display:flex;justify-content:space-between;color:var(--faint);font-size:11px;margin-top:-4px;padding:0 2px}
+  .switch{position:relative;width:52px;height:36px;flex:0 0 auto;cursor:pointer;display:grid;place-items:center}
+  .switch .track{display:none}
+  .switch input{
+    -webkit-appearance:none;appearance:none;margin:0;cursor:pointer;position:relative;
+    width:52px;height:30px;min-height:30px;border-radius:99px;border:0;
+    background:rgba(255,255,255,.16);transition:background .2s;
+  }
+  .switch input::after{
+    content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;
+    background:#fff;transition:transform .2s;box-shadow:0 2px 8px rgba(0,0,0,.4);
+  }
+  .switch input:checked{background:linear-gradient(90deg,#0ea5e9,#2563eb)}
+  .switch input:checked::after{transform:translateX(22px)}
+  .switch input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .toast{
+    position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,20px);z-index:70;background:#16233c;border:1px solid var(--line2);
+    color:var(--text);padding:12px 18px;border-radius:14px;font-size:14px;max-width:min(92vw,520px);
+    opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;box-shadow:0 16px 40px rgba(0,0,0,.5);
+    text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Now playing -->
+  <section class="now" aria-label="現正播放">
+    <div class="now-top">
+      <div class="disc" id="disc" aria-hidden="true"></div>
+      <div class="now-meta">
+        <div class="now-label">Now Playing</div>
+        <div class="now-title" id="nowTitle">未揀歌</div>
+        <div class="now-sub">
+          <span class="badge" id="nowFormat" hidden></span>
+          <span id="nowInfo">揀啲本地音樂檔加入歌單，撳播放就聽得。</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="seek-row">
+      <span class="time" id="curTime">0:00</span>
+      <input class="seek" id="seek" type="range" min="0" max="1000" value="0" aria-label="播放進度" />
+      <span class="time" id="durTime">0:00</span>
+    </div>
+
+    <div class="controls">
+      <button class="ctl" id="shuffleBtn" aria-label="隨機播放" aria-pressed="false" title="隨機播放">
+        <svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4H2v2h2.6l4.6 4.6 1.4-1.4zM14.5 4l2.7 2.7L14.5 9.4 16 10.9l2.7-2.7V11h2V4h-6.2zM16 13.1l-1.5 1.5 2.7 2.7H14.5V20h6.2v-6.2h-2v2.7L16 13.1zM7.5 13.1 2.9 17.7H2V20h2.9l4.1-4.1-1.5-1.5zm3.1-1.6-1.4 1.4 1.4 1.4 1.4-1.4-1.4-1.4z"/></svg>
+      </button>
+      <button class="ctl" id="prevBtn" aria-label="上一首" title="上一首">
+        <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg>
+      </button>
+      <button class="play" id="playBtn" aria-label="播放 / 暫停" title="播放 / 暫停">
+        <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="ctl" id="nextBtn" aria-label="下一首" title="下一首">
+        <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>
+      </button>
+      <button class="ctl" id="repeatBtn" aria-label="循環播放" aria-pressed="false" title="循環：關">
+        <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+      </button>
+      <div class="vol-row">
+        <button class="ctl" id="muteBtn" aria-label="靜音" title="靜音">
+          <svg id="volIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+        </button>
+        <input id="volume" type="range" min="0" max="100" value="85" aria-label="音量" />
+      </div>
+    </div>
+  </section>
+
+  <!-- Visualizer -->
+  <section class="viz-section" aria-label="Visualizer">
+    <div class="viz-head">
+      <h2>Visualizer</h2>
+      <span class="hint" id="vizModeName" hidden></span>
+      <button class="pill" id="vizModeBtn" hidden>
+        <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>換款式
+      </button>
+      <button class="pill" id="vizFsBtn" hidden>
+        <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>全螢幕
+      </button>
+      <label class="switch" title="開關 Visualizer">
+        <span class="sr">開關 Visualizer</span>
+        <input type="checkbox" id="vizToggle" aria-label="開關 Visualizer" />
+        <span class="track"></span>
+      </label>
+    </div>
+    <div class="viz-wrap" id="vizWrap">
+      <canvas id="vizCanvas"></canvas>
+      <div class="osd" id="osd">
+        <div class="osd-title" id="osdTitle">未揀歌</div>
+        <div class="osd-row">
+          <button class="ctl" id="osdPrev" aria-label="上一首"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+          <button class="play" id="osdPlay" aria-label="播放 / 暫停"><svg id="osdPlayIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+          <button class="ctl" id="osdNext" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+          <span class="time" id="osdCur">0:00</span>
+          <input class="seek osd-seek" id="osdSeek" type="range" min="0" max="1000" value="0" aria-label="播放進度" />
+          <span class="time" id="osdDur">0:00</span>
+          <input class="osd-vol" id="osdVolume" type="range" min="0" max="100" value="85" aria-label="音量" />
+          <button class="pill" id="osdMode">換款式</button>
+          <button class="pill" id="osdExit">退出全螢幕</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <!-- Playlist -->
+    <section class="card" aria-label="歌單">
+      <div class="card-head">
+        <h2>歌單 Playlist</h2>
+        <span class="count" id="trackCount"></span>
+        <button class="btn ghost" id="clearBtn" hidden>清空</button>
+        <button class="btn" id="addBtn">
+          <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>加入歌曲
+        </button>
+      </div>
+      <div class="empty" id="emptyState">
+        <div class="big" aria-hidden="true"><svg width="52" height="52" viewBox="0 0 24 24" fill="#38bdf8"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
+        <p><strong>歌單仲係空嘅</strong></p>
+        <p>撳「加入歌曲」揀本地檔案，或者直接拖啲歌入嚟呢頁。</p>
+        <p class="formats">支援 FLAC · MP3 · APE · M4A · WAV（實際解碼視乎瀏覽器）</p>
+      </div>
+      <ul class="playlist" id="playlist"></ul>
+      <div class="drop-hint" id="dropHint" hidden>拖住每首歌左邊嘅 ⠿ 可以改次序；撳歌名即刻播放。</div>
+    </section>
+
+    <!-- Effects -->
+    <section class="card" aria-label="音效">
+      <div class="card-head"><h2>音效 Effects</h2></div>
+
+      <div class="fx" id="fxEnhancer">
+        <div class="fx-top">
+          <h3>Sound Enhancer</h3>
+          <span class="fx-val" id="enhancerVal">50</span>
+          <label class="switch" title="開關 Sound Enhancer">
+            <span class="sr">開關 Sound Enhancer</span>
+            <input type="checkbox" id="enhancerToggle" aria-label="開關 Sound Enhancer" checked />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p>類似 iTunes 嘅音效增強：提升低音同高音、收窄中頻，令聲音更立體飽滿。</p>
+          <input type="range" id="enhancerSlider" min="0" max="100" step="25" value="50" aria-label="Sound Enhancer 強度" />
+          <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+      </div>
+
+      <div class="fx disabled" id="fxHpf">
+        <div class="fx-top">
+          <h3>Brick Wall HPF</h3>
+          <span class="fx-val" id="hpfVal">80 Hz</span>
+          <label class="switch" title="開關 Brick Wall HPF">
+            <span class="sr">開關 Brick Wall HPF</span>
+            <input type="checkbox" id="hpfToggle" aria-label="開關 Brick Wall HPF" />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p>高通濾波（陡峭斜率）：切走截止頻率以下嘅低頻，例如隆隆聲、風噪。</p>
+          <input type="range" id="hpfSlider" min="10" max="200" step="1" value="80" aria-label="HPF 截止頻率" />
+          <div class="ticks"><span>10 Hz</span><span>200 Hz</span></div>
+        </div>
+      </div>
+
+      <div class="fx disabled" id="fxLpf">
+        <div class="fx-top">
+          <h3>Brick Wall LPF</h3>
+          <span class="fx-val" id="lpfVal">16.0 kHz</span>
+          <label class="switch" title="開關 Brick Wall LPF">
+            <span class="sr">開關 Brick Wall LPF</span>
+            <input type="checkbox" id="lpfToggle" aria-label="開關 Brick Wall LPF" />
+            <span class="track"></span>
+          </label>
+        </div>
+        <div class="fx-body">
+          <p>低通濾波（陡峭斜率）：切走截止頻率以上嘅高頻，令聲音變柔和、似隔住牆聽。</p>
+          <input type="range" id="lpfSlider" min="7000" max="20000" step="100" value="16000" aria-label="LPF 截止頻率" />
+          <div class="ticks"><span>7 kHz</span><span>20 kHz</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<input type="file" id="fileInput" class="sr" multiple
+  accept=".flac,.mp3,.ape,.m4a,.wav,audio/flac,audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/*" />
+<audio id="audio" preload="metadata"></audio>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var audio = $("audio"), fileInput = $("fileInput"), playlistEl = $("playlist");
+
+  var tracks = [];        // {id,file,url,name,ext,size,duration}
+  var currentId = null;
+  var shuffle = false, repeat = 0; // 0 off, 1 all, 2 one
+  var nextId = 1;
+
+  /* ---------------- Toast ---------------- */
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3400);
+  }
+
+  /* ---------------- Web Audio graph ----------------
+     source -> HPF x4 -> LPF x4 -> enhancer EQ -> analyser -> gain -> out
+     Bypass = neutral settings (HPF 5Hz / LPF 24kHz / EQ 0dB), so toggling
+     never reconnects the graph and never clicks. 4 cascaded biquads =
+     48 dB/octave, a proper "brick wall" slope. */
+  var actx = null, analyser = null, gainNode = null;
+  var hpfNodes = [], lpfNodes = [], bassNode, midNode, trebleNode, makeupNode;
+
+  function ensureAudioGraph(){
+    if (actx) { if (actx.state === "suspended") actx.resume(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    actx = new AC();
+    var src = actx.createMediaElementSource(audio);
+    var node = src, i, f;
+    for (i = 0; i < 4; i++){
+      f = actx.createBiquadFilter(); f.type = "highpass"; f.Q.value = 0.7071;
+      node.connect(f); node = f; hpfNodes.push(f);
+    }
+    for (i = 0; i < 4; i++){
+      f = actx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 0.7071;
+      node.connect(f); node = f; lpfNodes.push(f);
+    }
+    bassNode = actx.createBiquadFilter();   bassNode.type = "lowshelf";  bassNode.frequency.value = 120;
+    midNode = actx.createBiquadFilter();    midNode.type = "peaking";    midNode.frequency.value = 1000; midNode.Q.value = 0.6;
+    trebleNode = actx.createBiquadFilter(); trebleNode.type = "highshelf"; trebleNode.frequency.value = 8000;
+    makeupNode = actx.createGain();
+    analyser = actx.createAnalyser();
+    analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.82;
+    gainNode = actx.createGain();
+    node.connect(bassNode); bassNode.connect(midNode); midNode.connect(trebleNode);
+    trebleNode.connect(makeupNode); makeupNode.connect(analyser);
+    analyser.connect(gainNode); gainNode.connect(actx.destination);
+    applyVolume(); applyEffects(true);
+  }
+
+  function ramp(param, value, instant){
+    if (!actx) return;
+    var t = actx.currentTime;
+    param.cancelScheduledValues(t);
+    if (instant) param.setValueAtTime(value, t);
+    else param.setTargetAtTime(value, t, 0.03);
+  }
+
+  function applyEffects(instant){
+    var enhOn = $("enhancerToggle").checked;
+    var amt = enhOn ? Number($("enhancerSlider").value) / 100 : 0;
+    var hpfOn = $("hpfToggle").checked;
+    var lpfOn = $("lpfToggle").checked;
+    $("enhancerVal").textContent = $("enhancerSlider").value;
+    $("hpfVal").textContent = $("hpfSlider").value + " Hz";
+    $("lpfVal").textContent = (Number($("lpfSlider").value) / 1000).toFixed(1) + " kHz";
+    $("fxEnhancer").classList.toggle("disabled", !enhOn);
+    $("fxHpf").classList.toggle("disabled", !hpfOn);
+    $("fxLpf").classList.toggle("disabled", !lpfOn);
+    if (!actx) return;
+    var hpfFreq = hpfOn ? Number($("hpfSlider").value) : 5;
+    var lpfFreq = lpfOn ? Number($("lpfSlider").value) : 24000;
+    hpfNodes.forEach(function(n){ ramp(n.frequency, hpfFreq, instant); });
+    lpfNodes.forEach(function(n){ ramp(n.frequency, lpfFreq, instant); });
+    ramp(bassNode.gain, amt * 7, instant);
+    ramp(midNode.gain, amt * -3, instant);
+    ramp(trebleNode.gain, amt * 6, instant);
+    ramp(makeupNode.gain, 1 - amt * 0.12, instant); // headroom so boost doesn't clip
+  }
+
+  ["enhancerToggle","enhancerSlider","hpfToggle","hpfSlider","lpfToggle","lpfSlider"]
+    .forEach(function(id){ $(id).addEventListener("input", function(){ applyEffects(false); }); });
+  applyEffects(true);
+
+  /* ---------------- Volume ---------------- */
+  var lastVolume = 85;
+  function applyVolume(){
+    var v = Number($("volume").value);
+    $("osdVolume").value = v;
+    if (gainNode) ramp(gainNode.gain, Math.pow(v / 100, 1.6), false);
+    else audio.volume = v / 100;
+    $("volIcon").innerHTML = v === 0
+      ? '<path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4L13.8 12l-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4L16.6 12z"/>'
+      : '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/>';
+  }
+  $("volume").addEventListener("input", function(){ lastVolume = Number(this.value) || lastVolume; applyVolume(); });
+  $("osdVolume").addEventListener("input", function(){ $("volume").value = this.value; lastVolume = Number(this.value) || lastVolume; applyVolume(); });
+  $("muteBtn").addEventListener("click", function(){
+    if (Number($("volume").value) > 0){ lastVolume = Number($("volume").value); $("volume").value = 0; }
+    else $("volume").value = lastVolume || 85;
+    applyVolume();
+  });
+
+  /* ---------------- Helpers ---------------- */
+  function fmt(sec){
+    if (!isFinite(sec) || sec == null) return "--:--";
+    sec = Math.max(0, Math.floor(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function fmtSize(bytes){
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + " MB";
+    return Math.max(1, Math.round(bytes / 1024)) + " KB";
+  }
+  function currentIndex(){
+    for (var i = 0; i < tracks.length; i++) if (tracks[i].id === currentId) return i;
+    return -1;
+  }
+  function currentTrack(){ var i = currentIndex(); return i >= 0 ? tracks[i] : null; }
+
+  /* ---------------- Playlist rendering ---------------- */
+  function renderPlaylist(){
+    playlistEl.innerHTML = "";
+    $("emptyState").hidden = tracks.length > 0;
+    $("dropHint").hidden = tracks.length === 0;
+    $("clearBtn").hidden = tracks.length === 0;
+    $("trackCount").textContent = tracks.length ? tracks.length + " 首" : "";
+    tracks.forEach(function(tr, idx){
+      var li = document.createElement("li");
+      li.className = "track" + (tr.id === currentId ? " current" : "") +
+                     (tr.id === currentId && !audio.paused ? " playing" : "");
+      li.dataset.id = tr.id;
+
+      var handle = document.createElement("span");
+      handle.className = "handle"; handle.textContent = "⠿";
+      handle.title = "拖動改次序"; handle.setAttribute("aria-hidden", "true");
+
+      var num = document.createElement("span");
+      num.className = "track-num";
+      num.innerHTML = '<span class="num-txt">' + (idx + 1) + '</span>' +
+                      '<span class="eq"><i></i><i></i><i></i></span>';
+
+      var main = document.createElement("button");
+      main.className = "track-main";
+      main.setAttribute("aria-label", "播放 " + tr.name);
+      var name = document.createElement("div"); name.className = "track-name"; name.textContent = tr.name;
+      var sub = document.createElement("div"); sub.className = "track-sub";
+      sub.textContent = tr.ext.toUpperCase() + " · " + fmtSize(tr.size);
+      main.appendChild(name); main.appendChild(sub);
+      main.addEventListener("click", function(){ playTrack(tr.id); });
+
+      var dur = document.createElement("span");
+      dur.className = "track-dur"; dur.textContent = tr.duration != null ? fmt(tr.duration) : "…";
+
+      var rm = document.createElement("button");
+      rm.className = "remove"; rm.setAttribute("aria-label", "移除 " + tr.name);
+      rm.innerHTML = '<svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>';
+      rm.addEventListener("click", function(){ removeTrack(tr.id); });
+
+      li.appendChild(handle); li.appendChild(num); li.appendChild(main);
+      li.appendChild(dur); li.appendChild(rm);
+      playlistEl.appendChild(li);
+      attachDrag(li, handle);
+    });
+  }
+
+  /* Pointer-based drag reorder (mouse + touch) */
+  function attachDrag(li, handle){
+    handle.addEventListener("pointerdown", function(ev){
+      ev.preventDefault();
+      handle.setPointerCapture(ev.pointerId);
+      li.classList.add("dragging");
+      function move(e){
+        var siblings = Array.prototype.slice.call(playlistEl.children);
+        for (var i = 0; i < siblings.length; i++){
+          var sib = siblings[i];
+          if (sib === li) continue;
+          var r = sib.getBoundingClientRect();
+          if (e.clientY < r.top + r.height / 2){
+            if (li.nextSibling !== sib) playlistEl.insertBefore(li, sib);
+            return;
+          }
+        }
+        playlistEl.appendChild(li);
+      }
+      function up(){
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        handle.removeEventListener("pointercancel", up);
+        li.classList.remove("dragging");
+        var order = Array.prototype.map.call(playlistEl.children, function(el){ return Number(el.dataset.id); });
+        tracks.sort(function(a, b){ return order.indexOf(a.id) - order.indexOf(b.id); });
+        renderPlaylist(); updateNowPlaying();
+      }
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+      handle.addEventListener("pointercancel", up);
+    });
+  }
+
+  /* ---------------- Adding files ---------------- */
+  var AUDIO_EXT = ["flac","mp3","ape","m4a","wav","aac","ogg","opus","wma","aif","aiff"];
+  function addFiles(fileList){
+    var files = Array.prototype.slice.call(fileList || []);
+    var added = 0, skipped = 0;
+    files.forEach(function(file){
+      var ext = (file.name.split(".").pop() || "").toLowerCase();
+      if (AUDIO_EXT.indexOf(ext) === -1 && !(file.type && file.type.indexOf("audio/") === 0)){
+        skipped++; return;
+      }
+      var tr = {
+        id: nextId++, file: file, url: URL.createObjectURL(file),
+        name: file.name.replace(/\.[^.]+$/, ""), ext: ext || "audio",
+        size: file.size, duration: null
+      };
+      tracks.push(tr); added++;
+      // Read duration in the background
+      var probe = new Audio();
+      probe.preload = "metadata"; probe.src = tr.url;
+      probe.addEventListener("loadedmetadata", function(){
+        tr.duration = probe.duration; renderPlaylist();
+      });
+      probe.addEventListener("error", function(){ tr.duration = null; renderPlaylist(); });
+    });
+    renderPlaylist();
+    if (added && currentId == null) loadTrack(tracks[0].id, false);
+    if (added) toast("加入咗 " + added + " 首歌" + (skipped ? "（略過 " + skipped + " 個唔係音樂嘅檔案）" : ""));
+    else if (skipped) toast("嗰啲檔案唔係支援嘅音樂格式。");
+  }
+
+  $("addBtn").addEventListener("click", function(){ fileInput.click(); });
+  fileInput.addEventListener("change", function(){ addFiles(fileInput.files); fileInput.value = ""; });
+
+  var dragDepth = 0;
+  window.addEventListener("dragenter", function(e){ e.preventDefault(); dragDepth++; document.body.classList.add("dropping"); });
+  window.addEventListener("dragleave", function(){ dragDepth--; if (dragDepth <= 0){ dragDepth = 0; document.body.classList.remove("dropping"); } });
+  window.addEventListener("dragover", function(e){ e.preventDefault(); });
+  window.addEventListener("drop", function(e){
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove("dropping");
+    if (e.dataTransfer) addFiles(e.dataTransfer.files);
+  });
+
+  $("clearBtn").addEventListener("click", function(){
+    tracks.forEach(function(tr){ URL.revokeObjectURL(tr.url); });
+    tracks = []; currentId = null;
+    audio.pause(); audio.removeAttribute("src"); audio.load();
+    renderPlaylist(); updateNowPlaying(); updatePlayUI();
+  });
+
+  function removeTrack(id){
+    var idx = -1;
+    for (var i = 0; i < tracks.length; i++) if (tracks[i].id === id) idx = i;
+    if (idx === -1) return;
+    URL.revokeObjectURL(tracks[idx].url);
+    var wasCurrent = id === currentId;
+    tracks.splice(idx, 1);
+    if (wasCurrent){
+      currentId = null; audio.pause();
+      if (tracks.length) loadTrack(tracks[Math.min(idx, tracks.length - 1)].id, false);
+      else { audio.removeAttribute("src"); audio.load(); }
+    }
+    renderPlaylist(); updateNowPlaying(); updatePlayUI();
+  }
+
+  /* ---------------- Playback ---------------- */
+  function loadTrack(id, autoplay){
+    var tr = null;
+    tracks.forEach(function(t){ if (t.id === id) tr = t; });
+    if (!tr) return;
+    currentId = id;
+    audio.src = tr.url;
+    updateNowPlaying(); renderPlaylist(); updatePlayUI();
+    if (autoplay) play();
+  }
+  function playTrack(id){
+    ensureAudioGraph();
+    if (id === currentId && audio.src){ togglePlay(); return; }
+    loadTrack(id, true);
+  }
+  function play(){
+    ensureAudioGraph();
+    var p = audio.play();
+    if (p && p.catch) p.catch(function(){ /* error event handles messaging */ });
+  }
+  function togglePlay(){
+    if (!tracks.length){ toast("歌單係空嘅，先加入歌曲啦。"); return; }
+    if (currentId == null){ loadTrack(tracks[0].id, true); return; }
+    if (audio.paused) play(); else audio.pause();
+  }
+  function step(dir, auto){
+    if (!tracks.length) return;
+    var idx = currentIndex();
+    if (shuffle && tracks.length > 1){
+      var n;
+      do { n = Math.floor(Math.random() * tracks.length); } while (n === idx);
+      loadTrack(tracks[n].id, true); return;
+    }
+    var next = idx + dir;
+    if (next >= tracks.length){
+      if (auto && repeat !== 1){ updatePlayUI(); return; } // stop at end
+      next = 0;
+    }
+    if (next < 0) next = tracks.length - 1;
+    loadTrack(tracks[next].id, true);
+  }
+
+  $("playBtn").addEventListener("click", togglePlay);
+  $("osdPlay").addEventListener("click", togglePlay);
+  $("nextBtn").addEventListener("click", function(){ step(1, false); });
+  $("osdNext").addEventListener("click", function(){ step(1, false); });
+  $("prevBtn").addEventListener("click", function(){
+    if (audio.currentTime > 3){ audio.currentTime = 0; return; }
+    step(-1, false);
+  });
+  $("osdPrev").addEventListener("click", function(){
+    if (audio.currentTime > 3){ audio.currentTime = 0; return; }
+    step(-1, false);
+  });
+
+  $("shuffleBtn").addEventListener("click", function(){
+    shuffle = !shuffle;
+    this.classList.toggle("on", shuffle);
+    this.setAttribute("aria-pressed", String(shuffle));
+    toast(shuffle ? "隨機播放：開" : "隨機播放：關");
+  });
+  $("repeatBtn").addEventListener("click", function(){
+    repeat = (repeat + 1) % 3;
+    this.classList.toggle("on", repeat !== 0);
+    this.setAttribute("aria-pressed", String(repeat !== 0));
+    var label = ["關", "全部循環", "單曲循環"][repeat];
+    this.title = "循環：" + label;
+    toast("循環播放：" + label + (repeat === 2 ? "（1）" : ""));
+  });
+
+  audio.addEventListener("ended", function(){
+    if (repeat === 2){ audio.currentTime = 0; play(); return; }
+    step(1, true);
+  });
+  audio.addEventListener("error", function(){
+    var tr = currentTrack();
+    if (!tr || !audio.src) return;
+    if (tr.ext === "ape")
+      toast("呢個瀏覽器解唔到 APE 格式（「" + tr.name + "」）。可以先轉做 FLAC 再播。");
+    else
+      toast("播唔到「" + tr.name + "」，可能係格式唔支援或者檔案損壞。");
+    updatePlayUI();
+  });
+  audio.addEventListener("play", updatePlayUI);
+  audio.addEventListener("pause", updatePlayUI);
+  audio.addEventListener("loadedmetadata", function(){
+    var tr = currentTrack();
+    if (tr){ tr.duration = audio.duration; }
+    updateNowPlaying(); renderPlaylist();
+  });
+
+  function updatePlayUI(){
+    var playing = !audio.paused && !audio.ended;
+    var icon = playing
+      ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>'
+      : '<path d="M8 5v14l11-7z"/>';
+    $("playIcon").innerHTML = icon;
+    $("osdPlayIcon").innerHTML = icon;
+    $("disc").classList.toggle("spin", playing);
+    var cur = playlistEl.querySelector("li.track.current");
+    if (cur) cur.classList.toggle("playing", playing);
+    if ("mediaSession" in navigator){
+      navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+    }
+  }
+
+  function updateNowPlaying(){
+    var tr = currentTrack();
+    var title = tr ? tr.name : "未揀歌";
+    $("nowTitle").textContent = title;
+    $("osdTitle").textContent = title;
+    var badge = $("nowFormat");
+    if (tr){
+      badge.hidden = false; badge.textContent = tr.ext.toUpperCase();
+      $("nowInfo").textContent =
+        "第 " + (currentIndex() + 1) + " / " + tracks.length + " 首 · " + fmtSize(tr.size);
+    } else {
+      badge.hidden = true;
+      $("nowInfo").textContent = "揀啲本地音樂檔加入歌單，撳播放就聽得。";
+    }
+    if ("mediaSession" in navigator && window.MediaMetadata){
+      navigator.mediaSession.metadata = tr
+        ? new MediaMetadata({ title: tr.name, album: "Local Music Player" }) : null;
+    }
+  }
+  if ("mediaSession" in navigator){
+    try {
+      navigator.mediaSession.setActionHandler("play", play);
+      navigator.mediaSession.setActionHandler("pause", function(){ audio.pause(); });
+      navigator.mediaSession.setActionHandler("nexttrack", function(){ step(1, false); });
+      navigator.mediaSession.setActionHandler("previoustrack", function(){ step(-1, false); });
+    } catch (e) { /* not supported */ }
+  }
+
+  /* Seek */
+  var seeking = false;
+  function bindSeek(el){
+    el.addEventListener("input", function(){
+      seeking = true;
+      if (isFinite(audio.duration) && audio.duration > 0){
+        var t = Number(el.value) / 1000 * audio.duration;
+        $("curTime").textContent = fmt(t); $("osdCur").textContent = fmt(t);
+      }
+    });
+    el.addEventListener("change", function(){
+      if (isFinite(audio.duration) && audio.duration > 0)
+        audio.currentTime = Number(el.value) / 1000 * audio.duration;
+      seeking = false;
+    });
+  }
+  bindSeek($("seek")); bindSeek($("osdSeek"));
+
+  function tickProgress(){
+    var d = audio.duration, t = audio.currentTime || 0;
+    if (!seeking){
+      var v = (isFinite(d) && d > 0) ? Math.round(t / d * 1000) : 0;
+      [$("seek"), $("osdSeek")].forEach(function(el){
+        el.value = v; el.style.setProperty("--fill", (v / 10) + "%");
+      });
+      $("curTime").textContent = fmt(t);
+      $("osdCur").textContent = fmt(t);
+    }
+    $("durTime").textContent = fmt(d);
+    $("osdDur").textContent = fmt(d);
+  }
+  audio.addEventListener("timeupdate", tickProgress);
+  audio.addEventListener("loadedmetadata", tickProgress);
+
+  /* Keyboard */
+  document.addEventListener("keydown", function(e){
+    var tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.code === "Space"){ e.preventDefault(); togglePlay(); }
+    else if (e.code === "ArrowRight") audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 5);
+    else if (e.code === "ArrowLeft") audio.currentTime = Math.max(0, audio.currentTime - 5);
+    else if (e.code === "ArrowUp"){ e.preventDefault(); $("volume").value = Math.min(100, Number($("volume").value) + 5); applyVolume(); }
+    else if (e.code === "ArrowDown"){ e.preventDefault(); $("volume").value = Math.max(0, Number($("volume").value) - 5); applyVolume(); }
+  });
+
+  /* ---------------- Visualizer (WMP style) ---------------- */
+  var vizWrap = $("vizWrap"), canvas = $("vizCanvas"), ctx2d = canvas.getContext("2d");
+  var vizOn = false, vizMode = 0, rafId = null, peaks = [], hueShift = 0;
+  var VIZ_MODES = ["Spectrum Bars", "Bars + Wave", "Alchemy Plasma", "Oscilloscope"];
+
+  function resizeCanvas(){
+    var r = vizWrap.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(2, Math.round(r.width * dpr));
+    canvas.height = Math.max(2, Math.round(canvas.clientHeight * dpr));
+  }
+  window.addEventListener("resize", function(){ if (vizOn) resizeCanvas(); });
+
+  function setVizMode(m){
+    vizMode = ((m % VIZ_MODES.length) + VIZ_MODES.length) % VIZ_MODES.length;
+    $("vizModeName").textContent = VIZ_MODES[vizMode];
+    peaks = [];
+  }
+  $("vizModeBtn").addEventListener("click", function(){ setVizMode(vizMode + 1); pokeOsd(); });
+  $("osdMode").addEventListener("click", function(){ setVizMode(vizMode + 1); pokeOsd(); });
+
+  $("vizToggle").addEventListener("change", function(){
+    vizOn = this.checked;
+    vizWrap.classList.toggle("open", vizOn);
+    $("vizFsBtn").hidden = !vizOn;
+    $("vizModeBtn").hidden = !vizOn;
+    $("vizModeName").hidden = !vizOn;
+    if (vizOn){
+      ensureAudioGraph(); // analyser needs the graph; harmless before play
+      resizeCanvas(); setVizMode(vizMode);
+      if (!rafId) drawViz();
+      pokeOsd();
+    } else {
+      if (document.fullscreenElement) document.exitFullscreen();
+      if (rafId){ cancelAnimationFrame(rafId); rafId = null; }
+    }
+  });
+
+  /* Fullscreen + OSD */
+  var osdTimer = null;
+  function pokeOsd(){
+    vizWrap.classList.add("show-osd");
+    clearTimeout(osdTimer);
+    osdTimer = setTimeout(function(){
+      if (document.fullscreenElement) vizWrap.classList.remove("show-osd");
+    }, 2600);
+  }
+  vizWrap.addEventListener("mousemove", pokeOsd);
+  vizWrap.addEventListener("touchstart", pokeOsd, { passive: true });
+  vizWrap.addEventListener("click", function(e){
+    if (e.target === canvas) pokeOsd();
+  });
+
+  function goFullscreen(){
+    if (!vizOn) return;
+    var p = vizWrap.requestFullscreen ? vizWrap.requestFullscreen()
+          : (vizWrap.webkitRequestFullscreen && vizWrap.webkitRequestFullscreen());
+    if (p && p.catch) p.catch(function(){ toast("呢個瀏覽器唔俾全螢幕。"); });
+  }
+  $("vizFsBtn").addEventListener("click", goFullscreen);
+  $("osdExit").addEventListener("click", function(){
+    if (document.fullscreenElement) document.exitFullscreen();
+  });
+  document.addEventListener("fullscreenchange", function(){
+    setTimeout(resizeCanvas, 60);
+    pokeOsd();
+    if (!document.fullscreenElement) vizWrap.classList.add("show-osd");
+  });
+
+  function drawViz(){
+    rafId = requestAnimationFrame(drawViz);
+    if (!vizOn) return;
+    var W = canvas.width, H = canvas.height;
+    if (!W || !H) return;
+    hueShift = (hueShift + 0.25) % 360;
+
+    // Background: deep WMP blue-black with a soft centre glow
+    var bg = ctx2d.createRadialGradient(W/2, H*0.62, 10, W/2, H*0.62, Math.max(W, H)*0.75);
+    bg.addColorStop(0, "#0a1e42"); bg.addColorStop(0.55, "#050d20"); bg.addColorStop(1, "#01030a");
+    ctx2d.fillStyle = bg; ctx2d.fillRect(0, 0, W, H);
+
+    var freq = null, wave = null, level = 0;
+    if (analyser){
+      freq = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(freq);
+      wave = new Uint8Array(analyser.fftSize);
+      analyser.getByteTimeDomainData(wave);
+      var sum = 0;
+      for (var i = 0; i < 64; i++) sum += freq[i];
+      level = sum / 64 / 255;
+    }
+    var t = performance.now() / 1000;
+    // Idle motion when nothing is playing, so it still feels alive
+    var idle = (!analyser || audio.paused);
+
+    if (vizMode === 0 || vizMode === 1) drawBars(W, H, freq, idle, t);
+    if (vizMode === 1 || vizMode === 3) drawWave(W, H, wave, idle, t);
+    if (vizMode === 2) drawPlasma(W, H, freq, level, idle, t);
+  }
+
+  function barValue(freq, i, n, idle, t){
+    if (idle || !freq){
+      var v = 0.34 + 0.26 * Math.sin(t * 1.6 + i * 0.55) * Math.sin(t * 0.7 + i * 0.18);
+      return Math.max(0.05, v * (1 - i / n * 0.5));
+    }
+    // Log-frequency grouping, like classic spectrum analysers
+    var minBin = 2, maxBin = Math.floor(freq.length * 0.72);
+    var lo = Math.floor(minBin * Math.pow(maxBin / minBin, i / n));
+    var hi = Math.max(lo + 1, Math.floor(minBin * Math.pow(maxBin / minBin, (i + 1) / n)));
+    var peak = 0;
+    for (var b = lo; b < hi && b < freq.length; b++) if (freq[b] > peak) peak = freq[b];
+    return Math.pow(peak / 255, 1.25);
+  }
+
+  function drawBars(W, H, freq, idle, t){
+    var n = Math.max(28, Math.min(72, Math.floor(W / 22)));
+    var gap = W * 0.006, bw = (W - gap * (n + 1)) / n;
+    var base = H * 0.88, maxH = H * 0.76;
+    if (peaks.length !== n) peaks = new Array(n).fill(0);
+    for (var i = 0; i < n; i++){
+      var v = barValue(freq, i, n, idle, t);
+      var h = Math.max(3, v * maxH);
+      var x = gap + i * (bw + gap), y = base - h;
+      var hue = 205 - (i / n) * 55 + Math.sin(hueShift * Math.PI / 180) * 14; // blue -> cyan/teal
+      var grad = ctx2d.createLinearGradient(0, base, 0, y);
+      grad.addColorStop(0, "hsla(" + (hue + 28) + ",95%,42%,.95)");
+      grad.addColorStop(0.6, "hsla(" + hue + ",100%,56%,.98)");
+      grad.addColorStop(1, "hsla(" + (hue - 22) + ",100%,76%,1)");
+      ctx2d.fillStyle = grad;
+      ctx2d.shadowColor = "hsla(" + hue + ",100%,60%,.8)";
+      ctx2d.shadowBlur = 14;
+      roundRect(x, y, bw, h, Math.min(4, bw / 3)); ctx2d.fill();
+      ctx2d.shadowBlur = 0;
+      // Reflection
+      ctx2d.fillStyle = "hsla(" + hue + ",100%,55%,.16)";
+      ctx2d.fillRect(x, base + 3, bw, h * 0.32);
+      // Peak cap
+      if (h > peaks[i]) peaks[i] = h; else peaks[i] = Math.max(0, peaks[i] - H * 0.0035);
+      ctx2d.fillStyle = "rgba(224,242,254,.95)";
+      ctx2d.fillRect(x, base - peaks[i] - 4, bw, 3);
+    }
+    ctx2d.fillStyle = "rgba(125,211,252,.35)";
+    ctx2d.fillRect(0, base + 1, W, 1.5);
+  }
+
+  function drawWave(W, H, wave, idle, t){
+    var mid = vizMode === 3 ? H * 0.5 : H * 0.42;
+    var amp = vizMode === 3 ? H * 0.36 : H * 0.2;
+    for (var pass = 0; pass < 2; pass++){
+      ctx2d.beginPath();
+      var steps = 220;
+      for (var i = 0; i <= steps; i++){
+        var x = i / steps * W, y;
+        if (idle || !wave){
+          y = mid + Math.sin(i * 0.11 + t * 2.2) * amp * 0.22 * Math.sin(i / steps * Math.PI);
+        } else {
+          var idx = Math.floor(i / steps * (wave.length - 1));
+          y = mid + (wave[idx] - 128) / 128 * amp;
+        }
+        if (i === 0) ctx2d.moveTo(x, y); else ctx2d.lineTo(x, y);
+      }
+      ctx2d.strokeStyle = pass === 0 ? "rgba(56,189,248,.35)" : "rgba(186,230,253,.95)";
+      ctx2d.lineWidth = pass === 0 ? 7 : 2.4;
+      ctx2d.shadowColor = "rgba(56,189,248,.9)";
+      ctx2d.shadowBlur = pass === 0 ? 18 : 8;
+      ctx2d.stroke();
+      ctx2d.shadowBlur = 0;
+    }
+    if (vizMode === 3 && !idle){
+      // Mirrored ghost wave, WMP "Alchemy"-ish
+      ctx2d.globalAlpha = 0.25;
+      ctx2d.save(); ctx2d.translate(0, H); ctx2d.scale(1, -1);
+      ctx2d.beginPath();
+      for (var j = 0; j <= 220; j++){
+        var x2 = j / 220 * W;
+        var idx2 = Math.floor(j / 220 * ((wave ? wave.length : 1) - 1));
+        var y2 = mid + ((wave ? wave[idx2] : 128) - 128) / 128 * amp;
+        if (j === 0) ctx2d.moveTo(x2, y2); else ctx2d.lineTo(x2, y2);
+      }
+      ctx2d.strokeStyle = "rgba(129,140,248,.9)"; ctx2d.lineWidth = 2; ctx2d.stroke();
+      ctx2d.restore(); ctx2d.globalAlpha = 1;
+    }
+  }
+
+  function drawPlasma(W, H, freq, level, idle, t){
+    var cx = W / 2, cy = H / 2;
+    var pulse = idle ? 0.25 + 0.1 * Math.sin(t * 1.8) : 0.3 + level * 1.15;
+    // Concentric glowing rings reacting to bass/mid/treble bands
+    var bands = [0.25, 0.5, 0.8];
+    for (var r = 0; r < 3; r++){
+      var bandLevel = pulse;
+      if (freq && !idle){
+        var start = [2, 24, 120][r], end = [24, 120, 420][r], s = 0;
+        for (var b = start; b < end; b++) s += freq[b];
+        bandLevel = 0.15 + (s / (end - start) / 255) * 1.2;
+      }
+      var radius = Math.min(W, H) * bands[r] * (0.55 + bandLevel * 0.5);
+      var hue = 210 - r * 38 + Math.sin(t * 0.6 + r) * 18;
+      ctx2d.beginPath();
+      for (var a = 0; a <= 90; a++){
+        var ang = a / 90 * Math.PI * 2;
+        var wob = 1 + 0.16 * Math.sin(ang * (3 + r * 2) + t * (1.4 + r * 0.5)) * bandLevel;
+        var x = cx + Math.cos(ang) * radius * wob * 1.35;
+        var y = cy + Math.sin(ang) * radius * wob * 0.72;
+        if (a === 0) ctx2d.moveTo(x, y); else ctx2d.lineTo(x, y);
+      }
+      ctx2d.closePath();
+      ctx2d.strokeStyle = "hsla(" + hue + ",100%," + (62 + r * 6) + "%,.9)";
+      ctx2d.lineWidth = 2.6;
+      ctx2d.shadowColor = "hsla(" + hue + ",100%,60%,.95)";
+      ctx2d.shadowBlur = 22;
+      ctx2d.stroke(); ctx2d.shadowBlur = 0;
+      ctx2d.fillStyle = "hsla(" + hue + ",100%,55%,.07)";
+      ctx2d.fill();
+    }
+    // Orbiting particles
+    for (var p = 0; p < 70; p++){
+      var ang2 = t * (0.25 + (p % 7) * 0.05) + p * 2.39996;
+      var dist = Math.min(W, H) * (0.14 + ((p * 37) % 100) / 100 * 0.42) * (0.8 + pulse * 0.35);
+      var px = cx + Math.cos(ang2) * dist * 1.5;
+      var py = cy + Math.sin(ang2) * dist * 0.78;
+      var size = 1.4 + ((p * 13) % 10) / 10 * 3 * (0.6 + pulse);
+      ctx2d.beginPath();
+      ctx2d.arc(px, py, size, 0, Math.PI * 2);
+      ctx2d.fillStyle = "hsla(" + (195 + (p % 60)) + ",100%,78%,.85)";
+      ctx2d.shadowColor = "rgba(125,211,252,.9)"; ctx2d.shadowBlur = 10;
+      ctx2d.fill(); ctx2d.shadowBlur = 0;
+    }
+    // Centre core
+    var core = ctx2d.createRadialGradient(cx, cy, 0, cx, cy, Math.min(W, H) * 0.2 * (0.7 + pulse));
+    core.addColorStop(0, "rgba(224,242,254,.95)");
+    core.addColorStop(0.35, "rgba(56,189,248,.55)");
+    core.addColorStop(1, "rgba(37,99,235,0)");
+    ctx2d.fillStyle = core;
+    ctx2d.beginPath();
+    ctx2d.arc(cx, cy, Math.min(W, H) * 0.2 * (0.7 + pulse), 0, Math.PI * 2);
+    ctx2d.fill();
+  }
+
+  function roundRect(x, y, w, h, r){
+    r = Math.min(r, w / 2, h / 2);
+    ctx2d.beginPath();
+    ctx2d.moveTo(x + r, y);
+    ctx2d.arcTo(x + w, y, x + w, y + h, r);
+    ctx2d.arcTo(x + w, y + h, x, y + h, r);
+    ctx2d.arcTo(x, y + h, x, y, r);
+    ctx2d.arcTo(x, y, x + w, y, r);
+    ctx2d.closePath();
+  }
+
+  /* Init */
+  renderPlaylist(); updateNowPlaying(); updatePlayUI(); tickProgress();
+})();
+</script>
+</body>
+</html>
