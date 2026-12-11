@@ -1,8 +1,12 @@
 # Local Music Player
 
+[English](#local-music-player) | [廣東話版](README.zh-Hant.md)
+
 A lightweight, privacy-first music player that runs entirely in your browser. Pick audio files from your device and play them instantly — nothing is uploaded, and no playlist is stored.
 
 **Live site:** https://henry-muse.github.io/
+
+The interface is available in English and Cantonese (Traditional Chinese). It defaults to English and automatically follows your browser language, with an EN / 廣東話 toggle to switch at any time.
 
 ## Features
 
@@ -11,7 +15,8 @@ A lightweight, privacy-first music player that runs entirely in your browser. Pi
 - **Playback controls** — play/pause, previous/next, seek bar, volume/mute, shuffle, repeat, plus track title and time display.
 - **Sound Enhancer** — iTunes-style enhancer with a toggle and a stepped slider (0 / 25 / 50 / 75 / 100).
 - **Brick-wall filters** — High-pass filter (10–200 Hz) and low-pass filter (7,000–20,000 Hz), each with its own toggle and slider, built with cascaded filters for a steep slope.
-- **Visualizer** — Windows Media Player-style visualizer, off by default, with four styles (Spectrum Bars, Bars + Wave, Alchemy Plasma, Oscilloscope), a fullscreen button, and auto-hiding on-screen controls.
+- **Visualizer** — Windows Media Player-style visualizer, off by default, with a fullscreen button and auto-hiding on-screen controls. Styles include Spectrum Bars, Bars + Wave, Alchemy Plasma, Oscilloscope, the OIIA spinning cat, and a 3D spinning disco ball.
+- **Rainbow Disco effect** — a toggle that adds rainbow beams, sparkles, and RGB colour-cycling to any visualizer style, for a colourful disco feel.
 
 ## How to use
 

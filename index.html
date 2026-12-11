@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -30,6 +30,18 @@
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:36px}
   input[type=range]{accent-color:var(--accent)}
   .wrap{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+  .toolbar{display:flex;justify-content:flex-end;margin-bottom:12px}
+  .lang-seg{display:inline-flex;background:rgba(255,255,255,.06);border:1px solid var(--line2);border-radius:999px;padding:3px;gap:2px}
+  .lang-seg button{min-height:34px;padding:5px 16px;border-radius:999px;font-size:13.5px;font-weight:700;color:var(--muted);transition:background .15s,color .15s}
+  .lang-seg button.on{background:linear-gradient(160deg,#38bdf8,#2563eb);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,.45)}
+  .pill.on{
+    color:#fff;border-color:transparent;
+    background:linear-gradient(90deg,#f43f5e,#f59e0b,#84cc16,#06b6d4,#8b5cf6,#ec4899);
+    background-size:200% 100%;animation:rainbowSlide 2.4s linear infinite;
+    box-shadow:0 6px 20px rgba(236,72,153,.4);
+  }
+  @keyframes rainbowSlide{to{background-position:200% 0}}
+  @media (prefers-reduced-motion:reduce){.pill.on{animation:none}}
 
   /* ---------- Now playing ---------- */
   .now{
@@ -166,7 +178,7 @@
   .remove svg{width:17px;height:17px;fill:currentColor}
   .drop-hint{padding:10px 16px;color:var(--faint);font-size:12.5px;border-top:1px solid var(--line)}
   body.dropping::after{
-    content:"放開加入歌單";position:fixed;inset:14px;z-index:60;display:grid;place-items:center;
+    content:attr(data-drop-text);position:fixed;inset:14px;z-index:60;display:grid;place-items:center;
     border:2.5px dashed var(--accent);border-radius:24px;background:rgba(7,11,20,.82);
     font-size:26px;font-weight:800;color:var(--accent3);pointer-events:none;
   }
@@ -210,47 +222,54 @@
 <body>
 <div class="wrap">
 
+  <div class="toolbar">
+    <div class="lang-seg" role="group" aria-label="Language / 語言">
+      <button id="langEn" class="on" aria-pressed="true">EN</button>
+      <button id="langZh" aria-pressed="false">廣東話</button>
+    </div>
+  </div>
+
   <!-- Now playing -->
-  <section class="now" aria-label="現正播放">
+  <section class="now" id="nowSection" aria-label="Now playing">
     <div class="now-top">
       <div class="disc" id="disc" aria-hidden="true"></div>
       <div class="now-meta">
-        <div class="now-label">Now Playing</div>
-        <div class="now-title" id="nowTitle">未揀歌</div>
+        <div class="now-label" id="nowLabel">Now Playing</div>
+        <div class="now-title" id="nowTitle">No track selected</div>
         <div class="now-sub">
           <span class="badge" id="nowFormat" hidden></span>
-          <span id="nowInfo">揀啲本地音樂檔加入歌單，撳播放就聽得。</span>
+          <span id="nowInfo">Add some local music files to the playlist, then press play.</span>
         </div>
       </div>
     </div>
 
     <div class="seek-row">
       <span class="time" id="curTime">0:00</span>
-      <input class="seek" id="seek" type="range" min="0" max="1000" value="0" aria-label="播放進度" />
+      <input class="seek" id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek" />
       <span class="time" id="durTime">0:00</span>
     </div>
 
     <div class="controls">
-      <button class="ctl" id="shuffleBtn" aria-label="隨機播放" aria-pressed="false" title="隨機播放">
+      <button class="ctl" id="shuffleBtn" aria-label="Shuffle" aria-pressed="false" title="Shuffle">
         <svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4H2v2h2.6l4.6 4.6 1.4-1.4zM14.5 4l2.7 2.7L14.5 9.4 16 10.9l2.7-2.7V11h2V4h-6.2zM16 13.1l-1.5 1.5 2.7 2.7H14.5V20h6.2v-6.2h-2v2.7L16 13.1zM7.5 13.1 2.9 17.7H2V20h2.9l4.1-4.1-1.5-1.5zm3.1-1.6-1.4 1.4 1.4 1.4 1.4-1.4-1.4-1.4z"/></svg>
       </button>
-      <button class="ctl" id="prevBtn" aria-label="上一首" title="上一首">
+      <button class="ctl" id="prevBtn" aria-label="Previous track" title="Previous track">
         <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg>
       </button>
-      <button class="play" id="playBtn" aria-label="播放 / 暫停" title="播放 / 暫停">
+      <button class="play" id="playBtn" aria-label="Play / Pause" title="Play / Pause">
         <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
       </button>
-      <button class="ctl" id="nextBtn" aria-label="下一首" title="下一首">
+      <button class="ctl" id="nextBtn" aria-label="Next track" title="Next track">
         <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>
       </button>
-      <button class="ctl" id="repeatBtn" aria-label="循環播放" aria-pressed="false" title="循環：關">
+      <button class="ctl" id="repeatBtn" aria-label="Repeat" aria-pressed="false" title="Repeat: Off">
         <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
       </button>
       <div class="vol-row">
-        <button class="ctl" id="muteBtn" aria-label="靜音" title="靜音">
+        <button class="ctl" id="muteBtn" aria-label="Mute" title="Mute">
           <svg id="volIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
         </button>
-        <input id="volume" type="range" min="0" max="100" value="85" aria-label="音量" />
+        <input id="volume" type="range" min="0" max="100" value="85" aria-label="Volume" />
       </div>
     </div>
   </section>
@@ -258,34 +277,38 @@
   <!-- Visualizer -->
   <section class="viz-section" aria-label="Visualizer">
     <div class="viz-head">
-      <h2>Visualizer</h2>
+      <h2 id="vizTitle">Visualizer</h2>
       <span class="hint" id="vizModeName" hidden></span>
+      <button class="pill" id="discoBtn" hidden aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8zm0-13a5 5 0 1 0 5 5 5 5 0 0 0-5-5zm0 8a3 3 0 1 1 3-3 3 3 0 0 1-3 3z"/></svg><span id="discoLabel">Rainbow Disco</span>
+      </button>
       <button class="pill" id="vizModeBtn" hidden>
-        <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>換款式
+        <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg><span id="vizModeLabel">Change style</span>
       </button>
       <button class="pill" id="vizFsBtn" hidden>
-        <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>全螢幕
+        <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg><span id="vizFsLabel">Fullscreen</span>
       </button>
-      <label class="switch" title="開關 Visualizer">
-        <span class="sr">開關 Visualizer</span>
-        <input type="checkbox" id="vizToggle" aria-label="開關 Visualizer" />
+      <label class="switch" id="vizSwitchLabel" title="Toggle visualizer">
+        <span class="sr" id="vizSwitchSr">Toggle visualizer</span>
+        <input type="checkbox" id="vizToggle" aria-label="Toggle visualizer" />
         <span class="track"></span>
       </label>
     </div>
     <div class="viz-wrap" id="vizWrap">
       <canvas id="vizCanvas"></canvas>
       <div class="osd" id="osd">
-        <div class="osd-title" id="osdTitle">未揀歌</div>
+        <div class="osd-title" id="osdTitle">No track selected</div>
         <div class="osd-row">
-          <button class="ctl" id="osdPrev" aria-label="上一首"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
-          <button class="play" id="osdPlay" aria-label="播放 / 暫停"><svg id="osdPlayIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
-          <button class="ctl" id="osdNext" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+          <button class="ctl" id="osdPrev" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+          <button class="play" id="osdPlay" aria-label="Play / Pause"><svg id="osdPlayIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+          <button class="ctl" id="osdNext" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
           <span class="time" id="osdCur">0:00</span>
-          <input class="seek osd-seek" id="osdSeek" type="range" min="0" max="1000" value="0" aria-label="播放進度" />
+          <input class="seek osd-seek" id="osdSeek" type="range" min="0" max="1000" value="0" aria-label="Seek" />
           <span class="time" id="osdDur">0:00</span>
-          <input class="osd-vol" id="osdVolume" type="range" min="0" max="100" value="85" aria-label="音量" />
-          <button class="pill" id="osdMode">換款式</button>
-          <button class="pill" id="osdExit">退出全螢幕</button>
+          <input class="osd-vol" id="osdVolume" type="range" min="0" max="100" value="85" aria-label="Volume" />
+          <button class="pill" id="osdDisco" aria-pressed="false">Rainbow Disco</button>
+          <button class="pill" id="osdMode">Change style</button>
+          <button class="pill" id="osdExit">Exit fullscreen</button>
         </div>
       </div>
     </div>
@@ -293,42 +316,42 @@
 
   <div class="grid">
     <!-- Playlist -->
-    <section class="card" aria-label="歌單">
+    <section class="card" id="playlistCard" aria-label="Playlist">
       <div class="card-head">
-        <h2>歌單 Playlist</h2>
+        <h2 id="playlistTitle">Playlist</h2>
         <span class="count" id="trackCount"></span>
-        <button class="btn ghost" id="clearBtn" hidden>清空</button>
+        <button class="btn ghost" id="clearBtn" hidden>Clear</button>
         <button class="btn" id="addBtn">
-          <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>加入歌曲
+          <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg><span id="addLabel">Add songs</span>
         </button>
       </div>
       <div class="empty" id="emptyState">
         <div class="big" aria-hidden="true"><svg width="52" height="52" viewBox="0 0 24 24" fill="#38bdf8"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
-        <p><strong>歌單仲係空嘅</strong></p>
-        <p>撳「加入歌曲」揀本地檔案，或者直接拖啲歌入嚟呢頁。</p>
-        <p class="formats">支援 FLAC · MP3 · APE · M4A · WAV（實際解碼視乎瀏覽器）</p>
+        <p><strong id="emptyTitle">Your playlist is empty</strong></p>
+        <p id="emptyDesc">Tap “Add songs” to pick local files, or drag songs straight onto this page.</p>
+        <p class="formats" id="emptyFormats">Supports FLAC · MP3 · APE · M4A · WAV (decoding depends on your browser)</p>
       </div>
       <ul class="playlist" id="playlist"></ul>
-      <div class="drop-hint" id="dropHint" hidden>拖住每首歌左邊嘅 ⠿ 可以改次序；撳歌名即刻播放。</div>
+      <div class="drop-hint" id="dropHint" hidden>Drag the ⠿ handle beside a song to reorder; tap a title to play it.</div>
     </section>
 
     <!-- Effects -->
-    <section class="card" aria-label="音效">
-      <div class="card-head"><h2>音效 Effects</h2></div>
+    <section class="card" id="effectsCard" aria-label="Effects">
+      <div class="card-head"><h2 id="effectsTitle">Effects</h2></div>
 
       <div class="fx" id="fxEnhancer">
         <div class="fx-top">
           <h3>Sound Enhancer</h3>
           <span class="fx-val" id="enhancerVal">50</span>
-          <label class="switch" title="開關 Sound Enhancer">
-            <span class="sr">開關 Sound Enhancer</span>
-            <input type="checkbox" id="enhancerToggle" aria-label="開關 Sound Enhancer" checked />
+          <label class="switch" id="enhancerSwitchLabel" title="Toggle Sound Enhancer">
+            <span class="sr" id="enhancerSwitchSr">Toggle Sound Enhancer</span>
+            <input type="checkbox" id="enhancerToggle" aria-label="Toggle Sound Enhancer" checked />
             <span class="track"></span>
           </label>
         </div>
         <div class="fx-body">
-          <p>類似 iTunes 嘅音效增強：提升低音同高音、收窄中頻，令聲音更立體飽滿。</p>
-          <input type="range" id="enhancerSlider" min="0" max="100" step="25" value="50" aria-label="Sound Enhancer 強度" />
+          <p id="enhancerDesc">iTunes-style enhancement: lifts bass and treble and scoops the mids for a fuller, more spacious sound.</p>
+          <input type="range" id="enhancerSlider" min="0" max="100" step="25" value="50" aria-label="Sound Enhancer amount" />
           <div class="ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
         </div>
       </div>
@@ -337,15 +360,15 @@
         <div class="fx-top">
           <h3>Brick Wall HPF</h3>
           <span class="fx-val" id="hpfVal">80 Hz</span>
-          <label class="switch" title="開關 Brick Wall HPF">
-            <span class="sr">開關 Brick Wall HPF</span>
-            <input type="checkbox" id="hpfToggle" aria-label="開關 Brick Wall HPF" />
+          <label class="switch" id="hpfSwitchLabel" title="Toggle Brick Wall HPF">
+            <span class="sr" id="hpfSwitchSr">Toggle Brick Wall HPF</span>
+            <input type="checkbox" id="hpfToggle" aria-label="Toggle Brick Wall HPF" />
             <span class="track"></span>
           </label>
         </div>
         <div class="fx-body">
-          <p>高通濾波（陡峭斜率）：切走截止頻率以下嘅低頻，例如隆隆聲、風噪。</p>
-          <input type="range" id="hpfSlider" min="10" max="200" step="1" value="80" aria-label="HPF 截止頻率" />
+          <p id="hpfDesc">High-pass filter (steep slope): cuts low frequencies below the cutoff, like rumble and wind noise.</p>
+          <input type="range" id="hpfSlider" min="10" max="200" step="1" value="80" aria-label="HPF cutoff frequency" />
           <div class="ticks"><span>10 Hz</span><span>200 Hz</span></div>
         </div>
       </div>
@@ -354,15 +377,15 @@
         <div class="fx-top">
           <h3>Brick Wall LPF</h3>
           <span class="fx-val" id="lpfVal">16.0 kHz</span>
-          <label class="switch" title="開關 Brick Wall LPF">
-            <span class="sr">開關 Brick Wall LPF</span>
-            <input type="checkbox" id="lpfToggle" aria-label="開關 Brick Wall LPF" />
+          <label class="switch" id="lpfSwitchLabel" title="Toggle Brick Wall LPF">
+            <span class="sr" id="lpfSwitchSr">Toggle Brick Wall LPF</span>
+            <input type="checkbox" id="lpfToggle" aria-label="Toggle Brick Wall LPF" />
             <span class="track"></span>
           </label>
         </div>
         <div class="fx-body">
-          <p>低通濾波（陡峭斜率）：切走截止頻率以上嘅高頻，令聲音變柔和、似隔住牆聽。</p>
-          <input type="range" id="lpfSlider" min="7000" max="20000" step="100" value="16000" aria-label="LPF 截止頻率" />
+          <p id="lpfDesc">Low-pass filter (steep slope): cuts high frequencies above the cutoff for a softer, through-the-wall sound.</p>
+          <input type="range" id="lpfSlider" min="7000" max="20000" step="100" value="16000" aria-label="LPF cutoff frequency" />
           <div class="ticks"><span>7 kHz</span><span>20 kHz</span></div>
         </div>
       </div>
@@ -385,6 +408,155 @@
   var currentId = null;
   var shuffle = false, repeat = 0; // 0 off, 1 all, 2 one
   var nextId = 1;
+
+  /* ---------------- i18n (EN default, 廣東話) ----------------
+     Default is English; if the browser language is Chinese we start in
+     Cantonese (Traditional). The EN / 廣東話 switch overrides for the session. */
+  var STR = {
+    en: {
+      nowPlaying:"Now Playing", noTrack:"No track selected",
+      nowInfoEmpty:"Add some local music files to the playlist, then press play.",
+      seek:"Seek", shuffle:"Shuffle", prev:"Previous track", playPause:"Play / Pause",
+      next:"Next track", repeat:"Repeat", mute:"Mute", volume:"Volume",
+      repeatOff:"Off", repeatAll:"All", repeatOne:"One",
+      viz:"Visualizer", changeStyle:"Change style", fullscreen:"Fullscreen",
+      exitFullscreen:"Exit fullscreen", toggleViz:"Toggle visualizer",
+      disco:"Rainbow Disco", discoOn:"Rainbow Disco: On", discoOff:"Rainbow Disco: Off",
+      playlist:"Playlist", clear:"Clear", addSongs:"Add songs",
+      emptyTitle:"Your playlist is empty",
+      emptyDesc:"Tap \u201CAdd songs\u201D to pick local files, or drag songs straight onto this page.",
+      emptyFormats:"Supports FLAC \u00B7 MP3 \u00B7 APE \u00B7 M4A \u00B7 WAV (decoding depends on your browser)",
+      dropHint:"Drag the \u280F handle beside a song to reorder; tap a title to play it.",
+      dropOverlay:"Release to add to playlist",
+      effects:"Effects",
+      enhancerDesc:"iTunes-style enhancement: lifts bass and treble and scoops the mids for a fuller, more spacious sound.",
+      hpfDesc:"High-pass filter (steep slope): cuts low frequencies below the cutoff, like rumble and wind noise.",
+      lpfDesc:"Low-pass filter (steep slope): cuts high frequencies above the cutoff for a softer, through-the-wall sound.",
+      toggleEnhancer:"Toggle Sound Enhancer", enhancerAmt:"Sound Enhancer amount",
+      toggleHpf:"Toggle Brick Wall HPF", hpfCutoff:"HPF cutoff frequency",
+      toggleLpf:"Toggle Brick Wall LPF", lpfCutoff:"LPF cutoff frequency",
+      dragReorder:"Drag to reorder", playTrack:"Play ", removeTrack:"Remove ",
+      trackCount:function(n){ return n + (n === 1 ? " track" : " tracks"); },
+      trackPos:function(i, n, size){ return "Track " + i + " / " + n + " \u00B7 " + size; },
+      added:function(n, skipped){ return "Added " + n + (n === 1 ? " song" : " songs") + (skipped ? " (skipped " + skipped + " non-music file" + (skipped === 1 ? "" : "s") + ")" : ""); },
+      unsupported:"Those files aren't a supported music format.",
+      emptyToast:"The playlist is empty \u2014 add some songs first.",
+      shuffleOn:"Shuffle: On", shuffleOff:"Shuffle: Off",
+      repeatToast:function(label){ return "Repeat: " + label; },
+      apeError:function(name){ return "This browser can't decode APE (\u201C" + name + "\u201D). Try converting it to FLAC first."; },
+      playError:function(name){ return "Couldn't play \u201C" + name + "\u201D \u2014 the format may be unsupported or the file damaged."; },
+      fsDenied:"This browser won't allow fullscreen.",
+      vizModes:["Spectrum Bars","Bars + Wave","Alchemy Plasma","Oscilloscope","OIIA Spinning Cat","3D Disco Ball"]
+    },
+    zh: {
+      nowPlaying:"現正播放", noTrack:"未揀歌",
+      nowInfoEmpty:"揀啲本地音樂檔加入歌單，撳播放就聽得。",
+      seek:"播放進度", shuffle:"隨機播放", prev:"上一首", playPause:"播放 / 暫停",
+      next:"下一首", repeat:"循環播放", mute:"靜音", volume:"音量",
+      repeatOff:"關", repeatAll:"全部循環", repeatOne:"單曲循環",
+      viz:"Visualizer 視覺效果", changeStyle:"換款式", fullscreen:"全螢幕",
+      exitFullscreen:"退出全螢幕", toggleViz:"開關 Visualizer",
+      disco:"彩虹 Disco", discoOn:"彩虹 Disco：開", discoOff:"彩虹 Disco：關",
+      playlist:"歌單 Playlist", clear:"清空", addSongs:"加入歌曲",
+      emptyTitle:"歌單仲係空嘅",
+      emptyDesc:"撳「加入歌曲」揀本地檔案，或者直接拖啲歌入嚟呢頁。",
+      emptyFormats:"支援 FLAC \u00B7 MP3 \u00B7 APE \u00B7 M4A \u00B7 WAV（實際解碼視乎瀏覽器）",
+      dropHint:"拖住每首歌左邊嘅 \u280F 可以改次序；撳歌名即刻播放。",
+      dropOverlay:"放開加入歌單",
+      effects:"音效 Effects",
+      enhancerDesc:"類似 iTunes 嘅音效增強：提升低音同高音、收窄中頻，令聲音更立體飽滿。",
+      hpfDesc:"高通濾波（陡峭斜率）：切走截止頻率以下嘅低頻，例如隆隆聲、風噪。",
+      lpfDesc:"低通濾波（陡峭斜率）：切走截止頻率以上嘅高頻，令聲音變柔和、似隔住牆聽。",
+      toggleEnhancer:"開關 Sound Enhancer", enhancerAmt:"Sound Enhancer 強度",
+      toggleHpf:"開關 Brick Wall HPF", hpfCutoff:"HPF 截止頻率",
+      toggleLpf:"開關 Brick Wall LPF", lpfCutoff:"LPF 截止頻率",
+      dragReorder:"拖動改次序", playTrack:"播放 ", removeTrack:"移除 ",
+      trackCount:function(n){ return n + " 首"; },
+      trackPos:function(i, n, size){ return "第 " + i + " / " + n + " 首 \u00B7 " + size; },
+      added:function(n, skipped){ return "加入咗 " + n + " 首歌" + (skipped ? "（略過 " + skipped + " 個唔係音樂嘅檔案）" : ""); },
+      unsupported:"嗰啲檔案唔係支援嘅音樂格式。",
+      emptyToast:"歌單係空嘅，先加入歌曲啦。",
+      shuffleOn:"隨機播放：開", shuffleOff:"隨機播放：關",
+      repeatToast:function(label){ return "循環播放：" + label; },
+      apeError:function(name){ return "呢個瀏覽器解唔到 APE 格式（「" + name + "」）。可以先轉做 FLAC 再播。"; },
+      playError:function(name){ return "播唔到「" + name + "」，可能係格式唔支援或者檔案損壞。"; },
+      fsDenied:"呢個瀏覽器唔俾全螢幕。",
+      vizModes:["頻譜柱","頻譜柱 + 波形","Alchemy 電漿","示波器","OIIA 旋轉貓","3D Disco 波"]
+    }
+  };
+  var lang = "en";
+  function t(){ return STR[lang]; }
+  function detectLang(){
+    var langs = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || "en"];
+    for (var i = 0; i < langs.length; i++){
+      if (/^zh\b|^zh[-_]/i.test(langs[i] || "")) return "zh";
+      if (/^en\b|^en[-_]/i.test(langs[i] || "")) return "en";
+    }
+    return "en"; // default English
+  }
+  function setAria(id, label){ var el = $(id); if (el){ el.setAttribute("aria-label", label); el.title = label; } }
+  function applyLang(next){
+    lang = (next === "zh") ? "zh" : "en";
+    var s = t();
+    document.documentElement.lang = lang === "zh" ? "zh-Hant" : "en";
+    document.body.dataset.dropText = s.dropOverlay;
+    $("langEn").classList.toggle("on", lang === "en");
+    $("langZh").classList.toggle("on", lang === "zh");
+    $("langEn").setAttribute("aria-pressed", String(lang === "en"));
+    $("langZh").setAttribute("aria-pressed", String(lang === "zh"));
+    $("nowSection").setAttribute("aria-label", s.nowPlaying);
+    $("nowLabel").textContent = s.nowPlaying;
+    setAria("shuffleBtn", s.shuffle); setAria("prevBtn", s.prev);
+    setAria("playBtn", s.playPause); setAria("nextBtn", s.next);
+    setAria("muteBtn", s.mute);
+    $("repeatBtn").setAttribute("aria-label", s.repeat);
+    $("seek").setAttribute("aria-label", s.seek);
+    $("osdSeek").setAttribute("aria-label", s.seek);
+    $("volume").setAttribute("aria-label", s.volume);
+    $("osdVolume").setAttribute("aria-label", s.volume);
+    $("vizTitle").textContent = s.viz;
+    $("vizModeLabel").textContent = s.changeStyle;
+    $("osdMode").textContent = s.changeStyle;
+    $("vizFsLabel").textContent = s.fullscreen;
+    $("osdExit").textContent = s.exitFullscreen;
+    $("discoLabel").textContent = s.disco;
+    $("osdDisco").textContent = s.disco;
+    $("vizSwitchLabel").title = s.toggleViz;
+    $("vizSwitchSr").textContent = s.toggleViz;
+    $("vizToggle").setAttribute("aria-label", s.toggleViz);
+    $("osdPrev").setAttribute("aria-label", s.prev);
+    $("osdPlay").setAttribute("aria-label", s.playPause);
+    $("osdNext").setAttribute("aria-label", s.next);
+    $("playlistCard").setAttribute("aria-label", s.playlist);
+    $("playlistTitle").textContent = s.playlist;
+    $("clearBtn").textContent = s.clear;
+    $("addLabel").textContent = s.addSongs;
+    $("emptyTitle").textContent = s.emptyTitle;
+    $("emptyDesc").textContent = s.emptyDesc;
+    $("emptyFormats").textContent = s.emptyFormats;
+    $("dropHint").textContent = s.dropHint;
+    $("effectsCard").setAttribute("aria-label", s.effects);
+    $("effectsTitle").textContent = s.effects;
+    $("enhancerDesc").textContent = s.enhancerDesc;
+    $("hpfDesc").textContent = s.hpfDesc;
+    $("lpfDesc").textContent = s.lpfDesc;
+    [["enhancerSwitchLabel","enhancerSwitchSr","enhancerToggle",s.toggleEnhancer],
+     ["hpfSwitchLabel","hpfSwitchSr","hpfToggle",s.toggleHpf],
+     ["lpfSwitchLabel","lpfSwitchSr","lpfToggle",s.toggleLpf]].forEach(function(row){
+      $(row[0]).title = row[3]; $(row[1]).textContent = row[3];
+      $(row[2]).setAttribute("aria-label", row[3]);
+    });
+    $("enhancerSlider").setAttribute("aria-label", s.enhancerAmt);
+    $("hpfSlider").setAttribute("aria-label", s.hpfCutoff);
+    $("lpfSlider").setAttribute("aria-label", s.lpfCutoff);
+    // Repeat title reflects current state in the new language
+    $("repeatBtn").title = s.repeat + ": " + [s.repeatOff, s.repeatAll, s.repeatOne][repeat];
+    if (typeof renderPlaylist === "function") renderPlaylist();
+    if (typeof updateNowPlaying === "function") updateNowPlaying();
+    if (typeof setVizMode === "function" && typeof vizMode !== "undefined") setVizMode(vizMode);
+  }
+  $("langEn").addEventListener("click", function(){ applyLang("en"); });
+  $("langZh").addEventListener("click", function(){ applyLang("zh"); });
 
   /* ---------------- Toast ---------------- */
   var toastTimer = null;
@@ -506,7 +678,7 @@
     $("emptyState").hidden = tracks.length > 0;
     $("dropHint").hidden = tracks.length === 0;
     $("clearBtn").hidden = tracks.length === 0;
-    $("trackCount").textContent = tracks.length ? tracks.length + " 首" : "";
+    $("trackCount").textContent = tracks.length ? t().trackCount(tracks.length) : "";
     tracks.forEach(function(tr, idx){
       var li = document.createElement("li");
       li.className = "track" + (tr.id === currentId ? " current" : "") +
@@ -515,7 +687,7 @@
 
       var handle = document.createElement("span");
       handle.className = "handle"; handle.textContent = "⠿";
-      handle.title = "拖動改次序"; handle.setAttribute("aria-hidden", "true");
+      handle.title = t().dragReorder; handle.setAttribute("aria-hidden", "true");
 
       var num = document.createElement("span");
       num.className = "track-num";
@@ -524,7 +696,7 @@
 
       var main = document.createElement("button");
       main.className = "track-main";
-      main.setAttribute("aria-label", "播放 " + tr.name);
+      main.setAttribute("aria-label", t().playTrack + tr.name);
       var name = document.createElement("div"); name.className = "track-name"; name.textContent = tr.name;
       var sub = document.createElement("div"); sub.className = "track-sub";
       sub.textContent = tr.ext.toUpperCase() + " · " + fmtSize(tr.size);
@@ -535,7 +707,7 @@
       dur.className = "track-dur"; dur.textContent = tr.duration != null ? fmt(tr.duration) : "…";
 
       var rm = document.createElement("button");
-      rm.className = "remove"; rm.setAttribute("aria-label", "移除 " + tr.name);
+      rm.className = "remove"; rm.setAttribute("aria-label", t().removeTrack + tr.name);
       rm.innerHTML = '<svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>';
       rm.addEventListener("click", function(){ removeTrack(tr.id); });
 
@@ -606,8 +778,8 @@
     });
     renderPlaylist();
     if (added && currentId == null) loadTrack(tracks[0].id, false);
-    if (added) toast("加入咗 " + added + " 首歌" + (skipped ? "（略過 " + skipped + " 個唔係音樂嘅檔案）" : ""));
-    else if (skipped) toast("嗰啲檔案唔係支援嘅音樂格式。");
+    if (added) toast(t().added(added, skipped));
+    else if (skipped) toast(t().unsupported);
   }
 
   $("addBtn").addEventListener("click", function(){ fileInput.click(); });
@@ -665,7 +837,7 @@
     if (p && p.catch) p.catch(function(){ /* error event handles messaging */ });
   }
   function togglePlay(){
-    if (!tracks.length){ toast("歌單係空嘅，先加入歌曲啦。"); return; }
+    if (!tracks.length){ toast(t().emptyToast); return; }
     if (currentId == null){ loadTrack(tracks[0].id, true); return; }
     if (audio.paused) play(); else audio.pause();
   }
@@ -703,15 +875,15 @@
     shuffle = !shuffle;
     this.classList.toggle("on", shuffle);
     this.setAttribute("aria-pressed", String(shuffle));
-    toast(shuffle ? "隨機播放：開" : "隨機播放：關");
+    toast(shuffle ? t().shuffleOn : t().shuffleOff);
   });
   $("repeatBtn").addEventListener("click", function(){
     repeat = (repeat + 1) % 3;
     this.classList.toggle("on", repeat !== 0);
     this.setAttribute("aria-pressed", String(repeat !== 0));
-    var label = ["關", "全部循環", "單曲循環"][repeat];
-    this.title = "循環：" + label;
-    toast("循環播放：" + label + (repeat === 2 ? "（1）" : ""));
+    var label = [t().repeatOff, t().repeatAll, t().repeatOne][repeat];
+    this.title = t().repeat + ": " + label;
+    toast(t().repeatToast(label) + (repeat === 2 ? " (1)" : ""));
   });
 
   audio.addEventListener("ended", function(){
@@ -722,9 +894,9 @@
     var tr = currentTrack();
     if (!tr || !audio.src) return;
     if (tr.ext === "ape")
-      toast("呢個瀏覽器解唔到 APE 格式（「" + tr.name + "」）。可以先轉做 FLAC 再播。");
+      toast(t().apeError(tr.name));
     else
-      toast("播唔到「" + tr.name + "」，可能係格式唔支援或者檔案損壞。");
+      toast(t().playError(tr.name));
     updatePlayUI();
   });
   audio.addEventListener("play", updatePlayUI);
@@ -752,17 +924,17 @@
 
   function updateNowPlaying(){
     var tr = currentTrack();
-    var title = tr ? tr.name : "未揀歌";
+    var title = tr ? tr.name : t().noTrack;
     $("nowTitle").textContent = title;
     $("osdTitle").textContent = title;
     var badge = $("nowFormat");
     if (tr){
       badge.hidden = false; badge.textContent = tr.ext.toUpperCase();
       $("nowInfo").textContent =
-        "第 " + (currentIndex() + 1) + " / " + tracks.length + " 首 · " + fmtSize(tr.size);
+        t().trackPos(currentIndex() + 1, tracks.length, fmtSize(tr.size));
     } else {
       badge.hidden = true;
-      $("nowInfo").textContent = "揀啲本地音樂檔加入歌單，撳播放就聽得。";
+      $("nowInfo").textContent = t().nowInfoEmpty;
     }
     if ("mediaSession" in navigator && window.MediaMetadata){
       navigator.mediaSession.metadata = tr
@@ -826,7 +998,8 @@
   /* ---------------- Visualizer (WMP style) ---------------- */
   var vizWrap = $("vizWrap"), canvas = $("vizCanvas"), ctx2d = canvas.getContext("2d");
   var vizOn = false, vizMode = 0, rafId = null, peaks = [], hueShift = 0;
-  var VIZ_MODES = ["Spectrum Bars", "Bars + Wave", "Alchemy Plasma", "Oscilloscope"];
+  var discoOn = false, catAngle = 0, ballAngle = 0, lastFrame = 0;
+  var VIZ_COUNT = 6; // Bars, Bars+Wave, Plasma, Oscilloscope, OIIA Cat, 3D Disco Ball
 
   function resizeCanvas(){
     var r = vizWrap.getBoundingClientRect();
@@ -837,18 +1010,32 @@
   window.addEventListener("resize", function(){ if (vizOn) resizeCanvas(); });
 
   function setVizMode(m){
-    vizMode = ((m % VIZ_MODES.length) + VIZ_MODES.length) % VIZ_MODES.length;
-    $("vizModeName").textContent = VIZ_MODES[vizMode];
+    vizMode = ((m % VIZ_COUNT) + VIZ_COUNT) % VIZ_COUNT;
+    $("vizModeName").textContent = t().vizModes[vizMode];
     peaks = [];
   }
   $("vizModeBtn").addEventListener("click", function(){ setVizMode(vizMode + 1); pokeOsd(); });
   $("osdMode").addEventListener("click", function(){ setVizMode(vizMode + 1); pokeOsd(); });
+
+  /* Rainbow / RGB disco effect toggle (applies to every style) */
+  function setDisco(on, announce){
+    discoOn = !!on;
+    [$("discoBtn"), $("osdDisco")].forEach(function(b){
+      b.classList.toggle("on", discoOn);
+      b.setAttribute("aria-pressed", String(discoOn));
+    });
+    if (announce) toast(discoOn ? t().discoOn : t().discoOff);
+    pokeOsd();
+  }
+  $("discoBtn").addEventListener("click", function(){ setDisco(!discoOn, true); });
+  $("osdDisco").addEventListener("click", function(){ setDisco(!discoOn, true); });
 
   $("vizToggle").addEventListener("change", function(){
     vizOn = this.checked;
     vizWrap.classList.toggle("open", vizOn);
     $("vizFsBtn").hidden = !vizOn;
     $("vizModeBtn").hidden = !vizOn;
+    $("discoBtn").hidden = !vizOn;
     $("vizModeName").hidden = !vizOn;
     if (vizOn){
       ensureAudioGraph(); // analyser needs the graph; harmless before play
@@ -880,7 +1067,7 @@
     if (!vizOn) return;
     var p = vizWrap.requestFullscreen ? vizWrap.requestFullscreen()
           : (vizWrap.webkitRequestFullscreen && vizWrap.webkitRequestFullscreen());
-    if (p && p.catch) p.catch(function(){ toast("呢個瀏覽器唔俾全螢幕。"); });
+    if (p && p.catch) p.catch(function(){ toast(t().fsDenied); });
   }
   $("vizFsBtn").addEventListener("click", goFullscreen);
   $("osdExit").addEventListener("click", function(){
@@ -897,11 +1084,20 @@
     if (!vizOn) return;
     var W = canvas.width, H = canvas.height;
     if (!W || !H) return;
-    hueShift = (hueShift + 0.25) % 360;
+    hueShift = (hueShift + (discoOn ? 1.6 : 0.25)) % 360;
+    var nowMs = performance.now();
+    var dt = lastFrame ? Math.min(0.05, (nowMs - lastFrame) / 1000) : 0.016;
+    lastFrame = nowMs;
 
-    // Background: deep WMP blue-black with a soft centre glow
+    // Background: deep WMP blue-black, or a cycling rainbow wash in disco mode
     var bg = ctx2d.createRadialGradient(W/2, H*0.62, 10, W/2, H*0.62, Math.max(W, H)*0.75);
-    bg.addColorStop(0, "#0a1e42"); bg.addColorStop(0.55, "#050d20"); bg.addColorStop(1, "#01030a");
+    if (discoOn){
+      bg.addColorStop(0, "hsl(" + hueShift + ",85%,16%)");
+      bg.addColorStop(0.55, "hsl(" + ((hueShift + 120) % 360) + ",80%,8%)");
+      bg.addColorStop(1, "#050208");
+    } else {
+      bg.addColorStop(0, "#0a1e42"); bg.addColorStop(0.55, "#050d20"); bg.addColorStop(1, "#01030a");
+    }
     ctx2d.fillStyle = bg; ctx2d.fillRect(0, 0, W, H);
 
     var freq = null, wave = null, level = 0;
@@ -917,10 +1113,62 @@
     var t = performance.now() / 1000;
     // Idle motion when nothing is playing, so it still feels alive
     var idle = (!analyser || audio.paused);
+    var energy = idle ? 0.25 + 0.12 * Math.sin(t * 1.8) : Math.min(1, 0.25 + level * 1.6);
 
+    if (discoOn) drawDiscoLights(W, H, t, energy);
     if (vizMode === 0 || vizMode === 1) drawBars(W, H, freq, idle, t);
     if (vizMode === 1 || vizMode === 3) drawWave(W, H, wave, idle, t);
     if (vizMode === 2) drawPlasma(W, H, freq, level, idle, t);
+    if (vizMode === 4) drawOiiaCat(W, H, freq, level, idle, t, dt);
+    if (vizMode === 5) drawDiscoBall(W, H, freq, level, idle, t, dt);
+    if (discoOn) drawSparkles(W, H, t, energy);
+  }
+
+  /* Sweeping coloured light beams + floor glow for Rainbow Disco */
+  function drawDiscoLights(W, H, t, energy){
+    var cx = W / 2, cy = H * 0.34;
+    for (var i = 0; i < 6; i++){
+      var ang = t * 0.55 * (i % 2 ? -1 : 1) + i * (Math.PI * 2 / 6);
+      var hue = (hueShift + i * 60) % 360;
+      var len = Math.max(W, H) * 0.85;
+      var spread = 0.14 + energy * 0.1;
+      var grad = ctx2d.createLinearGradient(cx, cy, cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+      grad.addColorStop(0, "hsla(" + hue + ",100%,65%," + (0.2 + energy * 0.22) + ")");
+      grad.addColorStop(1, "hsla(" + hue + ",100%,60%,0)");
+      ctx2d.fillStyle = grad;
+      ctx2d.beginPath();
+      ctx2d.moveTo(cx, cy);
+      ctx2d.lineTo(cx + Math.cos(ang - spread) * len, cy + Math.sin(ang - spread) * len);
+      ctx2d.lineTo(cx + Math.cos(ang + spread) * len, cy + Math.sin(ang + spread) * len);
+      ctx2d.closePath(); ctx2d.fill();
+    }
+    // Rainbow floor strip that pulses with the music
+    var floor = ctx2d.createLinearGradient(0, 0, W, 0);
+    for (var s = 0; s <= 6; s++)
+      floor.addColorStop(s / 6, "hsla(" + ((hueShift + s * 60) % 360) + ",100%,60%," + (0.25 + energy * 0.4) + ")");
+    ctx2d.fillStyle = floor;
+    ctx2d.fillRect(0, H - Math.max(4, H * 0.02 * (0.6 + energy)), W, Math.max(4, H * 0.02 * (0.6 + energy)));
+  }
+
+  function drawSparkles(W, H, t, energy){
+    for (var i = 0; i < 46; i++){
+      var seed = i * 73.7;
+      var x = ((seed * 37) % 100) / 100 * W + Math.sin(t * 0.9 + seed) * 14;
+      var y = ((seed * 53) % 100) / 100 * H + Math.cos(t * 0.7 + seed) * 10;
+      var tw = 0.5 + 0.5 * Math.sin(t * (2.4 + (i % 5) * 0.6) + seed);
+      var r = (1 + tw * 2.6) * (0.6 + energy);
+      var hue = (hueShift + i * 37) % 360;
+      ctx2d.save();
+      ctx2d.translate(x, y); ctx2d.rotate(t + seed);
+      ctx2d.fillStyle = "hsla(" + hue + ",100%,82%," + (0.25 + tw * 0.7) + ")";
+      ctx2d.shadowColor = "hsla(" + hue + ",100%,65%,.95)"; ctx2d.shadowBlur = 12;
+      ctx2d.beginPath();
+      ctx2d.moveTo(0, -r * 2.2); ctx2d.quadraticCurveTo(0, 0, r * 2.2, 0);
+      ctx2d.quadraticCurveTo(0, 0, 0, r * 2.2); ctx2d.quadraticCurveTo(0, 0, -r * 2.2, 0);
+      ctx2d.quadraticCurveTo(0, 0, 0, -r * 2.2);
+      ctx2d.fill(); ctx2d.restore();
+    }
+    ctx2d.shadowBlur = 0;
   }
 
   function barValue(freq, i, n, idle, t){
@@ -946,7 +1194,9 @@
       var v = barValue(freq, i, n, idle, t);
       var h = Math.max(3, v * maxH);
       var x = gap + i * (bw + gap), y = base - h;
-      var hue = 205 - (i / n) * 55 + Math.sin(hueShift * Math.PI / 180) * 14; // blue -> cyan/teal
+      var hue = discoOn
+        ? (hueShift + (i / n) * 360) % 360   // full rainbow sweep across the bars
+        : 205 - (i / n) * 55 + Math.sin(hueShift * Math.PI / 180) * 14; // blue -> cyan/teal
       var grad = ctx2d.createLinearGradient(0, base, 0, y);
       grad.addColorStop(0, "hsla(" + (hue + 28) + ",95%,42%,.95)");
       grad.addColorStop(0.6, "hsla(" + hue + ",100%,56%,.98)");
@@ -961,7 +1211,7 @@
       ctx2d.fillRect(x, base + 3, bw, h * 0.32);
       // Peak cap
       if (h > peaks[i]) peaks[i] = h; else peaks[i] = Math.max(0, peaks[i] - H * 0.0035);
-      ctx2d.fillStyle = "rgba(224,242,254,.95)";
+      ctx2d.fillStyle = discoOn ? "hsla(" + ((hue + 180) % 360) + ",100%,85%,.98)" : "rgba(224,242,254,.95)";
       ctx2d.fillRect(x, base - peaks[i] - 4, bw, 3);
     }
     ctx2d.fillStyle = "rgba(125,211,252,.35)";
@@ -984,9 +1234,16 @@
         }
         if (i === 0) ctx2d.moveTo(x, y); else ctx2d.lineTo(x, y);
       }
-      ctx2d.strokeStyle = pass === 0 ? "rgba(56,189,248,.35)" : "rgba(186,230,253,.95)";
+      if (discoOn){
+        var wg = ctx2d.createLinearGradient(0, 0, W, 0);
+        for (var s2 = 0; s2 <= 6; s2++)
+          wg.addColorStop(s2 / 6, "hsla(" + ((hueShift + s2 * 60) % 360) + ",100%," + (pass === 0 ? 60 : 78) + "%," + (pass === 0 ? 0.4 : 0.98) + ")");
+        ctx2d.strokeStyle = wg;
+      } else {
+        ctx2d.strokeStyle = pass === 0 ? "rgba(56,189,248,.35)" : "rgba(186,230,253,.95)";
+      }
       ctx2d.lineWidth = pass === 0 ? 7 : 2.4;
-      ctx2d.shadowColor = "rgba(56,189,248,.9)";
+      ctx2d.shadowColor = discoOn ? "hsla(" + hueShift + ",100%,65%,.95)" : "rgba(56,189,248,.9)";
       ctx2d.shadowBlur = pass === 0 ? 18 : 8;
       ctx2d.stroke();
       ctx2d.shadowBlur = 0;
@@ -1020,7 +1277,8 @@
         bandLevel = 0.15 + (s / (end - start) / 255) * 1.2;
       }
       var radius = Math.min(W, H) * bands[r] * (0.55 + bandLevel * 0.5);
-      var hue = 210 - r * 38 + Math.sin(t * 0.6 + r) * 18;
+      var hue = discoOn ? (hueShift + r * 120) % 360
+                        : 210 - r * 38 + Math.sin(t * 0.6 + r) * 18;
       ctx2d.beginPath();
       for (var a = 0; a <= 90; a++){
         var ang = a / 90 * Math.PI * 2;
@@ -1047,8 +1305,8 @@
       var size = 1.4 + ((p * 13) % 10) / 10 * 3 * (0.6 + pulse);
       ctx2d.beginPath();
       ctx2d.arc(px, py, size, 0, Math.PI * 2);
-      ctx2d.fillStyle = "hsla(" + (195 + (p % 60)) + ",100%,78%,.85)";
-      ctx2d.shadowColor = "rgba(125,211,252,.9)"; ctx2d.shadowBlur = 10;
+      ctx2d.fillStyle = "hsla(" + (discoOn ? (hueShift + p * 23) % 360 : 195 + (p % 60)) + ",100%,78%,.85)";
+      ctx2d.shadowColor = discoOn ? "hsla(" + ((hueShift + p * 23) % 360) + ",100%,65%,.95)" : "rgba(125,211,252,.9)"; ctx2d.shadowBlur = 10;
       ctx2d.fill(); ctx2d.shadowBlur = 0;
     }
     // Centre core
@@ -1062,6 +1320,301 @@
     ctx2d.fill();
   }
 
+  /* ---- OIIA spinning cat: an original canvas-drawn cat that spins
+     faster and bounces harder with the bass. Rainbow halo + notes. ---- */
+  function drawOiiaCat(W, H, freq, level, idle, t, dt){
+    var cx = W / 2, cy = H * 0.48;
+    var bass = level;
+    if (freq && !idle){ var s = 0; for (var b = 1; b < 28; b++) s += freq[b]; bass = s / 27 / 255; }
+    var energy = idle ? 0.3 : Math.min(1, 0.2 + bass * 1.5);
+    catAngle += dt * (2.2 + energy * 7.5);           // spin speed follows the beat
+    var bounce = Math.abs(Math.sin(t * (3 + energy * 5))) * H * 0.045 * (0.4 + energy);
+    var R = Math.min(W, H) * (0.245 + energy * 0.035); // cat size pulses
+
+    // Rainbow / blue halo ring behind the cat
+    for (var ring = 0; ring < 3; ring++){
+      ctx2d.beginPath();
+      ctx2d.arc(cx, cy - bounce, R * (1.28 + ring * 0.16) + Math.sin(t * 3 + ring) * 4, 0, Math.PI * 2);
+      var rh = discoOn ? (hueShift + ring * 90) % 360 : 200 - ring * 22;
+      ctx2d.strokeStyle = "hsla(" + rh + ",100%," + (66 + ring * 5) + "%," + (0.75 - ring * 0.2) + ")";
+      ctx2d.lineWidth = 5 - ring;
+      ctx2d.shadowColor = "hsla(" + rh + ",100%,62%,.9)"; ctx2d.shadowBlur = 20;
+      ctx2d.setLineDash([R * 0.34, R * 0.2]);
+      ctx2d.lineDashOffset = -t * (60 + ring * 40) * (ring % 2 ? -1 : 1);
+      ctx2d.stroke();
+    }
+    ctx2d.setLineDash([]); ctx2d.shadowBlur = 0;
+
+    // Speed lines radiating out
+    for (var i = 0; i < 18; i++){
+      var a = catAngle * 0.6 + i * (Math.PI * 2 / 18);
+      var r1 = R * 1.55, r2 = r1 + R * (0.22 + energy * 0.4) * (0.6 + 0.4 * Math.sin(t * 6 + i * 2.1));
+      var lh = discoOn ? (hueShift + i * 20) % 360 : 205;
+      ctx2d.strokeStyle = "hsla(" + lh + ",100%,76%,.55)";
+      ctx2d.lineWidth = 3; ctx2d.lineCap = "round";
+      ctx2d.beginPath();
+      ctx2d.moveTo(cx + Math.cos(a) * r1, cy - bounce + Math.sin(a) * r1);
+      ctx2d.lineTo(cx + Math.cos(a) * r2, cy - bounce + Math.sin(a) * r2);
+      ctx2d.stroke();
+    }
+
+    // Floor shadow
+    ctx2d.fillStyle = "rgba(0,0,0,.45)";
+    ctx2d.beginPath();
+    ctx2d.ellipse(cx, cy + R * 1.32, R * (1.05 - bounce / H * 2.2), R * 0.17, 0, 0, Math.PI * 2);
+    ctx2d.fill();
+
+    // Motion-trail ghosts, then the cat itself (squash = fake 3D spin)
+    for (var g = 3; g >= 0; g--){
+      var ang = catAngle - g * 0.34;
+      var squash = Math.cos(ang);                    // -1..1 as it turns
+      ctx2d.save();
+      ctx2d.translate(cx, cy - bounce);
+      ctx2d.rotate(Math.sin(ang) * 0.16);
+      ctx2d.scale(Math.max(0.16, Math.abs(squash)) * (squash < 0 ? -1 : 1), 1);
+      ctx2d.globalAlpha = g === 0 ? 1 : 0.13;
+      drawCatBody(R, t, energy, discoOn ? (hueShift + g * 40) % 360 : null);
+      ctx2d.restore();
+    }
+    ctx2d.globalAlpha = 1;
+
+    // Floating music notes + OIIA chant
+    ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
+    for (var n = 0; n < 7; n++){
+      var na = t * 0.9 + n * (Math.PI * 2 / 7);
+      var nx = cx + Math.cos(na) * R * 1.95;
+      var ny = cy - bounce + Math.sin(na) * R * 1.35 - Math.sin(t * 2.4 + n) * 8;
+      var nh = discoOn ? (hueShift + n * 52) % 360 : 200 + n * 8;
+      ctx2d.font = "700 " + Math.round(R * (0.34 + energy * 0.14)) + "px sans-serif";
+      ctx2d.fillStyle = "hsla(" + nh + ",100%,80%,.95)";
+      ctx2d.shadowColor = "hsla(" + nh + ",100%,62%,.95)"; ctx2d.shadowBlur = 16;
+      ctx2d.fillText(n % 2 ? "\u266B" : "\u266A", nx, ny);
+    }
+    ctx2d.shadowBlur = 0;
+    var chant = "OIIA OIIA";
+    ctx2d.font = "900 " + Math.round(Math.min(W, H) * 0.062) + "px sans-serif";
+    var cg = ctx2d.createLinearGradient(cx - R * 1.6, 0, cx + R * 1.6, 0);
+    if (discoOn){ for (var cs = 0; cs <= 6; cs++) cg.addColorStop(cs / 6, "hsl(" + ((hueShift + cs * 60) % 360) + ",100%,72%)"); }
+    else { cg.addColorStop(0, "#7dd3fc"); cg.addColorStop(1, "#e0f2fe"); }
+    ctx2d.fillStyle = cg;
+    ctx2d.shadowColor = "rgba(56,189,248,.8)"; ctx2d.shadowBlur = 18;
+    ctx2d.fillText(chant, cx, H * 0.93 + Math.sin(t * 5) * 3 * energy);
+    ctx2d.shadowBlur = 0;
+  }
+
+  /* One cute cat, centred on (0,0), radius R. tintHue recolours the fur. */
+  function drawCatBody(R, t, energy, tintHue){
+    var fur = tintHue == null ? "#f5e9d5" : "hsl(" + tintHue + ",72%,86%)";
+    var furDark = tintHue == null ? "#d9a05b" : "hsl(" + ((tintHue + 40) % 360) + ",70%,62%)";
+    var pink = "#f9a8c9";
+    ctx2d.lineJoin = "round"; ctx2d.lineCap = "round";
+
+    // Tail curling out to the side
+    ctx2d.strokeStyle = furDark; ctx2d.lineWidth = R * 0.17;
+    ctx2d.beginPath();
+    ctx2d.moveTo(R * 0.72, R * 0.78);
+    ctx2d.quadraticCurveTo(R * 1.45, R * 0.72, R * 1.32, R * 0.05 + Math.sin(t * 6) * R * 0.1);
+    ctx2d.stroke();
+
+    // Body
+    ctx2d.fillStyle = fur;
+    ctx2d.beginPath(); ctx2d.ellipse(0, R * 0.62, R * 0.78, R * 0.66, 0, 0, Math.PI * 2); ctx2d.fill();
+    // Belly
+    ctx2d.fillStyle = "rgba(255,255,255,.75)";
+    ctx2d.beginPath(); ctx2d.ellipse(0, R * 0.78, R * 0.44, R * 0.42, 0, 0, Math.PI * 2); ctx2d.fill();
+    // Feet
+    ctx2d.fillStyle = fur;
+    [-0.42, 0.42].forEach(function(fx){
+      ctx2d.beginPath(); ctx2d.ellipse(fx * R, R * 1.22, R * 0.3, R * 0.17, 0, 0, Math.PI * 2); ctx2d.fill();
+    });
+    // Arms up, dancing
+    ctx2d.strokeStyle = fur; ctx2d.lineWidth = R * 0.26;
+    [-1, 1].forEach(function(side){
+      var wave = Math.sin(t * 7 + (side > 0 ? 0 : Math.PI)) * R * 0.16 * (0.4 + energy);
+      ctx2d.beginPath();
+      ctx2d.moveTo(side * R * 0.66, R * 0.45);
+      ctx2d.quadraticCurveTo(side * R * 1.12, R * 0.1, side * R * 1.05, -R * 0.38 + wave);
+      ctx2d.stroke();
+      ctx2d.fillStyle = pink;
+      ctx2d.beginPath(); ctx2d.arc(side * R * 1.05, -R * 0.42 + wave, R * 0.13, 0, Math.PI * 2); ctx2d.fill();
+    });
+
+    // Ears
+    [-1, 1].forEach(function(side){
+      ctx2d.fillStyle = fur;
+      ctx2d.beginPath();
+      ctx2d.moveTo(side * R * 0.78, -R * 0.52);
+      ctx2d.lineTo(side * R * 0.92, -R * 1.28);
+      ctx2d.lineTo(side * R * 0.18, -R * 0.92);
+      ctx2d.closePath(); ctx2d.fill();
+      ctx2d.fillStyle = pink;
+      ctx2d.beginPath();
+      ctx2d.moveTo(side * R * 0.7, -R * 0.66);
+      ctx2d.lineTo(side * R * 0.8, -R * 1.08);
+      ctx2d.lineTo(side * R * 0.34, -R * 0.86);
+      ctx2d.closePath(); ctx2d.fill();
+    });
+
+    // Head
+    ctx2d.fillStyle = fur;
+    ctx2d.beginPath(); ctx2d.ellipse(0, -R * 0.34, R * 0.94, R * 0.82, 0, 0, Math.PI * 2); ctx2d.fill();
+    // Tabby stripes on the forehead
+    ctx2d.strokeStyle = furDark; ctx2d.lineWidth = R * 0.09;
+    [-0.34, 0, 0.34].forEach(function(sx){
+      ctx2d.beginPath();
+      ctx2d.moveTo(sx * R, -R * 1.1);
+      ctx2d.lineTo(sx * R * 0.9, -R * 0.8);
+      ctx2d.stroke();
+    });
+    // Cheek blush
+    ctx2d.fillStyle = "rgba(249,168,201,.65)";
+    [-0.62, 0.62].forEach(function(bx){
+      ctx2d.beginPath(); ctx2d.ellipse(bx * R, -R * 0.08, R * 0.17, R * 0.1, 0, 0, Math.PI * 2); ctx2d.fill();
+    });
+    // Happy closed eyes (arcs)
+    ctx2d.strokeStyle = "#2b2118"; ctx2d.lineWidth = R * 0.085;
+    [-0.36, 0.36].forEach(function(ex){
+      ctx2d.beginPath();
+      ctx2d.arc(ex * R, -R * 0.34, R * 0.17, Math.PI * 1.08, Math.PI * 1.92);
+      ctx2d.stroke();
+    });
+    // Nose + open singing mouth
+    ctx2d.fillStyle = "#f472a0";
+    ctx2d.beginPath();
+    ctx2d.moveTo(-R * 0.09, -R * 0.16); ctx2d.lineTo(R * 0.09, -R * 0.16); ctx2d.lineTo(0, -R * 0.04);
+    ctx2d.closePath(); ctx2d.fill();
+    var mouthOpen = 0.1 + energy * 0.16 + Math.abs(Math.sin(t * 6)) * 0.07;
+    ctx2d.fillStyle = "#7c2d3e";
+    ctx2d.beginPath(); ctx2d.ellipse(0, R * 0.14, R * 0.16, R * mouthOpen, 0, 0, Math.PI * 2); ctx2d.fill();
+    ctx2d.fillStyle = "#f9a8c9";
+    ctx2d.beginPath(); ctx2d.ellipse(0, R * (0.14 + mouthOpen * 0.45), R * 0.1, R * mouthOpen * 0.5, 0, 0, Math.PI * 2); ctx2d.fill();
+    // Whiskers
+    ctx2d.strokeStyle = "rgba(90,70,50,.75)"; ctx2d.lineWidth = R * 0.035;
+    [-1, 1].forEach(function(side){
+      for (var wI = 0; wI < 3; wI++){
+        ctx2d.beginPath();
+        ctx2d.moveTo(side * R * 0.52, -R * 0.12 + wI * R * 0.13);
+        ctx2d.lineTo(side * R * 1.08, -R * 0.24 + wI * R * 0.17);
+        ctx2d.stroke();
+      }
+    });
+  }
+
+  /* ---- 3D spinning disco ball: mirrored tiles projected from a sphere,
+     rotating on Y, lit by a moving spotlight; beams + floor reflections. ---- */
+  function drawDiscoBall(W, H, freq, level, idle, t, dt){
+    var cx = W / 2, cy = H * 0.46;
+    var bass = level;
+    if (freq && !idle){ var s = 0; for (var b = 1; b < 28; b++) s += freq[b]; bass = s / 27 / 255; }
+    var energy = idle ? 0.3 : Math.min(1, 0.2 + bass * 1.5);
+    ballAngle += dt * (0.55 + energy * 1.5);
+    var R = Math.min(W, H) * (0.29 + energy * 0.025);
+    var bob = Math.sin(t * 1.6) * H * 0.012;
+    cy += bob;
+
+    // Chain + mount from the ceiling
+    ctx2d.strokeStyle = "rgba(203,225,255,.75)"; ctx2d.lineWidth = 3;
+    ctx2d.setLineDash([7, 6]);
+    ctx2d.beginPath(); ctx2d.moveTo(cx, 0); ctx2d.lineTo(cx, cy - R - 12); ctx2d.stroke();
+    ctx2d.setLineDash([]);
+    ctx2d.fillStyle = "#94a3b8";
+    ctx2d.beginPath(); ctx2d.arc(cx, cy - R - 8, 9, 0, Math.PI * 2); ctx2d.fill();
+
+    // Light beams bouncing off the ball
+    for (var i = 0; i < 10; i++){
+      var ba = ballAngle * 1.7 + i * (Math.PI * 2 / 10);
+      var bh = discoOn ? (hueShift + i * 36) % 360 : 205 + (i % 3) * 18;
+      var bl = Math.max(W, H) * 0.72;
+      var bg2 = ctx2d.createLinearGradient(cx, cy, cx + Math.cos(ba) * bl, cy + Math.sin(ba) * bl * 0.72);
+      bg2.addColorStop(0, "hsla(" + bh + ",100%,74%," + (0.16 + energy * 0.26) + ")");
+      bg2.addColorStop(1, "hsla(" + bh + ",100%,65%,0)");
+      ctx2d.fillStyle = bg2;
+      ctx2d.beginPath();
+      ctx2d.moveTo(cx, cy);
+      ctx2d.lineTo(cx + Math.cos(ba - 0.045) * bl, cy + Math.sin(ba - 0.045) * bl * 0.72);
+      ctx2d.lineTo(cx + Math.cos(ba + 0.045) * bl, cy + Math.sin(ba + 0.045) * bl * 0.72);
+      ctx2d.closePath(); ctx2d.fill();
+    }
+
+    // Sphere base (dark core so gaps between tiles read as grout)
+    var core = ctx2d.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
+    core.addColorStop(0, "#3b4a63"); core.addColorStop(0.7, "#141e30"); core.addColorStop(1, "#05090f");
+    ctx2d.fillStyle = core;
+    ctx2d.beginPath(); ctx2d.arc(cx, cy, R, 0, Math.PI * 2); ctx2d.fill();
+
+    // Mirrored tiles: lat/lon grid, rotate around Y, keep the front face
+    var light = { x: -0.45, y: -0.55, z: 0.71 }; // normalised-ish spotlight dir
+    var latStep = 11, lonStep = 13;
+    for (var lat = -82; lat <= 82; lat += latStep){
+      var phi = lat * Math.PI / 180;
+      var ringR = Math.cos(phi), y3 = Math.sin(phi);
+      for (var lon = 0; lon < 360; lon += lonStep){
+        var theta = lon * Math.PI / 180 + ballAngle;
+        var x3 = ringR * Math.sin(theta), z3 = ringR * Math.cos(theta);
+        if (z3 <= 0.02) continue;                       // back of the ball
+        var px = cx + x3 * R, py = cy - y3 * R;
+        // Tile size shrinks toward the silhouette edge (foreshortening)
+        var tw = R * 0.185 * Math.max(0.18, z3) * Math.max(0.35, ringR);
+        var th = R * 0.165 * Math.max(0.4, ringR);
+        var nDotL = x3 * light.x + y3 * light.y + z3 * light.z;
+        var shade = Math.max(0, Math.min(1, 0.32 + nDotL * 0.85));
+        // Deterministic per-tile sparkle that flashes as tiles sweep the light
+        var sparkle = Math.pow(Math.max(0, Math.sin(lon * 12.9898 + lat * 78.233 + ballAngle * 9)), 24);
+        var hue = discoOn ? (hueShift + lon + lat * 2) % 360 : 208 + ((lon + lat) % 40) - 20;
+        var sat = discoOn ? 82 : 34;
+        var lit = 16 + shade * 52 + sparkle * 38 + energy * 6;
+        ctx2d.fillStyle = "hsl(" + hue + "," + sat + "%," + Math.min(96, lit) + "%)";
+        if (sparkle > 0.55){
+          ctx2d.shadowColor = "hsla(" + hue + ",100%,80%,.95)"; ctx2d.shadowBlur = 16;
+        }
+        roundRect(px - tw / 2, py - th / 2, tw * 0.92, th * 0.88, 2.5);
+        ctx2d.fill();
+        ctx2d.shadowBlur = 0;
+      }
+    }
+
+    // Specular highlight + rim
+    var spec = ctx2d.createRadialGradient(cx - R * 0.38, cy - R * 0.44, 0, cx - R * 0.38, cy - R * 0.44, R * 0.55);
+    spec.addColorStop(0, "rgba(255,255,255," + (0.5 + energy * 0.3) + ")");
+    spec.addColorStop(0.4, "rgba(186,230,253,.16)");
+    spec.addColorStop(1, "rgba(186,230,253,0)");
+    ctx2d.fillStyle = spec;
+    ctx2d.beginPath(); ctx2d.arc(cx, cy, R, 0, Math.PI * 2); ctx2d.fill();
+    ctx2d.strokeStyle = discoOn ? "hsla(" + hueShift + ",100%,78%,.8)" : "rgba(147,197,253,.55)";
+    ctx2d.lineWidth = 2;
+    ctx2d.beginPath(); ctx2d.arc(cx, cy, R - 1, 0, Math.PI * 2); ctx2d.stroke();
+
+    // Scattered light dots dancing on the floor / walls
+    for (var d = 0; d < 60; d++){
+      var da = ballAngle * (1.2 + (d % 5) * 0.14) + d * 2.39996;
+      var dr = R * (1.25 + ((d * 41) % 100) / 100 * 2.1);
+      var dx = cx + Math.cos(da) * dr * 1.45;
+      var dy = cy + Math.abs(Math.sin(da)) * dr * 0.62 + R * 0.35;
+      if (dy > H - 4) continue;
+      var dh = discoOn ? (hueShift + d * 29) % 360 : 200 + (d % 50);
+      var dsz = 2 + ((d * 17) % 10) / 10 * 5 * (0.5 + energy);
+      ctx2d.fillStyle = "hsla(" + dh + ",100%,76%," + (0.3 + energy * 0.5) + ")";
+      ctx2d.shadowColor = "hsla(" + dh + ",100%,68%,.9)"; ctx2d.shadowBlur = 12;
+      ctx2d.beginPath(); ctx2d.ellipse(dx, dy, dsz * 1.5, dsz * 0.62, 0, 0, Math.PI * 2); ctx2d.fill();
+    }
+    ctx2d.shadowBlur = 0;
+
+    // Mini spectrum arc under the ball, so it still dances to the music
+    if (freq || idle){
+      var n2 = 40, arcR = R * 1.22;
+      for (var k = 0; k < n2; k++){
+        var v = barValue(freq, k, n2, idle, t);
+        var aa = Math.PI * (0.08 + 0.84 * (k / (n2 - 1))); // lower arc
+        var x1 = cx + Math.cos(aa) * arcR, y1 = cy + Math.sin(aa) * arcR;
+        var x2 = cx + Math.cos(aa) * (arcR + v * R * 0.5), y2 = cy + Math.sin(aa) * (arcR + v * R * 0.5);
+        var kh = discoOn ? (hueShift + k * 9) % 360 : 205 - k;
+        ctx2d.strokeStyle = "hsla(" + kh + ",100%,70%,.9)";
+        ctx2d.lineWidth = Math.max(2.5, R * 0.035); ctx2d.lineCap = "round";
+        ctx2d.beginPath(); ctx2d.moveTo(x1, y1); ctx2d.lineTo(x2, y2); ctx2d.stroke();
+      }
+    }
+  }
+
   function roundRect(x, y, w, h, r){
     r = Math.min(r, w / 2, h / 2);
     ctx2d.beginPath();
@@ -1073,7 +1626,8 @@
     ctx2d.closePath();
   }
 
-  /* Init */
+  /* Init: English by default, Cantonese if the browser language is Chinese */
+  applyLang(detectLang());
   renderPlaylist(); updateNowPlaying(); updatePlayUI(); tickProgress();
 })();
 </script>
