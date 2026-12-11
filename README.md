@@ -21,7 +21,8 @@ The interface is available in English and Cantonese (Traditional Chinese). It de
 - **Mega Bass / Groove** — a Sony cassette-era effect next to the LPF controls: an enable toggle, a mode toggle to choose Mega Bass or Groove, and a four-step slider (0 / 25 / 50 / 75 / 100).
 - **Avatar DJ Scratch visualizer** — the avatar as a DJ scratching vinyl, animated to the music, as an additional visualizer style.
 - **Rainbow Border** — an animated rainbow border that runs around all four sides of the visualizer frame, with its own toggle (also in the fullscreen OSD). It switches on automatically for the New Rally-X and Pac-Man visualizer styles.
-- **New Rally-X visualizer** — a top-down view of the original game: an orange road network with green grass blocks, a blue player car and three red enemy cars chasing behind. The road layout is randomly generated every time, the blue car picks random directions at junctions, and the smoke follows the bass and slows the enemy cars.
+- **New Rally-X visualizer** — a top-down view of the original game: an orange road network with green grass blocks, a blue player car and three red enemy cars chasing behind. The road layout is randomly generated every time, the blue car picks random directions at junctions, and the smoke follows the bass and slows the enemy cars. The radar minimap and score are shown; there is no smoke meter.
+- **Fullscreen visualizer overlay** — a video-player-style bottom overlay in fullscreen with the song title, a seek bar with current/total time, previous / play-pause / next buttons, volume, and the Rainbow Disco, Rainbow Border and style-switch controls. It appears when you move the mouse or tap the screen and auto-hides after 4 seconds while playing.
 - **Pac-Man visualizer** — Pac-Man eating dots and ghosts in a neon maze, with power pellets that turn the ghosts blue and scared.
 
 ## Licenses

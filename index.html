@@ -103,22 +103,43 @@
   .viz-wrap.open{display:block}
   .viz-wrap canvas{display:block;width:100%;height:min(46vh,420px)}
   .viz-wrap:fullscreen{width:100%;height:100%}
+  .viz-wrap:-webkit-full-screen{width:100%;height:100%}
   .viz-wrap:fullscreen canvas{height:100%}
   .viz-wrap:-webkit-full-screen canvas{height:100%}
+  /* Video-player style bottom overlay: title, progress, transport.
+     Revealed by mouse move / tap, auto-hides while playing. */
   .osd{
-    position:absolute;left:0;right:0;bottom:0;padding:14px 16px calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-    background:linear-gradient(180deg,transparent,rgba(2,6,16,.88) 45%);
-    opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,visibility .25s;
+    position:absolute;left:0;right:0;bottom:0;z-index:5;
+    padding:56px 20px calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:linear-gradient(180deg,transparent,rgba(2,6,16,.55) 38%,rgba(2,6,16,.92) 78%);
+    opacity:0;visibility:hidden;pointer-events:none;
+    transform:translateY(10px);
+    transition:opacity .3s,visibility .3s,transform .3s;
   }
   .viz-wrap:fullscreen.show-osd .osd,
-  .viz-wrap:-webkit-full-screen.show-osd .osd{opacity:1;visibility:visible;pointer-events:auto}
-  .osd-title{font-weight:700;font-size:15px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 8px #000}
-  .osd-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-  .osd .ctl{color:#dbeafe}
-  .osd .play{width:54px;height:54px}
-  .osd .play svg{width:26px;height:26px}
-  .osd-seek{flex:1;min-width:120px}
-  .osd-vol{width:90px;height:36px;cursor:pointer}
+  .viz-wrap:-webkit-full-screen.show-osd .osd{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+  .viz-wrap:fullscreen:not(.show-osd),
+  .viz-wrap:-webkit-full-screen:not(.show-osd){cursor:none}
+  @media (prefers-reduced-motion:reduce){.osd{transition:opacity .3s,visibility .3s;transform:none}}
+  .osd-inner{max-width:1020px;margin:0 auto}
+  .osd-title{font-weight:800;font-size:clamp(18px,2.8vw,26px);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 10px #000}
+  .osd-sub{color:#bcd7f5;font-size:13px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px #000}
+  .osd-seek-row{display:flex;align-items:center;gap:12px;margin-top:10px}
+  .osd-seek-row .time{color:#eaf2ff;font-size:14px;min-width:48px;text-shadow:0 1px 6px #000}
+  .osd-seek{flex:1;min-width:80px}
+  .osd-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .osd-transport{display:flex;align-items:center;gap:6px}
+  .osd-extras{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+  .osd .ctl{color:#eaf2ff;width:52px;height:52px}
+  .osd .ctl svg{width:28px;height:28px}
+  .osd .play{width:62px;height:62px}
+  .osd .play svg{width:30px;height:30px}
+  .osd-vol{width:96px;height:36px;cursor:pointer}
+  @media(max-width:640px){
+    .osd{padding-left:14px;padding-right:14px}
+    .osd-extras{margin-left:0}
+    .osd-vol{width:76px}
+  }
   .pill{
     min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--line2);
     background:rgba(56,189,248,.1);color:var(--accent3);font-size:13px;font-weight:700;
@@ -379,19 +400,28 @@
     <div class="viz-wrap" id="vizWrap">
       <canvas id="vizCanvas"></canvas>
       <div class="osd" id="osd">
-        <div class="osd-title" id="osdTitle">No track selected</div>
-        <div class="osd-row">
-          <button class="ctl" id="osdPrev" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
-          <button class="play" id="osdPlay" aria-label="Play / Pause"><svg id="osdPlayIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
-          <button class="ctl" id="osdNext" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
-          <span class="time" id="osdCur">0:00</span>
-          <input class="seek osd-seek" id="osdSeek" type="range" min="0" max="1000" value="0" aria-label="Seek" />
-          <span class="time" id="osdDur">0:00</span>
-          <input class="osd-vol" id="osdVolume" type="range" min="0" max="100" value="85" aria-label="Volume" />
-          <button class="pill" id="osdDisco" aria-pressed="false">Rainbow Disco</button>
-          <button class="pill on" id="osdBorder" aria-pressed="true">Rainbow Border</button>
-          <button class="pill" id="osdMode">Change style</button>
-          <button class="pill" id="osdExit">Exit fullscreen</button>
+        <div class="osd-inner">
+          <div class="osd-title" id="osdTitle">No track selected</div>
+          <div class="osd-sub" id="osdSub"></div>
+          <div class="osd-seek-row">
+            <span class="time" id="osdCur">0:00</span>
+            <input class="seek osd-seek" id="osdSeek" type="range" min="0" max="1000" value="0" aria-label="Seek" />
+            <span class="time" id="osdDur">0:00</span>
+          </div>
+          <div class="osd-row">
+            <div class="osd-transport">
+              <button class="ctl" id="osdPrev" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+              <button class="play" id="osdPlay" aria-label="Play / Pause"><svg id="osdPlayIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+              <button class="ctl" id="osdNext" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+            </div>
+            <div class="osd-extras">
+              <input class="osd-vol" id="osdVolume" type="range" min="0" max="100" value="85" aria-label="Volume" />
+              <button class="pill" id="osdDisco" aria-pressed="false">Rainbow Disco</button>
+              <button class="pill on" id="osdBorder" aria-pressed="true">Rainbow Border</button>
+              <button class="pill" id="osdMode">Change style</button>
+              <button class="pill" id="osdExit">Exit fullscreen</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1681,6 +1711,13 @@
       badge.hidden = true;
       $("nowInfo").textContent = t().nowInfoEmpty;
     }
+    $("osdSub").textContent = tr
+      ? (tr.ext.toUpperCase() + (dsdLabel(tr) ? " \u00B7 " + dsdLabel(tr) : "") +
+         " \u00B7 " + t().trackPos(currentIndex() + 1, tracks.length, fmtSize(tr.size)))
+      : "";
+    /* Flash the fullscreen overlay on a track change so the new
+       title and progress are seen even hands-free. */
+    if (typeof pokeOsd === "function" && typeof isFs === "function" && isFs()) pokeOsd();
     if ("mediaSession" in navigator && window.MediaMetadata){
       navigator.mediaSession.metadata = tr
         ? new MediaMetadata({ title: tr.name, album: "Local Music Player" }) : null;
@@ -1818,36 +1855,53 @@
     }
   });
 
-  /* Fullscreen + OSD */
-  var osdTimer = null;
+  /* Fullscreen + OSD: video-player style bottom overlay with the
+     song title, progress and transport. Mouse move / tap reveals
+     it; it auto-hides after a few idle seconds while playing, and
+     stays up while paused, hovered, or scrubbing. */
+  var osdTimer = null, osdHover = false;
+  function isFs(){
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
   function pokeOsd(){
+    if (!vizWrap) return;
     vizWrap.classList.add("show-osd");
     clearTimeout(osdTimer);
     osdTimer = setTimeout(function(){
-      if (document.fullscreenElement) vizWrap.classList.remove("show-osd");
-    }, 2600);
+      if (isFs() && !audio.paused && !osdHover && !seeking)
+        vizWrap.classList.remove("show-osd");
+    }, 4000);
   }
-  vizWrap.addEventListener("mousemove", pokeOsd);
+  vizWrap.addEventListener("pointermove", pokeOsd);
   vizWrap.addEventListener("touchstart", pokeOsd, { passive: true });
   vizWrap.addEventListener("click", function(e){
     if (e.target === canvas) pokeOsd();
   });
+  $("osd").addEventListener("pointerenter", function(){ osdHover = true; pokeOsd(); });
+  $("osd").addEventListener("pointerleave", function(){ osdHover = false; pokeOsd(); });
+  /* Pausing keeps the overlay up; resuming restarts the hide timer */
+  audio.addEventListener("play", pokeOsd);
+  audio.addEventListener("pause", pokeOsd);
 
   function goFullscreen(){
     if (!vizOn) return;
     var p = vizWrap.requestFullscreen ? vizWrap.requestFullscreen()
           : (vizWrap.webkitRequestFullscreen && vizWrap.webkitRequestFullscreen());
     if (p && p.catch) p.catch(function(){ toast(t().fsDenied); });
+    pokeOsd();
   }
   $("vizFsBtn").addEventListener("click", goFullscreen);
   $("osdExit").addEventListener("click", function(){
-    if (document.fullscreenElement) document.exitFullscreen();
+    if (document.exitFullscreen) document.exitFullscreen();
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
   });
-  document.addEventListener("fullscreenchange", function(){
+  function onFsChange(){
     setTimeout(resizeCanvas, 60);
     pokeOsd();
-    if (!document.fullscreenElement) vizWrap.classList.add("show-osd");
-  });
+    if (!isFs()) vizWrap.classList.add("show-osd");
+  }
+  document.addEventListener("fullscreenchange", onFsChange);
+  document.addEventListener("webkitfullscreenchange", onFsChange);
 
   function drawViz(){
     rafId = requestAnimationFrame(drawViz);
@@ -3327,23 +3381,6 @@
     var scoreW = ctx2d.measureText(scoreText).width + u * 0.07;
     hudPill(W - u * 0.045 - scoreW, hudY, scoreW, hudH);
     rainbowText(scoreText, W - u * 0.08, hudY + hudH / 2, u * 0.042, "right");
-
-    /* smoke meter, bottom left */
-    var meterW = Math.min(W * 0.26, u * 0.55), meterY = H - u * 0.075;
-    hudPill(u * 0.045, meterY - hudH / 2, meterW + u * 0.31, hudH);
-    ctx2d.font = "900 " + Math.round(u * 0.034) + "px 'Courier New', monospace";
-    ctx2d.textAlign = "left"; ctx2d.textBaseline = "middle";
-    ctx2d.fillStyle = "rgba(255,255,255,.95)";
-    ctx2d.fillText("SMOKE", u * 0.075, meterY);
-    var barX = u * 0.265;
-    roundRect(barX, meterY - u * 0.013, meterW, u * 0.026, u * 0.013);
-    ctx2d.fillStyle = "rgba(255,255,255,.25)"; ctx2d.fill();
-    if (energy > 0.02){
-      var mg = ctx2d.createLinearGradient(barX, 0, barX + meterW, 0);
-      for (var ms = 0; ms <= 6; ms++) mg.addColorStop(ms / 6, "hsl(" + ((hueShift + ms * 60) % 360) + ",100%,64%)");
-      roundRect(barX, meterY - u * 0.013, Math.max(u * 0.026, meterW * energy), u * 0.026, u * 0.013);
-      ctx2d.fillStyle = mg; ctx2d.fill();
-    }
 
     /* --- radar: the whole random layout, like the original --- */
     var radarW = Math.min(W * 0.3, u * 0.52), radarH = radarW * g.rows / g.cols;
