@@ -300,7 +300,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 1.1">· v1.1</span>
+    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 1.2">· v1.2</span>
   </footer>
 </main>
 
@@ -538,11 +538,14 @@ var GD = (function () {
 
   function buildSide(sideIndex, files, hidden) {
     /* files: [{type, bytes}] already wrapped; doctor file first on side A.
-       Prefix byte 3 = 0x80 | total file pairs (hidden one included).
+       Prefix is always 00 00, then byte 3 = 0x80 | total file pairs
+       (hidden one included). The side marker lives only in the
+       disk-info block; a non-zero prefix makes loaders reject the
+       whole set as an unrecognised file type.
        File-amount block counts only the visible files. */
     var pairs = files.length + (hidden ? 1 : 0);
     var parts = [];
-    parts.push(new Uint8Array([sideIndex, sideIndex, 0x80 | pairs]));
+    parts.push(new Uint8Array([0x00, 0x00, 0x80 | pairs]));
     parts.push(new Uint8Array(diskInfoBlock(sideIndex)));
     parts.push(new Uint8Array([0x02, files.length, 0x00, 0x00]));
     files.forEach(function (f) { parts.push(f); });
@@ -943,7 +946,7 @@ var GD = (function () {
   function formatHtml() {
     if (lang === "zh") return '' +
     '<p>每一面碟係一個檔案（<code>.A</code>、<code>.B</code>、<code>.C</code>……），入面係磁碟格式嘅一串 block，全部用公式計出嚟，唔係抄範本。遊戲資料原封不動抄入去，唔改任何 code；點樣運行係靠博士自己嘅 mode 模擬。</p>' +
-    '<p><b>Prefix（頭 3 bytes）：</b><code>[面, 面, 0x80 | 檔案對數]</code>。第一面係 <code>00 00</code>，第二面 <code>01 01</code>，如此類推。第三個 byte 係 <code>0x80</code> 加嗰面實際有幾多對檔案（連隱藏檔案都計），例如四對就係 <code>0x84</code>。</p>' +
+    '<p><b>Prefix（頭 3 bytes）：</b><code>[00, 00, 0x80 | 檔案對數]</code>。頭兩個 byte 永遠係零，邊一面都一樣；面編號（side marker）只係寫喺下面 disk info block 入面。第三個 byte 係 <code>0x80</code> 加嗰面實際有幾多對檔案（連隱藏檔案都計），例如四對就係 <code>0x84</code>。頭兩個 byte 唔係零嘅話，讀碟嗰邊會成套拒收，報唔認得檔案類型。</p>' +
     '<p><b>Disk info block（58 bytes）：</b><code>0x01</code>、固定嘅 14-byte 識別字串、<code>0xFF</code>、5-byte catalogue 欄位、兩個面編號 byte，其餘補零，最後兩個 CRC byte 永遠係 <code>00 00</code>。Catalogue 係固定大細，寫咩都唔會改變檔案長度；呢個頁面寫 <code>MUSE</code> 做簽名，將來拆返個檔出嚟就知係邊度整。舊檔案可能見到其他 catalogue 字串，嗰啲係以前整檔嗰陣留低嘅。</p>' +
     '<p><b>File amount block（4 bytes）：</b><code>02, 檔案數, 00, 00</code>。呢度嘅檔案數唔計隱藏檔案，所以可以同 prefix 嗰個數差一。</p>' +
     '<p><b>每個檔案：</b>header block <code>03, 00, 00, "CARDGAME", 載入地址 0x4FFF（little-endian）, 大細（little-endian）, 類型, CRC 00 00</code>，跟住 data block <code>04</code> 加資料本身，最後 CRC <code>00 00</code>。類型 <code>0</code> 係 PRG，<code>1</code> 係 CHR。一面碟以最後一個檔案嘅 CRC 結尾，冇額外結束標記。</p>' +
@@ -963,7 +966,7 @@ var GD = (function () {
     '<p><b>未驗證嘅部分：</b>Mapper 3、66、87 嘅 mirroring bit 係咪同 Mapper 0、2 同一個意思，未有人喺真機驗證過，呢度用同一條式推。Mapper 70 / 152 同 180 係跟裝置 mode 定義新加嘅，同樣未經真機驗證。冇對應設定嘅組合，頁面會畀幾個估計版本你撞；試完拖返個 <code>.A</code> 入嚟回報，下載 CSV 收集返嚟，邊啲組合真係得就可以寫返入已知設定，唔使後人再撞過。</p>';
     return '' +
     '<p>Each disk side is one file (<code>.A</code>, <code>.B</code>, <code>.C</code>, …) holding a chain of disk-format blocks, all computed by formula rather than copied from a template. The game data is copied byte for byte with no code changes; how it runs is up to the Doctor’s own mode emulation.</p>' +
-    '<p><b>Prefix (first 3 bytes):</b> <code>[side, side, 0x80 | file pairs]</code>. Side A starts <code>00 00</code>, side B <code>01 01</code>, and so on. The third byte is <code>0x80</code> plus the number of file pairs on that side, hidden file included — four pairs give <code>0x84</code>.</p>' +
+    '<p><b>Prefix (first 3 bytes):</b> <code>[00, 00, 0x80 | file pairs]</code>. The first two bytes are always zero on every side; the side marker lives only inside the disk info block below. The third byte is <code>0x80</code> plus the number of file pairs on that side, hidden file included — four pairs give <code>0x84</code>. A non-zero prefix makes the loader reject the whole set as an unrecognised file type.</p>' +
     '<p><b>Disk info block (58 bytes):</b> <code>0x01</code>, a fixed 14-byte identifier string, <code>0xFF</code>, a 5-byte catalogue field, two side-number bytes, zero padding, and a CRC field that is always <code>00 00</code> in observed files. The catalogue field is fixed-size, so its contents never change the file length; this page writes <code>MUSE</code> as a signature, so a file can be traced back to where it was made. Older files may carry other catalogue strings left by whoever made them.</p>' +
     '<p><b>File amount block (4 bytes):</b> <code>02, count, 00, 00</code>. This count excludes the hidden file, so it can differ from the prefix count by one.</p>' +
     '<p><b>Each file:</b> a header block <code>03, 00, 00, "CARDGAME", load address 0x4FFF (little-endian), size (little-endian), type, CRC 00 00</code>, then a data block <code>04</code> plus the data itself, ending with CRC <code>00 00</code>. Type <code>0</code> is PRG, type <code>1</code> is CHR. A side ends with the last file’s CRC; there is no extra end marker.</p>' +
