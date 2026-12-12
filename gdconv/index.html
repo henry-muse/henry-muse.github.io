@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>gdconv</title>
+<style>
+  :root{
+    --bg:#fbfbfd; --card:#f5f5f7; --card2:#ffffff; --ink:#1d1d1f; --sub:#6e6e73;
+    --line:#d2d2d7; --blue:#0071e3; --blue-hover:#0077ed; --green:#248a3d;
+    --amber:#b25000; --red:#d70015; --switch-off:#e9e9ea;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000000; --card:#1c1c1e; --card2:#1c1c1e; --ink:#f5f5f7; --sub:#a1a1a6;
+      --line:#424245; --blue:#2997ff; --blue-hover:#409cff; --green:#30d158;
+      --amber:#ff9f0a; --red:#ff453a; --switch-off:#39393d;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    -webkit-font-smoothing:antialiased;
+  }
+  main{max-width:860px;margin:0 auto;padding:56px 24px 40px}
+  .langbar{display:flex;justify-content:flex-end;margin-bottom:8px}
+  .segmented{display:inline-flex;background:var(--card);border-radius:999px;padding:3px}
+  .segmented button{
+    border:0;background:transparent;color:var(--sub);font:inherit;font-size:14px;
+    padding:7px 16px;border-radius:999px;cursor:pointer;min-height:36px;
+  }
+  .segmented button[aria-pressed="true"]{background:var(--card2);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  h1{font-size:clamp(52px,9vw,84px);line-height:1.02;letter-spacing:-.02em;font-weight:700;text-align:center;margin:24px 0 14px}
+  .tagline{text-align:center;color:var(--sub);font-size:clamp(19px,3.4vw,26px);line-height:1.35;margin:0 auto 44px;max-width:620px;font-weight:500}
+  .dropzone{
+    background:var(--card);border-radius:28px;padding:56px 28px;text-align:center;cursor:pointer;
+    border:2px solid transparent;transition:border-color .2s,background .2s;
+  }
+  .dropzone:hover{border-color:var(--line)}
+  .dropzone.drag{border-color:var(--blue)}
+  .dropzone svg{width:54px;height:54px;stroke:var(--blue)}
+  .dropzone .big{font-size:22px;font-weight:600;margin:18px 0 6px}
+  .dropzone .small{color:var(--sub);font-size:15px;margin:0}
+  .status{margin-top:26px;text-align:center;font-size:16px;line-height:1.55;min-height:24px}
+  .status .fname{font-weight:600;word-break:break-all}
+  .status .detail{color:var(--sub)}
+  .status .warn{color:var(--amber);font-weight:600}
+  .status .err{color:var(--red);font-weight:600}
+  .actions{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+  .btn{
+    border:0;border-radius:999px;background:var(--blue);color:#fff;font:inherit;
+    font-size:17px;font-weight:600;padding:13px 30px;cursor:pointer;min-height:48px;
+  }
+  .btn:hover:not(:disabled){background:var(--blue-hover)}
+  .btn:disabled{opacity:.35;cursor:default}
+  .btn.secondary{background:var(--card);color:var(--blue)}
+  .btn.secondary:hover:not(:disabled){background:var(--card);text-decoration:underline}
+  .report-card{
+    display:none;margin-top:34px;background:var(--card);border-radius:24px;padding:28px;
+  }
+  .report-card.show{display:block}
+  .report-card h2{font-size:22px;margin:0 0 6px;letter-spacing:-.01em}
+  .report-card p{color:var(--sub);margin:0 0 18px;line-height:1.55}
+  .report-card .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+  .note-input{
+    width:100%;font:inherit;font-size:16px;padding:12px 16px;border-radius:14px;
+    border:1px solid var(--line);background:var(--card2);color:var(--ink);margin-bottom:16px;min-height:48px;
+  }
+  .advanced-head{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    margin-top:64px;padding-top:28px;border-top:1px solid var(--line);
+  }
+  .advanced-head .t{font-size:21px;font-weight:600}
+  .advanced-head .d{color:var(--sub);font-size:14px;margin-top:3px}
+  .switch{flex:none;display:inline-flex}
+  .switch input{
+    -webkit-appearance:none;appearance:none;position:relative;flex:none;
+    width:56px;height:34px;margin:0;border-radius:999px;background:var(--switch-off);
+    cursor:pointer;transition:background .25s;border:0;
+  }
+  .switch input::after{
+    content:"";position:absolute;top:2px;left:2px;width:30px;height:30px;border-radius:50%;
+    background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .25s;
+  }
+  .switch input:checked{background:#34c759}
+  .switch input:checked::after{transform:translateX(22px)}
+  .switch input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  #advanced{display:none;padding-bottom:8px}
+  #advanced.show{display:block}
+  section.block{margin-top:52px}
+  section.block > h2{font-size:30px;letter-spacing:-.015em;margin:0 0 8px}
+  section.block > .lede{color:var(--sub);font-size:16px;line-height:1.6;margin:0 0 22px;max-width:680px}
+  .rows{background:var(--card);border-radius:20px;padding:6px 22px}
+  .row{display:flex;justify-content:space-between;gap:24px;padding:14px 0;border-bottom:1px solid var(--line);font-size:16px}
+  .row:last-child{border-bottom:0}
+  .row .k{color:var(--sub)}
+  .row .v{font-weight:600;text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;word-break:break-all}
+  .empty{color:var(--sub);font-size:16px;background:var(--card);border-radius:20px;padding:22px;line-height:1.6}
+  .candidate{
+    display:flex;gap:14px;align-items:flex-start;background:var(--card);border-radius:20px;
+    padding:18px 20px;margin-bottom:12px;cursor:pointer;border:2px solid transparent;
+  }
+  .candidate:has(input:checked){border-color:var(--blue)}
+  .candidate input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--blue);flex:none}
+  .candidate .ct{font-weight:600;font-size:17px}
+  .candidate .cd{color:var(--sub);font-size:14.5px;line-height:1.55;margin-top:3px}
+  .badge{
+    display:inline-block;font-size:12.5px;font-weight:700;border-radius:999px;
+    padding:2.5px 10px;vertical-align:2px;margin-left:8px;
+  }
+  .badge.known{background:rgba(52,199,89,.16);color:var(--green)}
+  .badge.padded{background:rgba(255,159,10,.18);color:var(--amber)}
+  .badge.guess{background:rgba(255,69,58,.14);color:var(--red)}
+  .overrides{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:20px}
+  .field label{display:block;color:var(--sub);font-size:14px;margin-bottom:7px;font-weight:600}
+  .field select,.field input{
+    width:100%;font:inherit;font-size:16px;padding:11px 14px;border-radius:13px;min-height:48px;
+    border:1px solid var(--line);background:var(--card2);color:var(--ink);
+  }
+  .prose{font-size:16.5px;line-height:1.75;max-width:720px}
+  .prose p{margin:0 0 16px}
+  .prose code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14.5px;background:var(--card);padding:2px 7px;border-radius:7px;overflow-wrap:anywhere}
+  .tablewrap{background:var(--card);border-radius:20px;padding:8px 22px;margin:20px 0}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th{color:var(--sub);font-weight:600;text-align:left;padding:12px 10px 10px 0}
+  td{padding:11px 10px 11px 0;border-top:1px solid var(--line);vertical-align:top;line-height:1.45}
+  td.mono,th.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px}
+  .records{font-size:14.5px}
+  .records td{word-break:break-word}
+  .mini-drop{
+    background:var(--card);border-radius:20px;padding:30px 24px;text-align:center;cursor:pointer;
+    border:2px solid transparent;font-size:16px;font-weight:600;
+  }
+  .mini-drop.drag{border-color:var(--blue)}
+  .mini-drop .small{display:block;color:var(--sub);font-weight:400;font-size:14px;margin-top:5px}
+  body.modal-open{overflow:hidden}
+  .disclaimer-backdrop{
+    position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:rgba(0,0,0,.42);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    animation:backdrop-in .25s ease;
+  }
+  .disclaimer-backdrop[hidden]{display:none}
+  .disclaimer-backdrop.closing{opacity:0;transition:opacity .2s ease}
+  .disclaimer-sheet{
+    background:var(--card2);border-radius:28px;width:100%;max-width:640px;
+    max-height:min(760px,calc(100dvh - 40px));display:flex;flex-direction:column;
+    box-shadow:0 24px 70px rgba(0,0,0,.35);text-align:left;
+    animation:sheet-in .32s cubic-bezier(.32,.72,0,1);
+  }
+  .disclaimer-body{overflow-y:auto;padding:34px 34px 6px;-webkit-overflow-scrolling:touch}
+  .disclaimer-body:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:28px 28px 0 0}
+  .disclaimer-body h2{font-size:22px;margin:0 0 16px;letter-spacing:.01em}
+  .disclaimer-body p{margin:0 0 16px;font-size:16.5px;line-height:1.75;font-weight:500}
+  .disclaimer-body p:last-child{margin-bottom:0}
+  .disclaimer-actions{
+    padding:20px 34px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  .disclaimer-actions .btn{width:100%}
+  @keyframes backdrop-in{from{opacity:0}}
+  @keyframes sheet-in{from{opacity:0;transform:translateY(18px) scale(.98)}}
+  .footer-link{
+    border:0;background:none;color:var(--blue);font:inherit;font-size:14px;
+    padding:6px 8px;cursor:pointer;min-height:36px;
+  }
+  .footer-link:hover{text-decoration:underline}
+  footer{
+    margin-top:72px;padding-top:26px;border-top:1px solid var(--line);
+    color:var(--sub);font-size:14px;line-height:1.7;text-align:center;
+  }
+  @media (max-width:560px){
+    main{padding:36px 18px 32px}
+    .dropzone{padding:42px 20px;border-radius:24px}
+    .row{flex-direction:column;gap:2px}
+    .row .v{text-align:left}
+    .disclaimer-backdrop{padding:14px}
+    .disclaimer-sheet{border-radius:24px;max-height:calc(100dvh - 28px)}
+    .disclaimer-body{padding:26px 24px 4px}
+    .disclaimer-actions{padding:16px 24px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    .tablewrap{padding:4px 14px}
+    table{font-size:13.5px}
+    th,td{padding-right:6px;overflow-wrap:anywhere}
+    td.mono,th.mono{font-size:12.5px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none !important}
+    .disclaimer-backdrop,.disclaimer-sheet{animation:none}
+  }
+</style>
+</head>
+<body class="modal-open">
+<main>
+  <div class="langbar">
+    <div class="segmented" role="group" aria-label="Language">
+      <button type="button" id="langZh" aria-pressed="true">廣東話</button>
+      <button type="button" id="langEn" aria-pressed="false">English</button>
+    </div>
+  </div>
+
+  <h1>gdconv</h1>
+  <p class="tagline" data-i18n="tagline"></p>
+
+  <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Choose a .nes file">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+    </svg>
+    <p class="big" data-i18n="dropBig"></p>
+    <p class="small" data-i18n="dropSmall"></p>
+    <input type="file" id="fileInput" accept=".nes,.a,.b,.c,.d,.csv" hidden />
+  </div>
+
+  <div class="status" id="status" aria-live="polite"></div>
+
+  <div class="actions">
+    <button type="button" class="btn" id="convertBtn" disabled data-i18n="convert"></button>
+  </div>
+
+  <div class="report-card" id="reportCard">
+    <h2 data-i18n="reportTitle"></h2>
+    <p id="reportSummary"></p>
+    <input class="note-input" id="reportNote" type="text" />
+    <div class="actions" style="justify-content:flex-start;margin-top:0">
+      <button type="button" class="btn" id="reportYes" data-i18n="reportYes"></button>
+      <button type="button" class="btn secondary" id="reportNo" data-i18n="reportNo"></button>
+    </div>
+  </div>
+
+  <div class="advanced-head">
+    <div>
+      <div class="t" data-i18n="advTitle"></div>
+      <div class="d" data-i18n="advDesc"></div>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="advToggle" aria-label="進階 Advanced" />
+    </label>
+  </div>
+
+  <div id="advanced">
+    <section class="block">
+      <h2 data-i18n="infoTitle"></h2>
+      <p class="lede" data-i18n="infoLede"></p>
+      <div id="fileInfo"></div>
+    </section>
+
+    <section class="block">
+      <h2 data-i18n="candTitle"></h2>
+      <p class="lede" data-i18n="candLede"></p>
+      <div id="candidates"></div>
+      <div class="overrides">
+        <div class="field">
+          <label for="ovMirror" data-i18n="ovMirror"></label>
+          <select id="ovMirror">
+            <option value="auto" data-i18n="ovAuto"></option>
+            <option value="vertical" data-i18n="ovVertical"></option>
+            <option value="horizontal" data-i18n="ovHorizontal"></option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ovHidden" data-i18n="ovHidden"></label>
+          <select id="ovHidden">
+            <option value="auto" data-i18n="ovAuto"></option>
+            <option value="on" data-i18n="ovOn"></option>
+            <option value="off" data-i18n="ovOff"></option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ovMode" data-i18n="ovMode"></label>
+          <input id="ovMode" type="text" inputmode="text" placeholder="E0" maxlength="2" autocomplete="off" />
+        </div>
+      </div>
+      <div class="actions" style="justify-content:flex-start">
+        <button type="button" class="btn secondary" id="downloadAllBtn" disabled data-i18n="downloadAll"></button>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2 data-i18n="reportSectionTitle"></h2>
+      <p class="lede" data-i18n="reportSectionLede"></p>
+      <div class="mini-drop" id="reportDrop" role="button" tabindex="0">
+        <span data-i18n="reportDropBig"></span>
+        <span class="small" data-i18n="reportDropSmall"></span>
+        <input type="file" id="reportInput" accept=".a,.b,.c,.d,.csv" hidden />
+      </div>
+      <div id="recordsArea" style="margin-top:22px"></div>
+      <div class="actions" style="justify-content:flex-start">
+        <button type="button" class="btn secondary" id="downloadCsvBtn" disabled data-i18n="downloadCsv"></button>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2 data-i18n="formatTitle"></h2>
+      <div class="prose" id="formatProse"></div>
+    </section>
+  </div>
+
+  <footer>
+    gdconv · MUSE<br />
+    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button>
+  </footer>
+</main>
+
+<div class="disclaimer-backdrop" id="disclaimerBackdrop">
+  <div class="disclaimer-sheet" role="dialog" aria-modal="true" aria-labelledby="disclaimerTitle">
+    <div class="disclaimer-body" id="disclaimerBody" tabindex="0">
+      <h2 id="disclaimerTitle">免責聲明 · Disclaimer</h2>
+      <p>本頁同「博士」、任天堂，以及任何翻版／盜版活動<b>無關</b>，亦無任何隸屬關係。本頁<b>唔支持盜版</b>，純粹作研究用途，<b>嚴禁用嚟盈利</b>。只可以轉換<b>自己合法擁有／自己抽取</b>嘅檔案，唔好用喺未經授權嘅內容上面。所有檔案都係由用戶自己提供；本頁唔會提供、唔會儲存任何檔案，轉換完全喺用戶部機本地進行。</p>
+      <p>This page is <b>not affiliated</b> with “Doctor”, Nintendo, or any piracy-related activity. This page <b>does not support piracy</b>, is for research purposes only, and <b>must not be used for profit</b>. Only convert files you <b>legally own or extracted yourself</b>; do not use this page on unauthorised content. All files are provided by the user; this page does not provide or store any files, and conversion happens entirely on the user’s own device.</p>
+    </div>
+    <div class="disclaimer-actions">
+      <button type="button" class="btn" id="disclaimerAgree">同意 · I agree</button>
+    </div>
+  </div>
+</div>
+<script>
+/*CORE-START*/
+/* gdconv core: formula-driven conversion. No donor templates.
+   Every byte below is computed from the rules documented in the
+   advanced section of the page. */
+var GD = (function () {
+  "use strict";
+  var CATALOGUE = "MUSE";           // signature written into every output
+  var CHUNK = 0x8000;               // 32 KB per file block on a side
+  var LOAD_ADDR = 0x4FFF;           // load address field of every file
+
+  function ascii(s) {
+    var out = [];
+    for (var i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 0x7F);
+    return out;
+  }
+  function hex2(n) { return ("0" + (n & 0xFF).toString(16).toUpperCase()).slice(-2); }
+
+  /* ---------- parse a .nes ROM ---------- */
+  function parseRom(bytes) {
+    if (bytes.length < 16 || bytes[0] !== 0x4E || bytes[1] !== 0x45 ||
+        bytes[2] !== 0x53 || bytes[3] !== 0x1A) {
+      throw { code: "notRom" };
+    }
+    var flags6 = bytes[6], flags7 = bytes[7];
+    var nes2 = (flags7 & 0x0C) === 0x08;
+    var prgUnits = bytes[4], chrUnits = bytes[5];
+    if (nes2) {
+      prgUnits |= (bytes[9] & 0x0F) << 8;
+      chrUnits |= (bytes[9] & 0xF0) << 4;
+    }
+    var prgSize = prgUnits * 16384;
+    var chrSize = chrUnits * 8192;
+    var trainer = (flags6 & 0x04) !== 0;
+    var offset = 16 + (trainer ? 512 : 0);
+    if (bytes.length < offset + prgSize) throw { code: "truncated" };
+    var prg = bytes.subarray(offset, offset + prgSize);
+    var chrAvail = Math.max(0, Math.min(chrSize, bytes.length - offset - prgSize));
+    var chr = bytes.subarray(offset + prgSize, offset + prgSize + chrAvail);
+    return {
+      mapper: ((flags7 & 0xF0) | (flags6 >> 4)) + (nes2 ? ((bytes[8] & 0x0F) << 8) : 0),
+      prgKB: prgSize / 1024,
+      chrKB: chrSize / 1024,
+      prg: prg,
+      chr: chr,
+      chrTruncated: chrAvail < chrSize,
+      mirroring: (flags6 & 0x01) ? "vertical" : "horizontal",
+      fourScreen: (flags6 & 0x08) !== 0,
+      battery: (flags6 & 0x02) !== 0,
+      trainer: trainer,
+      nes2: nes2
+    };
+  }
+
+  /* ---------- configuration families ----------
+     modeBase: mode byte with the mirroring bit (bit 4) cleared.
+     Bit 4 set = horizontal, clear = vertical (observed on the
+     Mapper 0 and Mapper 2 families; applied to all families). */
+  var FAMILIES = [
+    { base: 0xE0, prgKB: 32,  chrKB: 8,  hidden: true,  chrOwnSide: false },
+    { base: 0xC0, prgKB: 32,  chrKB: 16, hidden: true,  chrOwnSide: false },
+    { base: 0xA0, prgKB: 32,  chrKB: 32, hidden: false, chrOwnSide: false },
+    { base: 0x00, prgKB: 128, chrKB: 0,  hidden: false, chrOwnSide: false },
+    { base: 0x20, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false },
+    { base: 0x80, prgKB: 128, chrKB: 32, hidden: false, chrOwnSide: true }
+  ];
+
+  /* Exactly-observed combinations (mapper, PRG KB, CHR KB). */
+  var KNOWN = [
+    { mapper: 0,  prgKB: 16,  chrKB: 8,  fam: 0 },
+    { mapper: 0,  prgKB: 32,  chrKB: 8,  fam: 0 },
+    { mapper: 2,  prgKB: 128, chrKB: 0,  fam: 3 },
+    { mapper: 2,  prgKB: 256, chrKB: 0,  fam: 4 },
+    { mapper: 3,  prgKB: 32,  chrKB: 16, fam: 1 },
+    { mapper: 3,  prgKB: 32,  chrKB: 32, fam: 2 },
+    { mapper: 66, prgKB: 128, chrKB: 32, fam: 5 },
+    /* Mapper 87 observed without the hidden file, unlike Mapper 3. */
+    { mapper: 87, prgKB: 16,  chrKB: 16, fam: 1, hidden: false }
+  ];
+
+  function candidateFromFamily(fam, confidence, extra) {
+    var c = {
+      confidence: confidence,
+      modeBase: fam.base,
+      prgKB: fam.prgKB,
+      chrKB: fam.chrKB,
+      hidden: fam.hidden,
+      chrOwnSide: fam.chrOwnSide,
+      mirrorFlip: false,
+      pad: "duplicate"
+    };
+    if (extra) for (var k in extra) c[k] = extra[k];
+    return c;
+  }
+
+  /* Ordered list of ways to try: known first, then padded fits,
+     then guesses, then mirror/hidden variants of the best guess. */
+  function planCandidates(rom) {
+    var out = [], seen = {};
+    function push(c) {
+      var key = [c.modeBase, c.prgKB, c.chrKB, c.hidden, c.mirrorFlip, c.pad].join("/");
+      if (seen[key]) return;
+      seen[key] = true;
+      c.id = "V" + (out.length + 1);
+      out.push(c);
+    }
+    var i, fam;
+    for (i = 0; i < KNOWN.length; i++) {
+      var k = KNOWN[i];
+      if (k.mapper === rom.mapper && k.prgKB === rom.prgKB && k.chrKB === rom.chrKB) {
+        push(candidateFromFamily(FAMILIES[k.fam], "known",
+          k.hidden === undefined ? null : { hidden: k.hidden }));
+      }
+    }
+    /* Same mapper, smaller ROM padded up to a known family shape. */
+    var mapperFamilies = { 0: [0], 2: [3, 4], 3: [1, 2], 66: [5], 87: [1, 2] };
+    var mf = mapperFamilies[rom.mapper] || [];
+    for (i = 0; i < mf.length; i++) {
+      fam = FAMILIES[mf[i]];
+      if (rom.prgKB <= fam.prgKB && rom.chrKB <= fam.chrKB &&
+          (rom.prgKB < fam.prgKB || rom.chrKB < fam.chrKB)) {
+        push(candidateFromFamily(fam, "padded",
+          rom.mapper === 87 ? { hidden: false } : null));
+      }
+    }
+    /* Any mapper: smallest family shape that can hold the ROM. */
+    var fits = FAMILIES.filter(function (f) {
+      return rom.prgKB <= f.prgKB && rom.chrKB <= f.chrKB;
+    }).sort(function (a, b) {
+      return (a.prgKB + a.chrKB) - (b.prgKB + b.chrKB);
+    });
+    for (i = 0; i < fits.length; i++) {
+      push(candidateFromFamily(fits[i], out.length && out[0].confidence !== "guess" ? "guess" : "guess"));
+    }
+    /* Bigger than every known shape: keep the full size, guess the
+       family from whether CHR data exists. */
+    if (!fits.length) {
+      var prgKB = Math.ceil(rom.prgKB / 32) * 32;
+      var chrKB = rom.chrKB ? Math.ceil(rom.chrKB / 32) * 32 : 0;
+      push({
+        confidence: "guess",
+        modeBase: chrKB ? 0x80 : 0x20,
+        prgKB: prgKB, chrKB: chrKB, hidden: false,
+        chrOwnSide: chrKB > 0, mirrorFlip: false, pad: "duplicate"
+      });
+    }
+    /* Variants worth trying on real hardware when nothing is known. */
+    if (out.length && out[0].confidence !== "known") {
+      var best = out[0];
+      var flip = JSON.parse(JSON.stringify(best)); flip.mirrorFlip = true; push(flip);
+      var hid = JSON.parse(JSON.stringify(best)); hid.hidden = !best.hidden; push(hid);
+      var zero = JSON.parse(JSON.stringify(best)); zero.pad = "zero"; push(zero);
+    }
+    return out.slice(0, 8);
+  }
+
+  /* ---------- byte builders (the formula) ---------- */
+  function padTo(data, targetBytes, method) {
+    var out = new Uint8Array(targetBytes);
+    if (!data.length) return out;
+    if (method === "zero") {
+      out.set(data.subarray(0, Math.min(data.length, targetBytes)));
+    } else { /* duplicate: repeat the ROM the way unconnected
+                address lines mirror a smaller chip */
+      var pos = 0;
+      while (pos < targetBytes) {
+        var n = Math.min(data.length, targetBytes - pos);
+        out.set(data.subarray(0, n), pos);
+        pos += n;
+      }
+    }
+    return out;
+  }
+
+  function diskInfoBlock(sideIndex) {
+    var b = [0x01].concat(ascii("*NINTENDO-HVC*"), [0xFF],
+      ascii(CATALOGUE), [0x00, sideIndex, sideIndex]);
+    while (b.length < 56) b.push(0x00);
+    b.push(0x00, 0x00); /* CRC field, always zero in observed files */
+    return b;
+  }
+
+  function fileBlocks(type, data) {
+    var head = [0x03, 0x00, 0x00].concat(ascii("CARDGAME"),
+      [LOAD_ADDR & 0xFF, LOAD_ADDR >> 8,
+       data.length & 0xFF, (data.length >> 8) & 0xFF, type, 0x00, 0x00, 0x04]);
+    var out = new Uint8Array(head.length + data.length + 2);
+    out.set(head, 0);
+    out.set(data, head.length);
+    /* trailing CRC stays 00 00 */
+    return out;
+  }
+
+  function doctorFile(modeByte) {
+    var data = new Uint8Array([0x80, modeByte].concat(ascii(CATALOGUE), [0x00, 0x00]));
+    return fileBlocks(0x00, data);
+  }
+
+  function buildSide(sideIndex, files, hidden) {
+    /* files: [{type, bytes}] already wrapped; doctor file first on side A.
+       Prefix byte 3 = 0x80 | total file pairs (hidden one included).
+       File-amount block counts only the visible files. */
+    var pairs = files.length + (hidden ? 1 : 0);
+    var parts = [];
+    parts.push(new Uint8Array([sideIndex, sideIndex, 0x80 | pairs]));
+    parts.push(new Uint8Array(diskInfoBlock(sideIndex)));
+    parts.push(new Uint8Array([0x02, files.length, 0x00, 0x00]));
+    files.forEach(function (f) { parts.push(f); });
+    if (hidden) parts.push(fileBlocks(0x00, new Uint8Array([0x00])));
+    /* No end marker: a side ends with the last file's CRC field. */
+    var total = parts.reduce(function (s, p) { return s + p.length; }, 0);
+    var out = new Uint8Array(total), pos = 0;
+    parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+    return out;
+  }
+
+  function modeByteFor(rom, cand, overrides) {
+    if (overrides && overrides.mode !== null && overrides.mode !== undefined) {
+      return overrides.mode & 0xFF;
+    }
+    var mirroring = (overrides && overrides.mirroring) || rom.mirroring;
+    if (cand.mirrorFlip) mirroring = mirroring === "horizontal" ? "vertical" : "horizontal";
+    return (cand.modeBase & ~0x10) | (mirroring === "horizontal" ? 0x10 : 0x00);
+  }
+
+  /* Returns [{letter, bytes, prefix}] plus the mode byte used. */
+  function convert(rom, cand, overrides) {
+    overrides = overrides || {};
+    var mode = modeByteFor(rom, cand, overrides);
+    var hidden = overrides.hidden === undefined || overrides.hidden === null
+      ? cand.hidden : overrides.hidden;
+    var prg = padTo(rom.prg, cand.prgKB * 1024, cand.pad);
+    var chr = cand.chrKB ? padTo(rom.chr, cand.chrKB * 1024, cand.pad) : new Uint8Array(0);
+
+    function chunks(data) {
+      var list = [];
+      for (var i = 0; i < data.length; i += CHUNK) {
+        list.push(data.subarray(i, Math.min(i + CHUNK, data.length)));
+      }
+      return list;
+    }
+    var prgChunks = chunks(prg);
+    var chrChunks = chunks(chr);
+
+    /* Group files into sides: two 32 KB PRG files per side; CHR
+       either rides on the single PRG side or gets its own side(s). */
+    var sideFiles = [];
+    if (prgChunks.length === 1 && !cand.chrOwnSide && chrChunks.length <= 1) {
+      var only = [fileBlocks(0x00, prgChunks[0])];
+      if (chrChunks.length) only.push(fileBlocks(0x01, chrChunks[0]));
+      sideFiles.push(only);
+    } else {
+      for (var i = 0; i < prgChunks.length; i += 2) {
+        var side = [fileBlocks(0x00, prgChunks[i])];
+        if (prgChunks[i + 1]) side.push(fileBlocks(0x00, prgChunks[i + 1]));
+        sideFiles.push(side);
+      }
+      chrChunks.forEach(function (c) { sideFiles.push([fileBlocks(0x01, c)]); });
+    }
+
+    var sides = sideFiles.map(function (files, idx) {
+      var withDoctor = idx === 0 ? [doctorFile(mode)].concat(files) : files;
+      var useHidden = idx === 0 && hidden;
+      var bytes = buildSide(idx, withDoctor, useHidden);
+      return {
+        letter: String.fromCharCode(65 + idx),
+        bytes: bytes,
+        prefix: hex2(bytes[2]),
+        fileCount: withDoctor.length + (useHidden ? 1 : 0)
+      };
+    });
+    return { mode: mode, hidden: hidden, sides: sides };
+  }
+
+  /* ---------- read back a side file (for hardware reports) ---------- */
+  function parseSide(bytes) {
+    if (bytes.length < 65) throw { code: "notSide" };
+    var magic = "";
+    for (var i = 4; i < 18; i++) magic += String.fromCharCode(bytes[i]);
+    if (magic !== "*NINTENDO-HVC*" || bytes[3] !== 0x01) throw { code: "notSide" };
+    function text(off, len) {
+      var s = "";
+      for (var j = 0; j < len; j++) {
+        var c = bytes[off + j];
+        if (c === 0) break;
+        s += String.fromCharCode(c);
+      }
+      return s;
+    }
+    var info = {
+      prefix: hex2(bytes[2]),
+      sideIndex: bytes[24],
+      catalogue: text(19, 5),
+      amount: bytes[62],
+      files: [],
+      doctor: null
+    };
+    var pos = 65;
+    while (pos + 19 <= bytes.length && bytes[pos] === 0x03) {
+      var size = bytes[pos + 13] | (bytes[pos + 14] << 8);
+      var type = bytes[pos + 15];
+      var dataStart = pos + 19;
+      if (bytes[pos + 18] !== 0x04 || dataStart + size + 2 > bytes.length) break;
+      var data = bytes.subarray(dataStart, dataStart + size);
+      info.files.push({ name: text(pos + 3, 8), size: size, type: type });
+      if (size === 8 && data[0] === 0x80 && !info.doctor) {
+        var cat = "";
+        for (var k = 2; k < 7; k++) { if (!data[k]) break; cat += String.fromCharCode(data[k]); }
+        info.doctor = { flag: hex2(data[0]), mode: data[1], modeHex: hex2(data[1]), catalogue: cat };
+      }
+      pos = dataStart + size + 2;
+    }
+    return info;
+  }
+
+  function familyGuess(mode) {
+    var base = mode & ~0x10;
+    for (var i = 0; i < FAMILIES.length; i++) {
+      if (FAMILIES[i].base === base) return FAMILIES[i];
+    }
+    return null;
+  }
+
+  /* ---------- store-only zip writer ---------- */
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = [];
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) {
+      crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function zipStore(entries) {
+    var encoder = new TextEncoder();
+    var chunks = [], central = [], offset = 0;
+    var now = new Date();
+    var dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) |
+      ((Math.floor(now.getSeconds() / 2)) & 31);
+    var dosDate = (((Math.max(0, now.getFullYear() - 1980)) & 127) << 9) |
+      (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+    entries.forEach(function (e) {
+      var name = encoder.encode(e.name);
+      var crc = crc32(e.bytes);
+      var local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034B50, true);
+      local.setUint16(4, 20, true);
+      local.setUint16(6, 0x0800, true); /* UTF-8 names */
+      local.setUint16(8, 0, true);      /* stored */
+      local.setUint16(10, dosTime, true);
+      local.setUint16(12, dosDate, true);
+      local.setUint32(14, crc, true);
+      local.setUint32(18, e.bytes.length, true);
+      local.setUint32(22, e.bytes.length, true);
+      local.setUint16(26, name.length, true);
+      chunks.push(new Uint8Array(local.buffer), name, e.bytes);
+
+      var cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014B50, true);
+      cen.setUint16(4, 20, true);
+      cen.setUint16(6, 20, true);
+      cen.setUint16(8, 0x0800, true);
+      cen.setUint16(10, 0, true);
+      cen.setUint16(12, dosTime, true);
+      cen.setUint16(14, dosDate, true);
+      cen.setUint32(16, crc, true);
+      cen.setUint32(20, e.bytes.length, true);
+      cen.setUint32(24, e.bytes.length, true);
+      cen.setUint16(28, name.length, true);
+      cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), name);
+      offset += 30 + name.length + e.bytes.length;
+    });
+    var centralSize = central.reduce(function (s, c) { return s + c.length; }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054B50, true);
+    end.setUint16(8, entries.length, true);
+    end.setUint16(10, entries.length, true);
+    end.setUint32(12, centralSize, true);
+    end.setUint32(16, offset, true);
+    var all = chunks.concat(central, [new Uint8Array(end.buffer)]);
+    var total = all.reduce(function (s, c) { return s + c.length; }, 0);
+    var out = new Uint8Array(total), pos = 0;
+    all.forEach(function (c) { out.set(c, pos); pos += c.length; });
+    return out;
+  }
+
+  return {
+    CATALOGUE: CATALOGUE, FAMILIES: FAMILIES, hex2: hex2,
+    parseRom: parseRom, planCandidates: planCandidates,
+    convert: convert, parseSide: parseSide, familyGuess: familyGuess,
+    zipStore: zipStore
+  };
+})();
+/*CORE-END*/
+</script>
+<script>
+(function () {
+  "use strict";
+  var T = {
+    zh: {
+      tagline: "將 .nes 檔案轉做博士磁碟檔。用公式計，唔跟範本。",
+      dropBig: "拖個 .nes 檔案入嚟",
+      dropSmall: "或者撳呢度揀檔案。試完機之後，拖返第一面碟個檔入嚟都可以回報結果。",
+      convert: "轉換並下載",
+      advTitle: "進階",
+      advDesc: "檔案資料、實驗選項、試機回報、格式說明",
+      infoTitle: "檔案資料",
+      infoLede: "拖入檔案之後，呢度會顯示佢嘅 mapper、mirroring 同轉換計劃。呢啲資料寫低喺度，等之後嘅人可以跟住做落去。",
+      candTitle: "轉換方式",
+      candLede: "有對應設定嘅會排第一。冇對應嘅，呢度會列出幾個估計畀你逐個撞，或者一次過下載晒所有版本，拎去真機試邊個得。",
+      ovMirror: "Mirroring（打橫打直）",
+      ovHidden: "隱藏檔案",
+      ovMode: "Mode byte（十六進制，可留空）",
+      ovAuto: "自動（跟檔案）",
+      ovVertical: "直向 Vertical",
+      ovHorizontal: "橫向 Horizontal",
+      ovOn: "加",
+      ovOff: "唔加",
+      downloadAll: "一次過下載所有版本",
+      reportSectionTitle: "試機回報",
+      reportSectionLede: "真機試完之後，將第一面碟個檔（.A）拖返入嚟，頁面會自己讀返入面嘅設定，你淨係揀玩到定玩唔到。記錄可以下載做 CSV，收集返嚟做分析；亦可以拖返之前嘅 CSV 入嚟合併。",
+      reportDropBig: "拖 .A 檔案或者 CSV 入嚟",
+      reportDropSmall: "或者撳呢度揀檔案",
+      downloadCsv: "下載 CSV 記錄",
+      formatTitle: "格式說明",
+      reportTitle: "試機結果",
+      reportYes: "玩到",
+      reportNo: "玩唔到",
+      notePlaceholder: "備註（可留空，例如：畫面花、入唔到遊戲）",
+      known: "已知設定",
+      padded: "補齊大細",
+      guess: "估計",
+      vertical: "直向",
+      horizontal: "橫向",
+      noFile: "未揀檔案。拖個 .nes 入嚟，呢度就會顯示佢嘅資料。",
+      noCandidates: "未揀檔案。",
+      noRecords: "未有記錄。轉換或者回報試機結果之後，記錄會出現喺呢度。",
+      errNotRom: "呢個檔案唔係 .nes 格式，讀唔到。",
+      errTruncated: "呢個檔案唔完整，入面嘅資料唔夠檔頭所講嘅大細。",
+      errNotSide: "呢個檔案唔係博士磁碟檔，讀唔到入面嘅設定。",
+      errMode: "Mode byte 要係兩個十六進制字元，例如 E0。",
+      readyKnown: "有對應設定，可以直接轉換。",
+      readyGuess: "冇對應設定。已揀最接近嘅估計；想逐個撞嘅話，開下面嘅「進階」揀其他方式。",
+      fourScreen: "注意：呢個檔案係 four-screen mirroring，博士點處理未有人驗證過，轉出嚟可能唔啱。",
+      battery: "注意：呢個檔案有電池存檔，轉換唔會處理存檔資料。",
+      trainer: "注意：呢個檔案有 trainer 區段，轉換時會略過。",
+      chrTruncated: "注意：CHR 資料唔完整，唔夠嘅部分會補齊。",
+      doneConvert: "完成，已下載。zip 入面有磁碟檔同一份 CSV 記錄。",
+      doneAll: "完成，已下載所有版本。逐個拎去真機試，邊個得就拖返佢個 .A 入嚟回報。",
+      doneReport: "已記錄，多謝。記得下載 CSV 收集返嚟分析。",
+      doneCsvImport: "已合併 CSV 記錄。",
+      sides: "面碟",
+      planMode: "Mode byte",
+      planSides: "分碟",
+      planPrefix: "Prefix",
+      file: "檔案",
+      mapper: "Mapper",
+      prg: "PRG",
+      chr: "CHR",
+      mirroring: "Mirroring",
+      catalogue: "Catalogue 簽名",
+      candDesc: function (c, mode, sideCount) {
+        var s = "Mode " + mode + " · PRG " + c.prgKB + " KB";
+        s += c.chrKB ? " · CHR " + c.chrKB + " KB" : " · 冇 CHR 檔案";
+        s += " · " + sideCount + " 面碟";
+        if (c.mirrorFlip) s += " · mirroring 反轉";
+        if (c.hidden) s += " · 有隱藏檔案";
+        if (c.pad === "zero") s += " · 補零而唔係複製";
+        return s;
+      },
+      reportSummary: function (name, info) {
+        var s = name + "：catalogue「" + (info.catalogue || "?") + "」";
+        if (info.doctor) s += "，mode " + info.doctor.modeHex;
+        s += "，prefix " + info.prefix + "，入面有 " + info.files.length + " 個檔案。";
+        s += "喺真機上面玩唔玩到？";
+        return s;
+      },
+      recHead: ["日期", "檔案", "Mode", "結果"],
+      works: "玩到",
+      doesntWork: "玩唔到",
+      pending: "未回報"
+    },
+    en: {
+      tagline: "Turn a .nes file into Doctor disk files. Computed by formula, not by template.",
+      dropBig: "Drop a .nes file here",
+      dropSmall: "Or click to choose a file. After testing on real hardware, drop the first disk file back in to report the result.",
+      convert: "Convert & download",
+      advTitle: "Advanced",
+      advDesc: "File info, experimental options, hardware reports, format notes",
+      infoTitle: "File info",
+      infoLede: "Once a file is loaded, its mapper, mirroring and conversion plan appear here — written down so whoever comes next can carry on.",
+      candTitle: "Conversion options",
+      candLede: "A known configuration comes first. When none matches, these are educated guesses to try one by one — or download every variant at once and test them on real hardware.",
+      ovMirror: "Mirroring",
+      ovHidden: "Hidden file",
+      ovMode: "Mode byte (hex, optional)",
+      ovAuto: "Auto (from file)",
+      ovVertical: "Vertical",
+      ovHorizontal: "Horizontal",
+      ovOn: "Include",
+      ovOff: "Exclude",
+      downloadAll: "Download all variants",
+      reportSectionTitle: "Hardware reports",
+      reportSectionLede: "After testing on real hardware, drop the first disk file (.A) back in. The page reads the settings stored inside it; you just say whether it worked. Records download as CSV for analysis, and an earlier CSV can be dropped back in to merge.",
+      reportDropBig: "Drop a .A file or CSV here",
+      reportDropSmall: "Or click to choose a file",
+      downloadCsv: "Download CSV records",
+      formatTitle: "Format notes",
+      reportTitle: "Hardware result",
+      reportYes: "It works",
+      reportNo: "It doesn't work",
+      notePlaceholder: "Note (optional, e.g. garbled picture, won't start)",
+      known: "Known",
+      padded: "Padded",
+      guess: "Guess",
+      vertical: "Vertical",
+      horizontal: "Horizontal",
+      noFile: "No file yet. Drop a .nes file in and its details will appear here.",
+      noCandidates: "No file yet.",
+      noRecords: "No records yet. Conversions and hardware reports will appear here.",
+      errNotRom: "That file is not in .nes format and cannot be read.",
+      errTruncated: "That file is incomplete; it holds less data than its header claims.",
+      errNotSide: "That file is not a Doctor disk file; its settings cannot be read.",
+      errMode: "The mode byte must be two hex characters, e.g. E0.",
+      readyKnown: "A known configuration matches. Ready to convert.",
+      readyGuess: "No known configuration matches. The closest guess is selected; open Advanced below to try the other options.",
+      fourScreen: "Note: this file uses four-screen mirroring. How the Doctor handles it is unverified, so the result may not be correct.",
+      battery: "Note: this file has battery-backed saving; save data is not converted.",
+      trainer: "Note: this file has a trainer section, which conversion skips.",
+      chrTruncated: "Note: the CHR data is incomplete; the missing part will be padded.",
+      doneConvert: "Done — downloaded. The zip holds the disk files and a CSV record.",
+      doneAll: "Done — all variants downloaded. Test them on real hardware, then drop the working one's .A back in to report it.",
+      doneReport: "Recorded, thank you. Download the CSV so the results can be collected and analysed.",
+      doneCsvImport: "CSV records merged.",
+      sides: "disk side(s)",
+      planMode: "Mode byte",
+      planSides: "Disk sides",
+      planPrefix: "Prefix",
+      file: "File",
+      mapper: "Mapper",
+      prg: "PRG",
+      chr: "CHR",
+      mirroring: "Mirroring",
+      catalogue: "Catalogue signature",
+      candDesc: function (c, mode, sideCount) {
+        var s = "Mode " + mode + " · PRG " + c.prgKB + " KB";
+        s += c.chrKB ? " · CHR " + c.chrKB + " KB" : " · no CHR file";
+        s += " · " + sideCount + " disk side(s)";
+        if (c.mirrorFlip) s += " · mirroring flipped";
+        if (c.hidden) s += " · hidden file included";
+        if (c.pad === "zero") s += " · zero-padded instead of duplicated";
+        return s;
+      },
+      reportSummary: function (name, info) {
+        var s = name + ": catalogue “" + (info.catalogue || "?") + "”";
+        if (info.doctor) s += ", mode " + info.doctor.modeHex;
+        s += ", prefix " + info.prefix + ", " + info.files.length + " file(s) inside. ";
+        s += "Did it work on real hardware?";
+        return s;
+      },
+      recHead: ["Date", "File", "Mode", "Result"],
+      works: "Works",
+      doesntWork: "Doesn't work",
+      pending: "Not reported"
+    }
+  };
+
+  /* Default to Cantonese: the audience for this device is mainly in Hong Kong.
+     English is still available via the toggle above. */
+  var lang = "zh";
+  var state = {
+    fileName: null, baseName: "game", rom: null, candidates: [],
+    selected: 0, records: [], pendingReport: null, statusHtml: ""
+  };
+
+  function t() { return T[lang]; }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  /* ---------- format notes (the knowledge, written down) ---------- */
+  function formatHtml() {
+    if (lang === "zh") return '' +
+    '<p>每一面碟係一個檔案（<code>.A</code>、<code>.B</code>、<code>.C</code>……），入面係磁碟格式嘅一串 block，全部用公式計出嚟，唔係抄範本。遊戲資料原封不動抄入去，唔改任何 code；點樣運行係靠博士自己嘅 mode 模擬。</p>' +
+    '<p><b>Prefix（頭 3 bytes）：</b><code>[面, 面, 0x80 | 檔案對數]</code>。第一面係 <code>00 00</code>，第二面 <code>01 01</code>，如此類推。第三個 byte 係 <code>0x80</code> 加嗰面實際有幾多對檔案（連隱藏檔案都計），例如四對就係 <code>0x84</code>。</p>' +
+    '<p><b>Disk info block（58 bytes）：</b><code>0x01</code>、固定嘅 14-byte 識別字串、<code>0xFF</code>、5-byte catalogue 欄位、兩個面編號 byte，其餘補零，最後兩個 CRC byte 永遠係 <code>00 00</code>。Catalogue 係固定大細，寫咩都唔會改變檔案長度；呢個頁面寫 <code>MUSE</code> 做簽名，將來拆返個檔出嚟就知係邊度整。舊檔案可能見到其他 catalogue 字串，嗰啲係以前整檔嗰陣留低嘅。</p>' +
+    '<p><b>File amount block（4 bytes）：</b><code>02, 檔案數, 00, 00</code>。呢度嘅檔案數唔計隱藏檔案，所以可以同 prefix 嗰個數差一。</p>' +
+    '<p><b>每個檔案：</b>header block <code>03, 00, 00, "CARDGAME", 載入地址 0x4FFF（little-endian）, 大細（little-endian）, 類型, CRC 00 00</code>，跟住 data block <code>04</code> 加資料本身，最後 CRC <code>00 00</code>。類型 <code>0</code> 係 PRG，<code>1</code> 係 CHR。一面碟以最後一個檔案嘅 CRC 結尾，冇額外結束標記。</p>' +
+    '<p><b>博士檔案（淨係第一面第一個）：</b>8 bytes 資料：<code>80, mode byte, catalogue（5 bytes）, 00</code>。Mode byte 決定成隻遊戲點行：上面三個 bit 係設定家族，bit 4 係 mirroring（打橫打直）——<code>1</code> 係橫向，<code>0</code> 係直向。Mirroring 喺 .nes 檔頭 flags 6 嘅 bit 0 讀到（<code>1</code> 直向、<code>0</code> 橫向），轉換時抄入 mode 嘅 bit 4，全部 mapper 一致處理。</p>' +
+    '<div class="tablewrap"><table><tr><th>Mapper</th><th>PRG</th><th>CHR</th><th class="mono">Mode（直向）</th><th>分碟</th></tr>' +
+    '<tr><td>0</td><td>16 / 32 KB</td><td>8 KB</td><td class="mono">E0（橫向 F0）</td><td>一面，有隱藏檔案</td></tr>' +
+    '<tr><td>3 / 87</td><td>32 / 16 KB</td><td>16 KB</td><td class="mono">C0（橫向 D0）</td><td>一面</td></tr>' +
+    '<tr><td>3</td><td>32 KB</td><td>32 KB</td><td class="mono">A0（橫向 B0）</td><td>一面</td></tr>' +
+    '<tr><td>2</td><td>128 KB</td><td>—</td><td class="mono">00（橫向 10）</td><td>兩面</td></tr>' +
+    '<tr><td>2</td><td>256 KB</td><td>—</td><td class="mono">20（橫向 30）</td><td>四面</td></tr>' +
+    '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80（橫向 90）</td><td>三面，CHR 獨佔第三面</td></tr></table></div>' +
+    '<p><b>分碟規則：</b>PRG 切做 32 KB 一嚿，每面放兩嚿；博士檔案淨係喺第一面；CHR 如果唔係同 PRG 同一面，就自己佔一面。細過設定大細嘅 ROM 會複製 bank 補齊（好似細晶片啲地址線冇接嗰陣嘅 mirror 咁），令博士見到嘅嘢同插住隻真細 ROM 一樣。</p>' +
+    '<p><b>隱藏檔案：</b>有啲單碟設定尾隨一個 1-byte 嘅隱藏檔案，有啲冇，規律未完全搞清楚，所以跟返觀察到嘅每個設定，實驗選項入面亦可以開關嚟撞。</p>' +
+    '<p><b>未驗證嘅部分：</b>Mapper 3、66、87 嘅 mirroring bit 係咪同 Mapper 0、2 同一個意思，未有人喺真機驗證過，呢度用同一條式推。冇對應設定嘅組合，頁面會畀幾個估計版本你撞；試完拖返個 <code>.A</code> 入嚟回報，下載 CSV 收集返嚟，邊啲組合真係得就可以寫返入已知設定，唔使後人再撞過。</p>';
+    return '' +
+    '<p>Each disk side is one file (<code>.A</code>, <code>.B</code>, <code>.C</code>, …) holding a chain of disk-format blocks, all computed by formula rather than copied from a template. The game data is copied byte for byte with no code changes; how it runs is up to the Doctor’s own mode emulation.</p>' +
+    '<p><b>Prefix (first 3 bytes):</b> <code>[side, side, 0x80 | file pairs]</code>. Side A starts <code>00 00</code>, side B <code>01 01</code>, and so on. The third byte is <code>0x80</code> plus the number of file pairs on that side, hidden file included — four pairs give <code>0x84</code>.</p>' +
+    '<p><b>Disk info block (58 bytes):</b> <code>0x01</code>, a fixed 14-byte identifier string, <code>0xFF</code>, a 5-byte catalogue field, two side-number bytes, zero padding, and a CRC field that is always <code>00 00</code> in observed files. The catalogue field is fixed-size, so its contents never change the file length; this page writes <code>MUSE</code> as a signature, so a file can be traced back to where it was made. Older files may carry other catalogue strings left by whoever made them.</p>' +
+    '<p><b>File amount block (4 bytes):</b> <code>02, count, 00, 00</code>. This count excludes the hidden file, so it can differ from the prefix count by one.</p>' +
+    '<p><b>Each file:</b> a header block <code>03, 00, 00, "CARDGAME", load address 0x4FFF (little-endian), size (little-endian), type, CRC 00 00</code>, then a data block <code>04</code> plus the data itself, ending with CRC <code>00 00</code>. Type <code>0</code> is PRG, type <code>1</code> is CHR. A side ends with the last file’s CRC; there is no extra end marker.</p>' +
+    '<p><b>The Doctor file (first file of side A only):</b> 8 bytes of data: <code>80, mode byte, catalogue (5 bytes), 00</code>. The mode byte decides how the whole game runs: the top three bits select the configuration family, and bit 4 is mirroring — <code>1</code> for horizontal, <code>0</code> for vertical. Mirroring is read from bit 0 of flags 6 in the .nes header (<code>1</code> vertical, <code>0</code> horizontal) and copied into mode bit 4, consistently for every mapper.</p>' +
+    '<div class="tablewrap"><table><tr><th>Mapper</th><th>PRG</th><th>CHR</th><th class="mono">Mode (vertical)</th><th>Sides</th></tr>' +
+    '<tr><td>0</td><td>16 / 32 KB</td><td>8 KB</td><td class="mono">E0 (horiz. F0)</td><td>One, with hidden file</td></tr>' +
+    '<tr><td>3 / 87</td><td>32 / 16 KB</td><td>16 KB</td><td class="mono">C0 (horiz. D0)</td><td>One</td></tr>' +
+    '<tr><td>3</td><td>32 KB</td><td>32 KB</td><td class="mono">A0 (horiz. B0)</td><td>One</td></tr>' +
+    '<tr><td>2</td><td>128 KB</td><td>—</td><td class="mono">00 (horiz. 10)</td><td>Two</td></tr>' +
+    '<tr><td>2</td><td>256 KB</td><td>—</td><td class="mono">20 (horiz. 30)</td><td>Four</td></tr>' +
+    '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80 (horiz. 90)</td><td>Three, CHR alone on side C</td></tr></table></div>' +
+    '<p><b>Splitting:</b> PRG is cut into 32 KB pieces, two per side; the Doctor file appears on side A only; CHR either shares the single PRG side or gets a side of its own. A ROM smaller than its configuration is padded by duplicating banks — the way unconnected address lines mirror a smaller chip — so the Doctor sees what a real smaller ROM would present.</p>' +
+    '<p><b>Hidden file:</b> some single-side configurations end with a 1-byte hidden file and some do not; the rule is not fully understood, so each known configuration follows what was observed, and the experimental options can toggle it.</p>' +
+    '<p><b>Unverified:</b> whether the mirroring bit means the same thing for Mappers 3, 66 and 87 as for Mappers 0 and 2 has not been confirmed on real hardware; the same formula is applied. For combinations with no known configuration, the page offers guess variants to try; report the outcome by dropping the <code>.A</code> back in, collect the CSV, and combinations that truly work can be written into the known list so nobody has to guess again.</p>';
+  }
+
+  /* ---------- records / CSV ---------- */
+  var CSV_COLS = ["date","event","file","mapper","prg_kb","chr_kb","mirroring",
+    "mode","catalogue","variant","confidence","sides","prefix","result","note"];
+  function csvEscape(v) {
+    v = v === undefined || v === null ? "" : String(v);
+    return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  function recordsCsv(rows) {
+    var lines = [CSV_COLS.join(",")];
+    rows.forEach(function (r) {
+      lines.push(CSV_COLS.map(function (c) { return csvEscape(r[c]); }).join(","));
+    });
+    return "\uFEFF" + lines.join("\r\n") + "\r\n";
+  }
+  function parseCsv(text) {
+    var rows = [], row = [], field = "", quoted = false, i, c;
+    text = text.replace(/^\uFEFF/, "");
+    for (i = 0; i < text.length; i++) {
+      c = text[i];
+      if (quoted) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else quoted = false;
+        } else field += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ",") { row.push(field); field = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(field); field = "";
+        if (row.length > 1 || row[0] !== "") rows.push(row);
+        row = [];
+      } else field += c;
+    }
+    if (field !== "" || row.length) { row.push(field); rows.push(row); }
+    if (!rows.length) return [];
+    var head = rows[0];
+    return rows.slice(1).map(function (r) {
+      var obj = {};
+      CSV_COLS.forEach(function (col) {
+        var idx = head.indexOf(col);
+        obj[col] = idx >= 0 && r[idx] !== undefined ? r[idx] : "";
+      });
+      return obj;
+    }).filter(function (r) { return r.date || r.file; });
+  }
+  function nowStamp() {
+    var d = new Date(), p = function (n) { return ("0" + n).slice(-2); };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) +
+      " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function addRecord(rec) {
+    rec.date = rec.date || nowStamp();
+    state.records.push(rec);
+    renderRecords();
+  }
+
+  /* ---------- rendering ---------- */
+  function setStatus(html) { state.statusHtml = html; $("status").innerHTML = html; }
+  function overrides() {
+    var modeText = $("ovMode").value.trim();
+    var mode = null;
+    if (modeText) {
+      if (!/^[0-9A-Fa-f]{1,2}$/.test(modeText)) return { error: true };
+      mode = parseInt(modeText, 16);
+    }
+    return {
+      mirroring: $("ovMirror").value === "auto" ? null : $("ovMirror").value,
+      hidden: $("ovHidden").value === "auto" ? null : $("ovHidden").value === "on",
+      mode: mode
+    };
+  }
+  function preview(cand) {
+    var ov = overrides();
+    if (ov.error) ov = {};
+    return GD.convert(state.rom, cand, ov);
+  }
+  function renderInfo() {
+    var box = $("fileInfo");
+    if (!state.rom) { box.innerHTML = '<div class="empty">' + esc(t().noFile) + "</div>"; return; }
+    var rom = state.rom, cand = state.candidates[state.selected];
+    var out = cand ? preview(cand) : null;
+    var rows = [
+      [t().file, state.fileName],
+      [t().mapper, String(rom.mapper)],
+      [t().prg, rom.prgKB + " KB"],
+      [t().chr, rom.chrKB + " KB"],
+      [t().mirroring, (rom.mirroring === "vertical" ? t().vertical : t().horizontal) +
+        (rom.fourScreen ? " (four-screen)" : "")]
+    ];
+    if (out) {
+      rows.push([t().planMode, GD.hex2(out.mode)]);
+      rows.push([t().planSides, out.sides.map(function (s) { return "." + s.letter; }).join(" ")]);
+      rows.push([t().planPrefix, out.sides.map(function (s) { return s.prefix; }).join(" / ")]);
+    }
+    rows.push([t().catalogue, GD.CATALOGUE]);
+    box.innerHTML = '<div class="rows">' + rows.map(function (r) {
+      return '<div class="row"><span class="k">' + esc(r[0]) +
+        '</span><span class="v">' + esc(r[1]) + "</span></div>";
+    }).join("") + "</div>";
+  }
+  function renderCandidates() {
+    var box = $("candidates");
+    if (!state.rom) { box.innerHTML = '<div class="empty">' + esc(t().noCandidates) + "</div>"; return; }
+    box.innerHTML = state.candidates.map(function (c, i) {
+      var out = preview(c);
+      var badge = c.confidence === "known" ? t().known :
+        c.confidence === "padded" ? t().padded : t().guess;
+      return '<label class="candidate"><input type="radio" name="cand" value="' + i + '"' +
+        (i === state.selected ? " checked" : "") + '><span><span class="ct">' + c.id +
+        '</span><span class="badge ' + c.confidence + '">' + esc(badge) +
+        '</span><span class="cd" style="display:block">' +
+        esc(t().candDesc(c, GD.hex2(out.mode), out.sides.length)) + "</span></span></label>";
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("input[name=cand]"), function (input) {
+      input.addEventListener("change", function () {
+        state.selected = Number(input.value);
+        renderInfo();
+      });
+    });
+  }
+  function renderRecords() {
+    var box = $("recordsArea");
+    $("downloadCsvBtn").disabled = !state.records.length;
+    if (!state.records.length) {
+      box.innerHTML = '<div class="empty">' + esc(t().noRecords) + "</div>";
+      return;
+    }
+    var head = t().recHead.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("");
+    var body = state.records.map(function (r) {
+      var result = r.result === "works" ? t().works :
+        r.result === "doesnt_work" ? t().doesntWork : t().pending;
+      return "<tr><td>" + esc(r.date) + "</td><td>" + esc(r.file) +
+        '</td><td class="mono">' + esc(r.mode || "") + "</td><td>" + esc(result) +
+        (r.note ? " · " + esc(r.note) : "") + "</td></tr>";
+    }).join("");
+    box.innerHTML = '<div class="tablewrap"><table class="records"><tr>' + head +
+      "</tr>" + body + "</table></div>";
+  }
+  function renderAll() {
+    document.documentElement.lang = lang === "zh" ? "zh-Hant" : "en";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function (el) {
+      var key = el.getAttribute("data-i18n");
+      if (typeof t()[key] === "string") el.textContent = t()[key];
+    });
+    $("langZh").setAttribute("aria-pressed", lang === "zh" ? "true" : "false");
+    $("langEn").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
+    $("reportNote").placeholder = t().notePlaceholder;
+    $("formatProse").innerHTML = formatHtml();
+    if (state.statusHtml) $("status").innerHTML = state.statusHtml;
+    renderInfo(); renderCandidates(); renderRecords();
+    if (state.pendingReport) showReportCard();
+  }
+
+  /* ---------- file intake ---------- */
+  function baseNameOf(name) {
+    return name.replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]/g, "_") || "game";
+  }
+  function loadRom(name, bytes) {
+    var rom;
+    try { rom = GD.parseRom(bytes); }
+    catch (e) {
+      setStatus('<span class="err">' + esc(e.code === "truncated" ? t().errTruncated : t().errNotRom) + "</span>");
+      return;
+    }
+    state.fileName = name;
+    state.baseName = baseNameOf(name);
+    state.rom = rom;
+    state.candidates = GD.planCandidates(rom);
+    state.selected = 0;
+    $("convertBtn").disabled = false;
+    $("downloadAllBtn").disabled = false;
+    var best = state.candidates[0];
+    var html = '<span class="fname">' + esc(name) + '</span><br><span class="detail">' +
+      "Mapper " + rom.mapper + " · PRG " + rom.prgKB + " KB · CHR " + rom.chrKB + " KB · " +
+      esc(rom.mirroring === "vertical" ? t().vertical : t().horizontal) + "</span><br>" +
+      esc(best.confidence === "known" ? t().readyKnown : t().readyGuess);
+    [rom.fourScreen && t().fourScreen, rom.battery && t().battery,
+     rom.trainer && t().trainer, rom.chrTruncated && t().chrTruncated]
+      .forEach(function (w) { if (w) html += '<br><span class="warn">' + esc(w) + "</span>"; });
+    setStatus(html);
+    renderInfo(); renderCandidates();
+  }
+  function showReportCard() {
+    var p = state.pendingReport;
+    $("reportSummary").textContent = t().reportSummary(p.fileName, p.info);
+    $("reportCard").classList.add("show");
+  }
+  function loadSide(name, bytes) {
+    var info;
+    try { info = GD.parseSide(bytes); }
+    catch (e) {
+      setStatus('<span class="err">' + esc(t().errNotSide) + "</span>");
+      return;
+    }
+    state.pendingReport = { fileName: name, info: info };
+    $("reportNote").value = "";
+    showReportCard();
+    $("reportCard").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function loadCsv(text) {
+    var rows = parseCsv(text);
+    rows.forEach(function (r) { state.records.push(r); });
+    renderRecords();
+    setStatus(esc(t().doneCsvImport) + " (" + rows.length + ")");
+  }
+  function handleFile(file) {
+    if (!file) return;
+    var name = file.name;
+    file.arrayBuffer().then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      if (/\.csv$/i.test(name)) { loadCsv(new TextDecoder().decode(bytes)); return; }
+      if (bytes.length >= 4 && bytes[0] === 0x4E && bytes[1] === 0x45 &&
+          bytes[2] === 0x53 && bytes[3] === 0x1A) { loadRom(name, bytes); return; }
+      loadSide(name, bytes);
+    });
+  }
+
+  /* ---------- downloads ---------- */
+  function download(name, bytes, type) {
+    var blob = new Blob([bytes], { type: type || "application/octet-stream" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function convertRecord(cand, out) {
+    return {
+      event: "convert", file: state.fileName, mapper: state.rom.mapper,
+      prg_kb: state.rom.prgKB, chr_kb: state.rom.chrKB,
+      mirroring: state.rom.mirroring, mode: GD.hex2(out.mode),
+      catalogue: GD.CATALOGUE, variant: cand.id, confidence: cand.confidence,
+      sides: out.sides.length,
+      prefix: out.sides.map(function (s) { return s.prefix; }).join("/"),
+      result: "", note: ""
+    };
+  }
+  function doConvert(allVariants) {
+    if (!state.rom) return;
+    var ov = overrides();
+    if (ov.error) { setStatus('<span class="err">' + esc(t().errMode) + "</span>"); return; }
+    var entries = [], newRecords = [];
+    var list = allVariants ? state.candidates : [state.candidates[state.selected]];
+    list.forEach(function (cand) {
+      var out = GD.convert(state.rom, cand, ov);
+      var folder = allVariants ? cand.id + "/" : "";
+      out.sides.forEach(function (s) {
+        entries.push({ name: folder + state.baseName + "." + s.letter, bytes: s.bytes });
+      });
+      newRecords.push(convertRecord(cand, out));
+    });
+    newRecords.forEach(function (r) { r.date = nowStamp(); state.records.push(r); });
+    entries.push({
+      name: "gdconv-record.csv",
+      bytes: new TextEncoder().encode(recordsCsv(state.records))
+    });
+    download(state.baseName + (allVariants ? "-variants" : "") + "-gdconv.zip",
+      GD.zipStore(entries), "application/zip");
+    renderRecords();
+    setStatus(esc(allVariants ? t().doneAll : t().doneConvert));
+  }
+  function doReport(works) {
+    var p = state.pendingReport;
+    if (!p) return;
+    var fam = p.info.doctor ? GD.familyGuess(p.info.doctor.mode) : null;
+    addRecord({
+      event: "report", file: p.fileName, mapper: "",
+      prg_kb: fam ? fam.prgKB : "", chr_kb: fam ? fam.chrKB : "",
+      mirroring: p.info.doctor ? ((p.info.doctor.mode & 0x10) ? "horizontal" : "vertical") : "",
+      mode: p.info.doctor ? p.info.doctor.modeHex : "",
+      catalogue: p.info.doctor ? p.info.doctor.catalogue : p.info.catalogue,
+      variant: "", confidence: "", sides: "", prefix: p.info.prefix,
+      result: works ? "works" : "doesnt_work",
+      note: $("reportNote").value.trim()
+    });
+    state.pendingReport = null;
+    $("reportCard").classList.remove("show");
+    setStatus(esc(t().doneReport));
+  }
+
+  /* ---------- wiring ---------- */
+  function wireDrop(el, input) {
+    el.addEventListener("click", function () { input.click(); });
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); }
+    });
+    ["dragenter", "dragover"].forEach(function (ev) {
+      el.addEventListener(ev, function (e) { e.preventDefault(); el.classList.add("drag"); });
+    });
+    ["dragleave", "drop"].forEach(function (ev) {
+      el.addEventListener(ev, function (e) { e.preventDefault(); el.classList.remove("drag"); });
+    });
+    el.addEventListener("drop", function (e) {
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    input.addEventListener("change", function () {
+      if (input.files.length) handleFile(input.files[0]);
+      input.value = "";
+    });
+  }
+  wireDrop($("dropzone"), $("fileInput"));
+  wireDrop($("reportDrop"), $("reportInput"));
+  ["dragover", "drop"].forEach(function (ev) {
+    window.addEventListener(ev, function (e) { e.preventDefault(); });
+  });
+  $("convertBtn").addEventListener("click", function () { doConvert(false); });
+  $("downloadAllBtn").addEventListener("click", function () { doConvert(true); });
+  $("reportYes").addEventListener("click", function () { doReport(true); });
+  $("reportNo").addEventListener("click", function () { doReport(false); });
+  $("downloadCsvBtn").addEventListener("click", function () {
+    download("gdconv-records.csv",
+      new TextEncoder().encode(recordsCsv(state.records)), "text/csv");
+  });
+  $("advToggle").addEventListener("change", function () {
+    $("advanced").classList.toggle("show", $("advToggle").checked);
+  });
+  ["ovMirror", "ovHidden", "ovMode"].forEach(function (id) {
+    $(id).addEventListener("change", function () { renderInfo(); renderCandidates(); });
+    $(id).addEventListener("input", function () { renderInfo(); renderCandidates(); });
+  });
+  $("langZh").addEventListener("click", function () { lang = "zh"; state.statusHtml = ""; renderAll(); });
+  $("langEn").addEventListener("click", function () { lang = "en"; state.statusHtml = ""; renderAll(); });
+
+  /* ---------- disclaimer popup: shown on load, dismissed by agreeing ---------- */
+  var disclaimerBackdrop = $("disclaimerBackdrop");
+  var disclaimerBody = $("disclaimerBody");
+  var disclaimerAgree = $("disclaimerAgree");
+  var disclaimerReturnFocus = null;
+  function disclaimerIsOpen() { return !disclaimerBackdrop.hidden; }
+  function openDisclaimer() {
+    disclaimerReturnFocus = document.activeElement;
+    disclaimerBackdrop.classList.remove("closing");
+    disclaimerBackdrop.hidden = false;
+    document.body.classList.add("modal-open");
+    disclaimerBody.scrollTop = 0;
+    disclaimerAgree.focus();
+  }
+  function closeDisclaimer(e) {
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    disclaimerBackdrop.classList.add("closing");
+    document.body.classList.remove("modal-open");
+    window.setTimeout(function () {
+      disclaimerBackdrop.hidden = true;
+      disclaimerBackdrop.classList.remove("closing");
+    }, reduced ? 0 : 200);
+    var target = disclaimerReturnFocus && disclaimerReturnFocus !== document.body
+      ? disclaimerReturnFocus : $("dropzone");
+    disclaimerReturnFocus = null;
+    /* Only move focus for keyboard users; a mouse/touch tap on Agree
+       should not leave a focus ring sitting on the page behind. */
+    if (e && e.detail === 0) target.focus();
+    else if (document.activeElement) document.activeElement.blur();
+  }
+  disclaimerAgree.addEventListener("click", closeDisclaimer);
+  $("disclaimerOpen").addEventListener("click", openDisclaimer);
+  document.addEventListener("keydown", function (e) {
+    if (!disclaimerIsOpen()) return;
+    if (e.key === "Escape") { e.preventDefault(); return; }
+    if (e.key !== "Tab") return;
+    /* Keep focus inside the popup until the user agrees. */
+    var first = disclaimerBody, last = disclaimerAgree;
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault(); first.focus();
+    }
+  });
+
+  renderAll();
+  disclaimerAgree.focus();
+})();
+</script>
+</body>
+</html>
