@@ -302,7 +302,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 1.4">· v1.4</span>
+    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 1.5">· v1.5</span>
   </footer>
 </main>
 
@@ -456,46 +456,117 @@ var GD = (function () {
      NMI / IRQ vectors are patched. Indexed or read-modify-write
      forms that could reach the register range, plausible
      register writes in unreachable bytes, or no sites at all
-     make the whole conversion refuse rather than guess. */
+     make the whole conversion refuse rather than guess.
+
+     Some games dispatch state routines through a jump table
+     (load table base into zero page, fetch entry, JMP indirect),
+     which plain traversal cannot follow. Those tables are seeded
+     too, but only when reachable code provably uses them that
+     way; see seedJumpTables. Seeding only adds reachable
+     evidence — every refusal rule below still applies. */
   function analyzeMapper87(rom) {
     if (rom.prgKB !== 32 || (rom.chrKB !== 16 && rom.chrKB !== 32)) {
       return { ok: false, reason: "size" };
     }
     var prg = rom.prg;
     function byteAt(cpu) { return prg[cpu - 0x8000]; }
-    var seen = {}, stack = [], sites = [], ambiguous = false;
-    [0xFFFA, 0xFFFC, 0xFFFE].forEach(function (v) {
-      stack.push(byteAt(v) | (byteAt(v + 1) << 8));
-    });
+    var seen = {}, sites = [], ambiguous = false;
     var branches = { 0x10:1, 0x30:1, 0x50:1, 0x70:1, 0x90:1, 0xB0:1, 0xD0:1, 0xF0:1 };
-    while (stack.length) {
-      var pc = stack.pop();
-      while (pc >= 0x8000 && pc <= 0xFFFD && !seen[pc]) {
-        seen[pc] = true;
-        var op = byteAt(pc), len = OP_LEN[op];
-        if (!len) break;
-        var addr = len === 3 ? (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) : 0;
-        if ((op === 0x8D || op === 0x8E || op === 0x8C) &&
-            addr >= 0x6000 && addr <= 0x7FFF) {
-          sites.push(pc - 0x8000);
+    function traverse(stack) {
+      while (stack.length) {
+        var pc = stack.pop();
+        while (pc >= 0x8000 && pc <= 0xFFFD && !seen[pc]) {
+          seen[pc] = true;
+          var op = byteAt(pc), len = OP_LEN[op];
+          if (!len) break;
+          var addr = len === 3 ? (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) : 0;
+          if ((op === 0x8D || op === 0x8E || op === 0x8C) &&
+              addr >= 0x6000 && addr <= 0x7FFF) {
+            sites.push(pc - 0x8000);
+          }
+          if (((op === 0x9D || op === 0x99) && addr >= 0x5F01 && addr <= 0x7FFF) ||
+              ((op === 0x0E || op === 0x2E || op === 0x4E || op === 0x6E ||
+                op === 0xCE || op === 0xEE) && addr >= 0x6000 && addr <= 0x7FFF)) {
+            ambiguous = true;
+          }
+          if (branches[op]) {
+            var off = byteAt(pc + 1);
+            if (off >= 128) off -= 256;
+            stack.push(pc + 2 + off);
+            pc += 2;
+            continue;
+          }
+          if (op === 0x20) { stack.push(addr); pc += 3; continue; }
+          if (op === 0x4C) { pc = addr; continue; }
+          if (op === 0x6C || op === 0x60 || op === 0x40 || op === 0x00) break;
+          pc += len;
         }
-        if (((op === 0x9D || op === 0x99) && addr >= 0x5F01 && addr <= 0x7FFF) ||
-            ((op === 0x0E || op === 0x2E || op === 0x4E || op === 0x6E ||
-              op === 0xCE || op === 0xEE) && addr >= 0x6000 && addr <= 0x7FFF)) {
-          ambiguous = true;
-        }
-        if (branches[op]) {
-          var off = byteAt(pc + 1);
-          if (off >= 128) off -= 256;
-          stack.push(pc + 2 + off);
-          pc += 2;
-          continue;
-        }
-        if (op === 0x20) { stack.push(addr); pc += 3; continue; }
-        if (op === 0x4C) { pc = addr; continue; }
-        if (op === 0x6C || op === 0x60 || op === 0x40 || op === 0x00) break;
-        pc += len;
       }
+    }
+    traverse([0xFFFA, 0xFFFC, 0xFFFE].map(function (v) {
+      return byteAt(v) | (byteAt(v + 1) << 8);
+    }));
+    /* Jump-table seeding. Pattern, all at reachable boundaries:
+       LDA #lo / STA zp / LDA #hi / STA zp+1 with an indirect
+       JMP within the next 16 bytes (a data-pointer load has no
+       indirect jump nearby and is not seeded). Tables carry no
+       length, and the code after a table can decode as a bogus
+       pointer into data, so entries stop at the first one that
+       points out of PRG, far from the table, or at bytes that do
+       not decode cleanly to a terminator (or 16 valid
+       instructions). A genuine entry failing a check only stops
+       the table early; the refusal rules below still decide. */
+    function entryDecodes(entry) {
+      var pc = entry, count = 0;
+      while (count < 16) {
+        if (pc < 0x8000 || pc > 0xFFFD) return false;
+        var op = byteAt(pc), len = OP_LEN[op];
+        if (!len || op === 0x00) return false;
+        if (len === 3 && (op === 0x20 || op === 0x4C) &&
+            (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) < 0x8000) return false;
+        pc += len;
+        count++;
+        if (op === 0x60 || op === 0x40 || op === 0x4C || op === 0x6C) return true;
+      }
+      return true;
+    }
+    var seededTables = {};
+    for (var round = 0; round < 8; round++) {
+      var seeds = [];
+      Object.keys(seen).forEach(function (key) {
+        var pc = +key;
+        if (pc + 8 > 0x10000) return;
+        if (byteAt(pc) !== 0xA9 || byteAt(pc + 2) !== 0x85 ||
+            byteAt(pc + 4) !== 0xA9 || byteAt(pc + 6) !== 0x85) return;
+        if (byteAt(pc + 7) !== byteAt(pc + 3) + 1) return;
+        if (!seen[pc + 2] || !seen[pc + 4] || !seen[pc + 6]) return;
+        var table = byteAt(pc + 1) | (byteAt(pc + 5) << 8);
+        if (table < 0x8000 || table > 0xFFF0 || seededTables[table]) return;
+        var q = pc + 8, dispatch = false;
+        while (q < pc + 24 && seen[q]) {
+          if (byteAt(q) === 0x6C) { dispatch = true; break; }
+          var qlen = OP_LEN[byteAt(q)];
+          if (!qlen) break;
+          q += qlen;
+        }
+        if (!dispatch) return;
+        var entries = [];
+        for (var i = 0; i < 32; i++) {
+          var off = table - 0x8000 + 2 * i;
+          if (off + 1 >= prg.length) break;
+          var entry = prg[off] | (prg[off + 1] << 8);
+          if (entry < 0x8000 || entry > 0xFFFD) break;
+          if (entry < table - 0x400 || entry > table + 0x800) break;
+          if (!entryDecodes(entry)) break;
+          entries.push(entry);
+        }
+        if (entries.length >= 2) {
+          seededTables[table] = true;
+          seeds = seeds.concat(entries);
+        }
+      });
+      if (!seeds.length) break;
+      traverse(seeds);
     }
     if (ambiguous || !sites.length || sites.length > 32) {
       return { ok: false, reason: "sites" };
