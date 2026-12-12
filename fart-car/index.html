@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>放屁車 Fart Car</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+TC:wght@400;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #10142e;
+        --bg-2: #171c3d;
+        --panel: #1d2347;
+        --ink: #f2f4ff;
+        --muted: #aab2dd;
+        --line: #323a6e;
+        --accent: #ffd23f;
+        --accent-ink: #3a2b00;
+        --blue: #3b82f6;
+        --red: #ef4444;
+        --green: #3f9e4d;
+        --chip: #252c57;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #eef1ff;
+          --bg-2: #e2e7ff;
+          --panel: #ffffff;
+          --ink: #171c3d;
+          --muted: #4c548a;
+          --line: #c3cbf2;
+          --accent: #f5b800;
+          --accent-ink: #3a2b00;
+          --chip: #eef1ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background:
+          radial-gradient(1100px 520px at 50% -180px, var(--bg-2), transparent 70%),
+          var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans TC", system-ui, -apple-system, "PingFang HK", "Microsoft JhengHei", sans-serif;
+        line-height: 1.65;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .wrap { max-width: 880px; margin: 0 auto; padding: 28px 18px 56px; }
+      .pixel { font-family: "Press Start 2P", "Noto Sans TC", monospace; }
+
+      header { text-align: center; padding: 10px 0 22px; }
+      .kicker {
+        display: inline-block;
+        font-size: 12px; letter-spacing: .18em; font-weight: 700;
+        color: var(--muted);
+        border: 1px solid var(--line); border-radius: 999px;
+        padding: 4px 14px; margin-bottom: 16px;
+        background: var(--chip);
+      }
+      h1 {
+        margin: 0; font-size: clamp(44px, 11vw, 76px); font-weight: 900;
+        letter-spacing: .04em; line-height: 1.1;
+      }
+      h1 .en {
+        display: block; margin-top: 10px;
+        font-size: clamp(15px, 4vw, 22px); letter-spacing: .32em;
+        color: var(--accent);
+      }
+      .tagline { margin: 16px auto 0; max-width: 560px; color: var(--muted); font-size: 17px; }
+      .tagline strong { color: var(--ink); }
+
+      /* ---- demo cabinet ---- */
+      .cabinet { margin: 26px auto 0; max-width: 640px; }
+      .hud {
+        display: flex; justify-content: space-between; gap: 8px;
+        padding: 10px 14px; margin-bottom: 10px;
+        background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+        font-size: 11px;
+      }
+      .hud .cell { text-align: center; min-width: 0; }
+      .hud .label { color: var(--muted); letter-spacing: .14em; display: block; margin-bottom: 4px; }
+      .hud .value { color: var(--accent); font-size: 14px; }
+      .hud .value.flags { letter-spacing: 2px; }
+      .frame {
+        border-radius: 16px; padding: 6px;
+        background: var(--line);
+        transition: background .3s;
+      }
+      .frame.rainbow {
+        background: linear-gradient(90deg, #ff004c, #ff8a00, #ffee00, #00e676, #00b0ff, #7c4dff, #ff004c);
+        background-size: 300% 100%;
+        animation: rainbow-slide 3.2s linear infinite;
+      }
+      @keyframes rainbow-slide {
+        from { background-position: 0% 50%; }
+        to { background-position: 300% 50%; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .frame.rainbow { animation: none; }
+      }
+      canvas#demo {
+        display: block; width: 100%; height: auto;
+        border-radius: 11px; background: #2e7d32;
+      }
+      .controls {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+        margin-top: 14px;
+      }
+      .fart-btn {
+        flex: 1 1 160px; min-height: 56px;
+        font: inherit; font-size: 22px; font-weight: 900; letter-spacing: .3em;
+        color: var(--accent-ink); background: var(--accent);
+        border: 0; border-radius: 999px; cursor: pointer;
+        box-shadow: 0 5px 0 #b8860b;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .fart-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #b8860b; }
+      .toggle {
+        display: inline-flex; align-items: center; gap: 8px;
+        min-height: 44px; padding: 8px 14px;
+        background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+        font-size: 15px; font-weight: 700; cursor: pointer; user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .toggle input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+      .demo-note { margin: 10px 2px 0; color: var(--muted); font-size: 14px; text-align: center; }
+
+      /* ---- sections ---- */
+      section { margin-top: 44px; }
+      h2 {
+        margin: 0 0 6px; font-size: 26px; font-weight: 900; letter-spacing: .03em;
+        display: flex; align-items: baseline; gap: 12px;
+      }
+      h2 .en { font-size: 12px; color: var(--accent); letter-spacing: .22em; }
+      .lede { margin: 0 0 18px; color: var(--muted); }
+
+      .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
+      .steps li {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+        padding: 18px 16px;
+      }
+      .steps .num {
+        display: inline-block; font-size: 12px; color: var(--accent-ink);
+        background: var(--accent); border-radius: 8px; padding: 3px 8px; margin-bottom: 10px;
+      }
+      .steps h3 { margin: 0 0 6px; font-size: 18px; }
+      .steps p { margin: 0; color: var(--muted); font-size: 15px; }
+
+      .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
+      .features li {
+        display: flex; gap: 14px; align-items: flex-start;
+        background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+        padding: 16px;
+      }
+      .features .dot {
+        flex: 0 0 auto; width: 38px; height: 38px; border-radius: 11px;
+        display: grid; place-items: center; font-size: 19px; font-weight: 900;
+        color: #fff;
+      }
+      .features h3 { margin: 2px 0 4px; font-size: 17px; }
+      .features p { margin: 0; color: var(--muted); font-size: 15px; }
+
+      .download {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+        padding: 24px 22px;
+      }
+      .download .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; }
+      .specs { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+      .specs li {
+        background: var(--chip); border: 1px solid var(--line); border-radius: 999px;
+        padding: 5px 13px; font-size: 14px; font-weight: 700;
+      }
+      .dl-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-height: 54px; padding: 12px 30px;
+        font-size: 18px; font-weight: 900; letter-spacing: .06em;
+        color: var(--accent-ink); background: var(--accent);
+        border-radius: 999px; text-decoration: none;
+        box-shadow: 0 5px 0 #b8860b;
+      }
+      .dl-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #b8860b; }
+      .install { margin: 20px 0 0; padding-left: 22px; color: var(--muted); }
+      .install li { margin: 6px 0; }
+      .install strong { color: var(--ink); }
+
+      footer { margin-top: 52px; text-align: center; color: var(--muted); font-size: 14px; }
+      footer .pixel { font-size: 10px; letter-spacing: .2em; color: var(--accent); display: block; margin-bottom: 8px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <span class="kicker">ANDROID 觸控街機遊戲</span>
+        <h1>放屁車<span class="en pixel">FART CAR</span></h1>
+        <p class="tagline">
+          俯視迷宮追逐戰：揸住架藍車喺隨機地圖入面<strong>食齊 6 支黃旗</strong>過關，
+          三架紅車喺後面窮追——頂唔順嗰陣，就<strong>放個屁</strong>燻暈佢哋。
+        </p>
+      </header>
+
+      <div class="cabinet">
+        <div class="hud pixel" aria-hidden="true">
+          <div class="cell"><span class="label">SCORE</span><span class="value" id="hud-score">00000</span></div>
+          <div class="cell"><span class="label">STAGE</span><span class="value" id="hud-stage">1</span></div>
+          <div class="cell"><span class="label">FLAGS</span><span class="value flags" id="hud-flags">☆☆☆☆☆☆</span></div>
+          <div class="cell"><span class="label">LIVES</span><span class="value" id="hud-lives">♥♥♥</span></div>
+        </div>
+        <div class="frame rainbow" id="frame">
+          <canvas id="demo" width="600" height="440" role="img"
+            aria-label="遊戲示範動畫：藍車喺橙色道路迷宮入面行駛，三架紅車追趕，沿途有黃色旗幟"></canvas>
+        </div>
+        <div class="controls">
+          <button class="fart-btn" id="fartBtn" type="button">放屁</button>
+          <label class="toggle"><input type="checkbox" id="rainbowToggle" checked />彩虹邊框</label>
+          <label class="toggle"><input type="checkbox" id="musicToggle" />8-bit 音樂</label>
+        </div>
+        <p class="demo-note">上面係自動示範，㩒「放屁」可以即刻放煙燻暈紅車——同真 game 一樣玩法。</p>
+      </div>
+
+      <section>
+        <h2>點玩 <span class="en pixel">HOW TO PLAY</span></h2>
+        <p class="lede">全觸控操作，唔使學，一開波就識玩。</p>
+        <ol class="steps">
+          <li>
+            <span class="num pixel">STEP 1</span>
+            <h3>虛擬方向掣揸車</h3>
+            <p>左下角虛擬方向掣控制藍車，喺橙色道路網絡入面穿梭。</p>
+          </li>
+          <li>
+            <span class="num pixel">STEP 2</span>
+            <h3>食齊 6 支黃旗</h3>
+            <p>每關地圖隨機生成，食齊散佈喺迷宮入面嘅 6 支黃旗就過關，唔會兜圈兜到悶。</p>
+          </li>
+          <li>
+            <span class="num pixel">STEP 3</span>
+            <h3>避開三架紅車</h3>
+            <p>三架紅車會一路追住你，撞到就扣一條命。畫面頂有分數、關卡同命數顯示。</p>
+          </li>
+          <li>
+            <span class="num pixel">STEP 4</span>
+            <h3>頂唔順就放屁</h3>
+            <p>右下角粒寫住「放屁」嘅掣，一㩒就放煙，燻到紅車暈陀陀、行得慢晒，趁機走佬。</p>
+          </li>
+        </ol>
+      </section>
+
+      <section>
+        <h2>有咩玩 <span class="en pixel">FEATURES</span></h2>
+        <p class="lede">細細隻 game，該有嘅都有。</p>
+        <ul class="features">
+          <li>
+            <span class="dot" style="background:var(--green)">圖</span>
+            <div><h3>每關隨機地圖</h3><p>每一關都重新生成迷宮，路線次次唔同，冇得背路。</p></div>
+          </li>
+          <li>
+            <span class="dot" style="background:var(--red)">追</span>
+            <div><h3>三架紅車窮追</h3><p>敵車識得兜路包抄，越玩越刺激，唔係齋跟尾。</p></div>
+          </li>
+          <li>
+            <span class="dot" style="background:#8a6d3b">屁</span>
+            <div><h3>放屁煙霧攻擊</h3><p>招牌技能：放煙燻暈敵車，令佢哋減速打轉。</p></div>
+          </li>
+          <li>
+            <span class="dot" style="background:linear-gradient(135deg,#ff004c,#ff8a00,#ffee00,#00e676,#00b0ff,#7c4dff)">虹</span>
+            <div><h3>彩虹邊框效果</h3><p>設定入面可以開關，畫面四邊跑彩虹，夠晒搶眼。</p></div>
+          </li>
+          <li>
+            <span class="dot" style="background:var(--blue)">樂</span>
+            <div><h3>8-bit 背景音樂</h3><p>懷舊晶片音樂陪住你玩，設定入面隨時開關。</p></div>
+          </li>
+          <li>
+            <span class="dot" style="background:#7c4dff">輕</span>
+            <div><h3>輕量乾淨</h3><p>成隻 game 得約 713KB，唔要求任何權限，裝完即玩。</p></div>
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>下載安裝 <span class="en pixel">DOWNLOAD</span></h2>
+        <p class="lede">Android 遊戲，直接下載 APK 安裝。</p>
+        <div class="download">
+          <div class="row">
+            <div>
+              <strong style="font-size:19px">放屁車 Fart Car（Android）</strong>
+              <ul class="specs">
+                <li>約 713KB</li>
+                <li>版本 1.0</li>
+                <li>唔使任何權限</li>
+                <li>全繁體中文</li>
+              </ul>
+            </div>
+            <a class="dl-btn" href="./app-debug.apk" download>下載 APK</a>
+          </div>
+          <ol class="install">
+            <li>㩒上面個掣，下載個 <strong>.apk</strong> 檔落電話。</li>
+            <li>開個 APK，電話會問畀唔畀安裝不明來源 app——揀<strong>允許</strong>。</li>
+            <li>㩒<strong>安裝</strong>，裝完開嚟玩就得。</li>
+          </ol>
+        </div>
+      </section>
+
+      <footer>
+        <span class="pixel">INSERT COIN · PRESS START</span>
+        放屁車 Fart Car — 食旗、走佬、放屁，順序唔好搞錯。
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+        var canvas = document.getElementById("demo");
+        var ctx = canvas.getContext("2d");
+        var COLS = 15, ROWS = 11;
+        var W = canvas.width, H = canvas.height;
+        var cw = W / COLS, ch = H / ROWS;
+        var DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+
+        var grid, flags, player, enemies, smokes;
+        var score = 0, stage = 1, lives = 3, flagsGot = 0, flash = 0;
+
+        var hudScore = document.getElementById("hud-score");
+        var hudStage = document.getElementById("hud-stage");
+        var hudFlags = document.getElementById("hud-flags");
+        var hudLives = document.getElementById("hud-lives");
+
+        function updateHud() {
+          hudScore.textContent = ("00000" + score).slice(-5);
+          hudStage.textContent = stage;
+          var f = "";
+          for (var i = 0; i < 6; i++) f += i < flagsGot ? "★" : "☆";
+          hudFlags.textContent = f;
+          var l = "";
+          for (var j = 0; j < 3; j++) l += j < lives ? "♥" : "♡";
+          hudLives.textContent = l;
+        }
+
+        function genMaze() {
+          grid = [];
+          var x, y;
+          for (y = 0; y < ROWS; y++) {
+            grid.push([]);
+            for (x = 0; x < COLS; x++) grid[y].push(1); // 1 = grass block
+          }
+          // recursive backtracker on odd cells
+          var stack = [[1, 1]];
+          grid[1][1] = 0;
+          while (stack.length) {
+            var cur = stack[stack.length - 1];
+            var opts = [];
+            for (var i = 0; i < DIRS.length; i++) {
+              var nx = cur[0] + DIRS[i][0] * 2, ny = cur[1] + DIRS[i][1] * 2;
+              if (nx > 0 && ny > 0 && nx < COLS - 1 && ny < ROWS - 1 && grid[ny][nx] === 1) {
+                opts.push([nx, ny, DIRS[i]]);
+              }
+            }
+            if (!opts.length) { stack.pop(); continue; }
+            var pick = opts[Math.floor(Math.random() * opts.length)];
+            grid[cur[1] + pick[2][1]][cur[0] + pick[2][0]] = 0;
+            grid[pick[1]][pick[0]] = 0;
+            stack.push([pick[0], pick[1]]);
+          }
+          // knock down a few extra walls so there are loops to escape through
+          var extra = 14;
+          while (extra > 0) {
+            x = 1 + Math.floor(Math.random() * (COLS - 2));
+            y = 1 + Math.floor(Math.random() * (ROWS - 2));
+            if (grid[y][x] === 1 &&
+                ((grid[y][x-1] === 0 && grid[y][x+1] === 0) ||
+                 (grid[y-1][x] === 0 && grid[y+1][x] === 0))) {
+              grid[y][x] = 0; extra--;
+            }
+          }
+        }
+
+        function roadCells() {
+          var cells = [];
+          for (var y = 0; y < ROWS; y++)
+            for (var x = 0; x < COLS; x++)
+              if (grid[y][x] === 0) cells.push([x, y]);
+          return cells;
+        }
+
+        function makeCar(x, y, color, speed) {
+          return { x: x, y: y, px: x, py: y, dir: [1, 0], t: 0, color: color,
+                   speed: speed, dizzy: 0, angle: 0 };
+        }
+
+        function resetPositions() {
+          player = makeCar(1, 1, "#2563eb", 3.4);
+          var spawns = [[COLS - 2, 1], [1, ROWS - 2], [COLS - 2, ROWS - 2]];
+          enemies = spawns.map(function (s) { return makeCar(s[0], s[1], "#dc2626", 2.55); });
+          smokes = [];
+        }
+
+        function newStage() {
+          genMaze();
+          flagsGot = 0;
+          var cells = roadCells().filter(function (c) {
+            return !(c[0] <= 2 && c[1] <= 2);
+          });
+          flags = [];
+          for (var i = 0; i < 6 && cells.length; i++) {
+            var idx = Math.floor(Math.random() * cells.length);
+            flags.push(cells.splice(idx, 1)[0]);
+          }
+          resetPositions();
+          updateHud();
+        }
+
+        function openDirs(car) {
+          var out = [];
+          for (var i = 0; i < DIRS.length; i++) {
+            var nx = car.x + DIRS[i][0], ny = car.y + DIRS[i][1];
+            if (nx >= 0 && ny >= 0 && nx < COLS && ny < ROWS && grid[ny][nx] === 0) {
+              out.push(DIRS[i]);
+            }
+          }
+          return out;
+        }
+
+        function chooseDir(car, isPlayer) {
+          var opts = openDirs(car);
+          if (!opts.length) return;
+          var rev = [-car.dir[0], -car.dir[1]];
+          var fwd = opts.filter(function (d) { return !(d[0] === rev[0] && d[1] === rev[1]); });
+          if (fwd.length) opts = fwd;
+          if (isPlayer) {
+            // head for the nearest flag most of the time, wander otherwise
+            if (flags.length && Math.random() < 0.85) {
+              var target = flags[0], best = 1e9;
+              flags.forEach(function (f) {
+                var d = Math.abs(f[0] - car.x) + Math.abs(f[1] - car.y);
+                if (d < best) { best = d; target = f; }
+              });
+              opts.sort(function (a, b) {
+                var da = Math.abs(target[0] - (car.x + a[0])) + Math.abs(target[1] - (car.y + a[1]));
+                var db = Math.abs(target[0] - (car.x + b[0])) + Math.abs(target[1] - (car.y + b[1]));
+                return da - db;
+              });
+              car.dir = opts[0];
+            } else {
+              car.dir = opts[Math.floor(Math.random() * opts.length)];
+            }
+          } else {
+            // chase the player, with a bit of randomness so they don't all stack
+            opts.sort(function (a, b) {
+              var da = Math.abs(player.x - (car.x + a[0])) + Math.abs(player.y - (car.y + a[1]));
+              var db = Math.abs(player.x - (car.x + b[0])) + Math.abs(player.y - (car.y + b[1]));
+              return da - db;
+            });
+            car.dir = (Math.random() < 0.78 || opts.length === 1)
+              ? opts[0]
+              : opts[Math.floor(Math.random() * opts.length)];
+          }
+        }
+
+        function stepCar(car, dt, isPlayer) {
+          var speed = car.speed * (car.dizzy > 0 ? 0.3 : 1);
+          car.t += dt * speed;
+          while (car.t >= 1) {
+            car.t -= 1;
+            car.x += car.dir[0]; car.y += car.dir[1];
+            chooseDir(car, isPlayer);
+          }
+          car.px = car.x + car.dir[0] * car.t;
+          car.py = car.y + car.dir[1] * car.t;
+          var targetAngle = Math.atan2(car.dir[1], car.dir[0]);
+          if (car.dizzy > 0) {
+            car.angle += dt * 9;
+            car.dizzy -= dt;
+          } else {
+            var diff = targetAngle - car.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            car.angle += diff * Math.min(1, dt * 14);
+          }
+        }
+
+        function puff(big) {
+          var n = big ? 26 : 16;
+          for (var i = 0; i < n; i++) {
+            smokes.push({
+              x: (player.px + 0.5) * cw, y: (player.py + 0.5) * ch,
+              vx: (Math.random() - 0.5) * 90, vy: (Math.random() - 0.5) * 90 - 14,
+              r: 5 + Math.random() * 9, life: 0, max: 0.9 + Math.random() * 0.7
+            });
+          }
+          enemies.forEach(function (e) {
+            var d = Math.hypot(e.px - player.px, e.py - player.py);
+            if (d < (big ? 3.4 : 2.6)) e.dizzy = Math.max(e.dizzy, 2.2);
+          });
+        }
+
+        var lastPuff = 0;
+        function update(dt, now) {
+          stepCar(player, dt, true);
+          enemies.forEach(function (e) { stepCar(e, dt, false); });
+
+          // collect flags
+          for (var i = flags.length - 1; i >= 0; i--) {
+            if (Math.hypot(flags[i][0] - player.px, flags[i][1] - player.py) < 0.55) {
+              flags.splice(i, 1);
+              flagsGot++; score += 100;
+              updateHud();
+              if (flagsGot >= 6) { stage++; score += 500; newStage(); return; }
+            }
+          }
+          // auto-fart when a red car gets close, like the real game
+          var closest = 1e9;
+          enemies.forEach(function (e) {
+            if (e.dizzy <= 0) closest = Math.min(closest, Math.hypot(e.px - player.px, e.py - player.py));
+          });
+          if (closest < 1.7 && now - lastPuff > 2600) { puff(false); lastPuff = now; }
+          // caught?
+          if (closest < 0.55 && flash <= 0) {
+            lives--; flash = 1.2; score = Math.max(0, score - 200);
+            if (lives <= 0) { lives = 3; score = 0; stage = 1; newStage(); return; }
+            resetPositions(); updateHud();
+          }
+          if (flash > 0) flash -= dt;
+          smokes = smokes.filter(function (s) {
+            s.life += dt;
+            s.x += s.vx * dt; s.y += s.vy * dt;
+            s.vx *= 0.94; s.vy *= 0.94; s.r += dt * 16;
+            return s.life < s.max;
+          });
+        }
+
+        function drawCar(car) {
+          var cx = (car.px + 0.5) * cw, cy = (car.py + 0.5) * ch;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(car.angle);
+          var w = cw * 0.86, h = ch * 0.62;
+          // wheels
+          ctx.fillStyle = "#111827";
+          [[-w*0.32,-h*0.58],[w*0.32,-h*0.58],[-w*0.32,h*0.34],[w*0.32,h*0.34]].forEach(function (p) {
+            ctx.fillRect(p[0] - w * 0.11, p[1], w * 0.22, h * 0.24);
+          });
+          // body
+          ctx.fillStyle = car.color;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(-w/2, -h/2, w, h, 7); else ctx.rect(-w/2, -h/2, w, h);
+          ctx.fill();
+          // cabin + windshield
+          ctx.fillStyle = "rgba(191,219,254,0.95)";
+          ctx.fillRect(w * 0.02, -h * 0.36, w * 0.26, h * 0.72);
+          ctx.fillStyle = "rgba(15,23,42,0.55)";
+          ctx.fillRect(-w * 0.34, -h * 0.36, w * 0.3, h * 0.72);
+          // headlights
+          ctx.fillStyle = "#fef9c3";
+          ctx.beginPath();
+          ctx.arc(w * 0.46, -h * 0.3, 2.6, 0, Math.PI * 2);
+          ctx.arc(w * 0.46, h * 0.3, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          if (car.dizzy > 0) {
+            ctx.fillStyle = "#fde047";
+            ctx.font = "bold 13px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("✦ ✦", cx, cy - ch * 0.55);
+          }
+        }
+
+        function draw(now) {
+          var x, y;
+          for (y = 0; y < ROWS; y++) {
+            for (x = 0; x < COLS; x++) {
+              if (grid[y][x] === 0) {
+                ctx.fillStyle = "#f59e0b"; // orange road
+                ctx.fillRect(x * cw, y * ch, cw + 1, ch + 1);
+              } else {
+                ctx.fillStyle = "#2e7d32"; // grass block
+                ctx.fillRect(x * cw, y * ch, cw + 1, ch + 1);
+                ctx.fillStyle = "#388e3c";
+                ctx.fillRect(x * cw + 3, y * ch + 3, cw - 6, ch - 6);
+                ctx.fillStyle = "rgba(255,255,255,0.14)";
+                var seed = (x * 31 + y * 17) % 5;
+                ctx.fillRect(x * cw + 6 + seed * 4, y * ch + 8, 3, 3);
+                ctx.fillRect(x * cw + cw - 12 - seed * 3, y * ch + ch - 12, 3, 3);
+              }
+            }
+          }
+          // road centre dashes
+          ctx.fillStyle = "rgba(255,255,255,0.5)";
+          for (y = 0; y < ROWS; y++)
+            for (x = 0; x < COLS; x++)
+              if (grid[y][x] === 0) ctx.fillRect((x + 0.5) * cw - 2, (y + 0.5) * ch - 2, 4, 4);
+
+          // flags
+          flags.forEach(function (f, i) {
+            var fx = (f[0] + 0.5) * cw, fy = (f[1] + 0.5) * ch;
+            var wave = Math.sin(now / 220 + i * 1.7) * 2.5;
+            ctx.strokeStyle = "#78350f"; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(fx - 4, fy + 11); ctx.lineTo(fx - 4, fy - 12); ctx.stroke();
+            ctx.fillStyle = "#facc15";
+            ctx.beginPath();
+            ctx.moveTo(fx - 4, fy - 12);
+            ctx.lineTo(fx + 11, fy - 8 + wave);
+            ctx.lineTo(fx - 4, fy - 3);
+            ctx.closePath(); ctx.fill();
+          });
+
+          enemies.forEach(drawCar);
+          if (!(flash > 0 && Math.floor(now / 110) % 2 === 0)) drawCar(player);
+
+          // smoke
+          smokes.forEach(function (s) {
+            var a = 0.55 * (1 - s.life / s.max);
+            ctx.fillStyle = "rgba(163,230,53," + a.toFixed(3) + ")";
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "rgba(220,252,231," + (a * 0.7).toFixed(3) + ")";
+            ctx.beginPath(); ctx.arc(s.x - s.r * 0.3, s.y - s.r * 0.3, s.r * 0.55, 0, Math.PI * 2); ctx.fill();
+          });
+        }
+
+        var last = performance.now();
+        function loop(now) {
+          var dt = Math.min(0.05, (now - last) / 1000);
+          last = now;
+          update(dt, now);
+          draw(now);
+          requestAnimationFrame(loop);
+        }
+
+        newStage();
+        requestAnimationFrame(loop);
+
+        document.getElementById("fartBtn").addEventListener("click", function () {
+          puff(true);
+          lastPuff = performance.now();
+        });
+
+        var frame = document.getElementById("frame");
+        document.getElementById("rainbowToggle").addEventListener("change", function (e) {
+          frame.classList.toggle("rainbow", e.target.checked);
+        });
+
+        // ---- 8-bit chiptune ----
+        var audioCtx = null, musicTimer = null, step = 0;
+        var MELODY = [659, 0, 784, 0, 1047, 0, 784, 0, 880, 0, 784, 659, 587, 0, 659, 0,
+                      523, 0, 659, 0, 784, 0, 659, 0, 587, 659, 587, 494, 523, 0, 0, 0];
+        var BASS = [131, 196, 165, 196, 147, 196, 131, 196];
+        function note(freq, dur, type, vol) {
+          var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = type; o.frequency.value = freq;
+          g.gain.setValueAtTime(vol, audioCtx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+          o.connect(g); g.connect(audioCtx.destination);
+          o.start(); o.stop(audioCtx.currentTime + dur);
+        }
+        document.getElementById("musicToggle").addEventListener("change", function (e) {
+          if (e.target.checked) {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            audioCtx.resume();
+            step = 0;
+            musicTimer = setInterval(function () {
+              var f = MELODY[step % MELODY.length];
+              if (f) note(f, 0.16, "square", 0.05);
+              if (step % 4 === 0) note(BASS[(step / 4) % BASS.length | 0], 0.3, "triangle", 0.09);
+              step++;
+            }, 165);
+          } else if (musicTimer) {
+            clearInterval(musicTimer); musicTimer = null;
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

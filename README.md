@@ -26,6 +26,7 @@ The interface is available in English and Cantonese (Traditional Chinese). It de
 - **Pac-Man visualizer** — Pac-Man eating dots and ghosts in a neon maze, with power pellets that turn the ghosts blue and scared. The maze is randomly generated every time, like New Rally-X, so it never just loops in circles.
 - **FLAC Converter** — a separate page at https://henry-muse.github.io/converter/ that applies the same DSP effects (Sound Enhancer, brick-wall filters, Mega Bass / Groove) to an audio file and exports it as FLAC, with real-time preview and the source file's text tags copied over.
 - **Autotune** — a separate page at https://henry-muse.github.io/autotune/ for karaoke-style autotune: upload a song, remove the centre vocals by phase cancellation (leftover vocals act as backing vocals), sing along while the backing plays and record, pitch-correct the voice, and mix it back into the song. Exports WAV or FLAC. A live mode autotunes your microphone in real time through headphones. The key can be auto-detected or chosen manually.
+- **Fart Car （放屁車）** — an Android game with an intro page at https://henry-muse.github.io/fart-car/. A touch-screen, top-down New Rally-X style game: a randomly generated maze every stage, a blue car collecting six yellow flags while three red cars chase it, a virtual joystick, and a 放屁 (fart) button that drops smoke to dizzy the enemy cars. Rainbow-border effect and 8-bit music toggles in settings. Download the APK from the intro page (about 713 KB, no permissions).
 
 ## Licenses
 

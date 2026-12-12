@@ -26,6 +26,7 @@
 - **Pac-Man visualizer** — Pac-Man 喺霓虹迷宮食豆、食鬼，食到大力丸啲鬼會變藍驚青。迷宮每次隨機生成，同放屁車一樣玩法，唔再係固定迷宮喺度轉圈。
 - **FLAC 轉換器** — 獨立網頁 https://henry-muse.github.io/converter/，用同一堆 DSP 效果（Sound Enhancer、brick-wall 濾波器、Mega Bass／Groove）處理音樂檔再出返 FLAC，有實時 preview，仲會抄返原本檔案嘅文字 tag。
 - **Autotune** — 獨立網頁 https://henry-muse.github.io/autotune/，卡拉 OK 式 autotune：上傳一首歌，用相位相減抽走中間人聲（剩返啲當和音），播伴奏跟住唱錄音，修音之後再 P 返落首歌。可以出 WAV 或者 FLAC。實時模式用耳機即唱即修音。Key 可以自動偵測或者自己揀。
+- **放屁車** — Android 遊戲，介紹頁喺 https://henry-muse.github.io/fart-car/。Touch screen 俯視 New Rally-X 玩法：每關隨機迷宮，藍車食 6 支黃旗，後面三架紅車追，虛擬方向掣轉向，仲有粒「放屁」掣放煙燻暈敵車。設定有彩虹邊框同 8-bit 音樂開關。喺介紹頁下載 APK（約 713KB，唔使任何權限）。
 
 ## 授權
 
