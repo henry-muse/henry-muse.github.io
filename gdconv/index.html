@@ -117,6 +117,7 @@
   .badge.padded{background:rgba(255,159,10,.18);color:var(--amber)}
   .badge.guess{background:rgba(255,69,58,.14);color:var(--red)}
   .badge.experimental{background:rgba(175,82,222,.16);color:#af52de}
+  .badge.protect{background:rgba(255,159,10,.18);color:var(--amber)}
   .overrides{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:20px}
   .field label{display:block;color:var(--sub);font-size:14px;margin-bottom:7px;font-weight:600}
   .field select,.field input{
@@ -301,7 +302,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 1.3">· v1.3</span>
+    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 1.4">· v1.4</span>
   </footer>
 </main>
 
@@ -400,8 +401,9 @@ var GD = (function () {
     { mapper: 3,  prgKB: 32,  chrKB: 16, fam: 1 },
     { mapper: 3,  prgKB: 32,  chrKB: 32, fam: 2 },
     { mapper: 66, prgKB: 128, chrKB: 32, fam: 5 },
-    /* Mapper 87 observed without the hidden file, unlike Mapper 3. */
-    { mapper: 87, prgKB: 16,  chrKB: 16, fam: 1, hidden: false },
+    /* Mapper 87 is intentionally absent: it is a protect-class
+       mapper whose register writes the Doctor latch cannot see,
+       so it needs the patch conversion in planCandidates. */
     /* Mapper 70/152 is intentionally absent: it is not a known
        pure-format configuration (see planCandidates). */
     /* Reverse UNROM family (mode 011), CHR RAM boards. Bank 0 is
@@ -427,6 +429,146 @@ var GD = (function () {
     return c;
   }
 
+
+  /* ---------- Mapper 87 protect (trainer patch) conversion ----------
+     The cartridge register sits at $6000-$7FFF, where the Doctor
+     latch does not listen (it only sees $8000-$FFFF writes), so a
+     pure re-wrap leaves CHR stuck on one bank and text garbles.
+     The patch is static, no trainer code file: redirect each
+     register write to a safe $8000-$FFFF address whose ROM byte
+     makes bus conflicts harmless, and permute CHR slots by the
+     register's bit-swap so the device latch selects the bank the
+     game intended. Proven on one game in a desktop emulator;
+     real-hardware confirmation still pending. */
+  var OP_LEN = [
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    3,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0
+  ];
+
+  /* Conservative write-site recogniser. Only stores found as
+     instruction boundaries in code reachable from the reset /
+     NMI / IRQ vectors are patched. Indexed or read-modify-write
+     forms that could reach the register range, plausible
+     register writes in unreachable bytes, or no sites at all
+     make the whole conversion refuse rather than guess. */
+  function analyzeMapper87(rom) {
+    if (rom.prgKB !== 32 || (rom.chrKB !== 16 && rom.chrKB !== 32)) {
+      return { ok: false, reason: "size" };
+    }
+    var prg = rom.prg;
+    function byteAt(cpu) { return prg[cpu - 0x8000]; }
+    var seen = {}, stack = [], sites = [], ambiguous = false;
+    [0xFFFA, 0xFFFC, 0xFFFE].forEach(function (v) {
+      stack.push(byteAt(v) | (byteAt(v + 1) << 8));
+    });
+    var branches = { 0x10:1, 0x30:1, 0x50:1, 0x70:1, 0x90:1, 0xB0:1, 0xD0:1, 0xF0:1 };
+    while (stack.length) {
+      var pc = stack.pop();
+      while (pc >= 0x8000 && pc <= 0xFFFD && !seen[pc]) {
+        seen[pc] = true;
+        var op = byteAt(pc), len = OP_LEN[op];
+        if (!len) break;
+        var addr = len === 3 ? (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) : 0;
+        if ((op === 0x8D || op === 0x8E || op === 0x8C) &&
+            addr >= 0x6000 && addr <= 0x7FFF) {
+          sites.push(pc - 0x8000);
+        }
+        if (((op === 0x9D || op === 0x99) && addr >= 0x5F01 && addr <= 0x7FFF) ||
+            ((op === 0x0E || op === 0x2E || op === 0x4E || op === 0x6E ||
+              op === 0xCE || op === 0xEE) && addr >= 0x6000 && addr <= 0x7FFF)) {
+          ambiguous = true;
+        }
+        if (branches[op]) {
+          var off = byteAt(pc + 1);
+          if (off >= 128) off -= 256;
+          stack.push(pc + 2 + off);
+          pc += 2;
+          continue;
+        }
+        if (op === 0x20) { stack.push(addr); pc += 3; continue; }
+        if (op === 0x4C) { pc = addr; continue; }
+        if (op === 0x6C || op === 0x60 || op === 0x40 || op === 0x00) break;
+        pc += len;
+      }
+    }
+    if (ambiguous || !sites.length || sites.length > 32) {
+      return { ok: false, reason: "sites" };
+    }
+    /* A plausible register write in bytes the traversal never
+       reached might be code entered through a jump table; if it
+       is not in the patch list the conversion could still
+       garble, so refuse. Strong context only, to keep data
+       false positives from blocking everything. */
+    var siteSet = {};
+    sites.forEach(function (o) { siteSet[o] = true; });
+    for (var i = 2; i + 2 < prg.length; i++) {
+      if (siteSet[i]) continue;
+      if (prg[i] !== 0x8D && prg[i] !== 0x8E && prg[i] !== 0x8C) continue;
+      if ((prg[i + 1] | (prg[i + 2] << 8)) !== 0x6000) continue;
+      var prevLoad = prg[i - 2] === 0xA9 || prg[i - 2] === 0xA5 ||
+        prg[i - 2] === 0xA2 || prg[i - 2] === 0xA0 ||
+        prg[i - 2] === 0xA6 || prg[i - 2] === 0xA4;
+      var prevStore = i >= 3 &&
+        (prg[i - 3] === 0x8D || prg[i - 3] === 0x8E || prg[i - 3] === 0x8C) &&
+        (prg[i - 2] | (prg[i - 1] << 8)) === 0x6000;
+      if (prevLoad || prevStore) return { ok: false, reason: "sites" };
+    }
+    /* Safe redirect target: a fixed-mapped address whose ROM
+       byte has low two bits set, so bus conflicts leave the
+       latch value's low bits intact. Prefer the start of the
+       longest $FF run (unused space before the vectors in the
+       proven case), then any $FF byte, then any qualifying
+       byte, searching from the end of PRG. */
+    var limit = prg.length - 6, target = -1;
+    var runStart = -1, runLen = 0, bestStart = -1, bestLen = 0;
+    for (i = 0; i < limit; i++) {
+      if (prg[i] === 0xFF) {
+        if (!runLen) runStart = i;
+        runLen++;
+        if (runLen > bestLen) { bestLen = runLen; bestStart = runStart; }
+      } else runLen = 0;
+    }
+    if (bestLen >= 8) target = bestStart;
+    if (target < 0) {
+      for (i = limit - 1; i >= 0; i--) if (prg[i] === 0xFF) { target = i; break; }
+    }
+    if (target < 0) {
+      for (i = limit - 1; i >= 0; i--) {
+        if ((prg[i] & 3) === 3) { target = i; break; }
+      }
+    }
+    if (target < 0) return { ok: false, reason: "target" };
+    /* CHR 32 KB with identical halves is a doubled 16 KB dump. */
+    var chrKind = rom.chrKB === 16 ? 16 : 32;
+    if (chrKind === 32) {
+      var same = true;
+      for (i = 0; i < 16384; i++) {
+        if (rom.chr[i] !== rom.chr[i + 16384]) { same = false; break; }
+      }
+      if (same) chrKind = 16;
+    }
+    return {
+      ok: true, sites: sites, target: 0x8000 + target, chrKind: chrKind
+    };
+  }
+
+  function mapper87Candidate(rom) {
+    var a = analyzeMapper87(rom);
+    if (!a.ok) return null;
+    return {
+      id: "V1", confidence: "protect", modeBase: 0xA0,
+      prgKB: 32, chrKB: 32, hidden: false, chrOwnSide: false,
+      chrOnLastSide: false, layout: "patch87",
+      mirrorFlip: false, pad: "duplicate", patch: a
+    };
+  }
+
   /* Ordered list of ways to try: known first, then padded fits,
      then guesses, then mirror/hidden variants of the best guess. */
   function planCandidates(rom) {
@@ -437,6 +579,13 @@ var GD = (function () {
        list makes the page say so instead of emitting a guess
        download that black-screens. */
     if (rom.chrKB > 32) return [];
+    if (rom.mapper === 87) {
+      /* Protect class: only the static patch conversion, and
+         only when the write-site recogniser proves it safe.
+         Anything else is refused, never pure-wrapped. */
+      var c87 = mapper87Candidate(rom);
+      return c87 ? [c87] : [];
+    }
     if (rom.mapper === 70 || rom.mapper === 152) {
       /* The device mode that resembles Mapper 70/152 has its latch
          bits in a different order from the cartridge register, so
@@ -473,15 +622,14 @@ var GD = (function () {
       }
     }
     /* Same mapper, smaller ROM padded up to a known family shape. */
-    var mapperFamilies = { 0: [0], 2: [3, 4], 3: [1, 2], 66: [5], 87: [1, 2],
+    var mapperFamilies = { 0: [0], 2: [3, 4], 3: [1, 2], 66: [5],
       180: [6] };
     var mf = mapperFamilies[rom.mapper] || [];
     for (i = 0; i < mf.length; i++) {
       fam = FAMILIES[mf[i]];
       if (rom.prgKB <= fam.prgKB && rom.chrKB <= fam.chrKB &&
           (rom.prgKB < fam.prgKB || rom.chrKB < fam.chrKB)) {
-        push(candidateFromFamily(fam, "padded",
-          rom.mapper === 87 ? { hidden: false } : null));
+        push(candidateFromFamily(fam, "padded"));
       }
     }
     /* Any mapper: smallest family shape that can hold the ROM. */
@@ -605,6 +753,30 @@ var GD = (function () {
       ? cand.hidden : overrides.hidden;
     var prg = padTo(rom.prg, cand.prgKB * 1024, cand.pad);
     var chr = cand.chrKB ? padTo(rom.chr, cand.chrKB * 1024, cand.pad) : new Uint8Array(0);
+    if (cand.layout === "patch87") {
+      /* Re-analyse rather than trusting the candidate object, so
+         the patch always matches this ROM. Redirect each proven
+         register write to the safe target address, and permute
+         CHR slots by bit-swap: device slot s holds bank swap(s),
+         with bank 1 as filler for the slots a 16 KB CHR never
+         selects. */
+      var a87 = analyzeMapper87(rom);
+      if (!a87.ok) throw { code: "unsupported87" };
+      prg = new Uint8Array(rom.prg);
+      a87.sites.forEach(function (off) {
+        prg[off + 1] = a87.target & 0xFF;
+        prg[off + 2] = (a87.target >> 8) & 0xFF;
+      });
+      chr = new Uint8Array(32768);
+      var bank = function (k) { return rom.chr.subarray(k * 8192, (k + 1) * 8192); };
+      if (a87.chrKind === 32) {
+        chr.set(bank(0), 0); chr.set(bank(2), 8192);
+        chr.set(bank(1), 16384); chr.set(bank(3), 24576);
+      } else {
+        chr.set(bank(0), 0); chr.set(bank(1), 8192);
+        chr.set(bank(1), 16384); chr.set(bank(1), 24576);
+      }
+    }
     if (cand.layout === "permuted70") {
       prg = permuted70Prg(rom.prg);
     } else if (cand.layout === "reverse180" && prg.length >= 256 * 1024) {
@@ -786,6 +958,7 @@ var GD = (function () {
   return {
     CATALOGUE: CATALOGUE, FAMILIES: FAMILIES, hex2: hex2,
     parseRom: parseRom, planCandidates: planCandidates,
+    analyzeMapper87: analyzeMapper87,
     convert: convert, parseSide: parseSide, familyGuess: familyGuess,
     zipStore: zipStore
   };
@@ -806,7 +979,7 @@ var GD = (function () {
       infoTitle: "檔案資料",
       infoLede: "拖入檔案之後，呢度會顯示佢嘅 mapper、mirroring 同轉換計劃。呢啲資料寫低喺度，等之後嘅人可以跟住做落去。",
       candTitle: "轉換方式",
-      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍、要有 protect 先得嘅，呢度唔會畀下載。",
+      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍嘅唔會畀下載。Mapper 87 係有 protect 嗰類，會用自動 patch 嘅方法轉。",
       ovMirror: "Mirroring（打橫打直）",
       ovHidden: "隱藏檔案",
       ovMode: "Mode byte（十六進制，可留空）",
@@ -830,6 +1003,7 @@ var GD = (function () {
       padded: "補齊大細",
       guess: "估計",
       experimental: "實驗版",
+      protect: "有 protect",
       vertical: "直向",
       horizontal: "橫向",
       noFile: "未揀檔案。拖個 .nes 入嚟，呢度就會顯示佢嘅資料。",
@@ -842,6 +1016,7 @@ var GD = (function () {
       readyKnown: "有對應設定，可以直接轉換。",
       readyGuess: "冇對應設定。已揀最接近嘅估計；想逐個撞嘅話，開下面嘅「進階」揀其他方式。",
       readyExperimental: "呢個 mapper 冇已知嘅純格式設定。下面係一個未證實嘅實驗擺法，淨係啱 512K 級裝置；拎去真機試之前要有心理準備可能唔得，試完記得回報。",
+      readyProtect: "呢隻係有 protect 嘅 Mapper 87 遊戲。轉換嗰陣會自動 patch 佢嘅 code（一面碟），唔係純包裝；已經喺桌面模擬器驗證過同類轉法，真機仲未確認，試完記得回報。",
       unsupported: function (rom) {
         return "呢隻遊戲轉唔到：Mapper " + rom.mapper + " · PRG " + rom.prgKB +
           " KB · CHR " + rom.chrKB + " KB。呢種組合超出純格式做到嘅範圍，要有 protect／trainer 處理先得，呢個頁面唔會亂估一個版本畀你下載。";
@@ -852,6 +1027,14 @@ var GD = (function () {
       chrTruncated: "注意：CHR 資料唔完整，唔夠嘅部分會補齊。",
       mapper152: "注意：Mapper 152 嘅 mirroring 由 register 控制，有啲遊戲中途會轉。轉換會跟檔頭固定一個設定，中途轉 mirroring 嗰啲遊戲畫面可能唔啱。",
       mapper70: "注意：Mapper 70 / 152 之前嗰種轉法證實咗唔得（開機黑畫面），而家只提供未證實嘅實驗擺法。",
+      mapper87: "注意：Mapper 87 有 protect，轉換會改 code 入面寫 register 嗰啲位，同埋重新排 CHR bank 次序。",
+      unsupported87: function (rom, reason) {
+        var why = reason === "size" ? "呢個頁面而家只支援 PRG 32 KB、CHR 16／32 KB 嘅 Mapper 87 遊戲" :
+          reason === "target" ? "搵唔到安全嘅 patch 目標地址" :
+          "佢寫 register 嘅方法唔夠規律，自動 patch 唔能夠保證安全";
+        return "呢隻 Mapper 87 遊戲轉唔到：PRG " + rom.prgKB + " KB · CHR " + rom.chrKB +
+          " KB。" + why + "，所以唔會亂估一個版本畀你下載。";
+      },
       doneConvert: "完成，已下載。zip 入面有磁碟檔同一份 CSV 記錄。",
       doneAll: "完成，已下載所有版本。逐個拎去真機試，邊個得就拖返佢個 .A 入嚟回報。",
       doneReport: "已記錄，多謝。記得下載 CSV 收集返嚟分析。",
@@ -874,6 +1057,7 @@ var GD = (function () {
         if (c.hidden) s += " · 有隱藏檔案";
         if (c.pad === "zero") s += " · 補零而唔係複製";
         if (c.layout === "permuted70") s += " · 實驗擺位，512K 級裝置限定，未證實";
+        if (c.layout === "patch87") s += " · 有 protect，自動 patch code";
         return s;
       },
       reportSummary: function (name, info) {
@@ -898,7 +1082,7 @@ var GD = (function () {
       infoTitle: "File info",
       infoLede: "Once a file is loaded, its mapper, mirroring and conversion plan appear here — written down so whoever comes next can carry on.",
       candTitle: "Conversion options",
-      candLede: "A known configuration comes first. When none matches but the game is still within pure-format reach, these are educated guesses to try one by one; games beyond that reach, needing protect handling, get no download here.",
+      candLede: "A known configuration comes first. When none matches but the game is still within pure-format reach, these are educated guesses to try one by one; games beyond that reach get no download here. Mapper 87 has protect and is converted by automatic patching.",
       ovMirror: "Mirroring",
       ovHidden: "Hidden file",
       ovMode: "Mode byte (hex, optional)",
@@ -922,6 +1106,7 @@ var GD = (function () {
       padded: "Padded",
       guess: "Guess",
       experimental: "Experimental",
+      protect: "Protect",
       vertical: "Vertical",
       horizontal: "Horizontal",
       noFile: "No file yet. Drop a .nes file in and its details will appear here.",
@@ -934,6 +1119,7 @@ var GD = (function () {
       readyKnown: "A known configuration matches. Ready to convert.",
       readyGuess: "No known configuration matches. The closest guess is selected; open Advanced below to try the other options.",
       readyExperimental: "This mapper has no known pure-format configuration. What is offered below is an unproven experimental layout for 512K-class devices only; be prepared for it not to work, and please report the result.",
+      readyProtect: "This is a Mapper 87 game with protect. Conversion automatically patches its code (one disk side); it is not a pure re-wrap. This method has been verified in a desktop emulator and is not yet confirmed on real hardware — please report the result.",
       unsupported: function (rom) {
         return "This game cannot be converted here: Mapper " + rom.mapper + " · PRG " +
           rom.prgKB + " KB · CHR " + rom.chrKB + " KB. That combination is beyond what " +
@@ -946,6 +1132,15 @@ var GD = (function () {
       chrTruncated: "Note: the CHR data is incomplete; the missing part will be padded.",
       mapper152: "Note: Mapper 152 mirroring is register-controlled and some games switch it mid-game. Conversion fixes the header setting, so games that switch mirroring may show a wrong picture.",
       mapper70: "Note: the earlier Mapper 70 / 152 conversion was shown not to work (black screen); only an unproven experimental layout is offered now.",
+      mapper87: "Note: Mapper 87 has protect; conversion patches the register-write instructions in the code and reorders the CHR banks.",
+      unsupported87: function (rom, reason) {
+        var why = reason === "size" ? "This page currently supports only Mapper 87 games with 32 KB PRG and 16/32 KB CHR" :
+          reason === "target" ? "No safe patch target address could be found" :
+          "Its register writes are not regular enough for automatic patching to be proven safe";
+        return "This Mapper 87 game cannot be converted here: PRG " + rom.prgKB +
+          " KB · CHR " + rom.chrKB + " KB. " + why +
+          ", so this page will not guess a download for it.";
+      },
       doneConvert: "Done — downloaded. The zip holds the disk files and a CSV record.",
       doneAll: "Done — all variants downloaded. Test them on real hardware, then drop the working one's .A back in to report it.",
       doneReport: "Recorded, thank you. Download the CSV so the results can be collected and analysed.",
@@ -968,6 +1163,7 @@ var GD = (function () {
         if (c.hidden) s += " · hidden file included";
         if (c.pad === "zero") s += " · zero-padded instead of duplicated";
         if (c.layout === "permuted70") s += " · experimental layout, 512K-class devices only, unproven";
+        if (c.layout === "patch87") s += " · protect, code patched automatically";
         return s;
       },
       reportSummary: function (name, info) {
@@ -1003,7 +1199,7 @@ var GD = (function () {
   /* ---------- format notes (the knowledge, written down) ---------- */
   function formatHtml() {
     if (lang === "zh") return '' +
-    '<p>每一面碟係一個檔案（<code>.A</code>、<code>.B</code>、<code>.C</code>……），入面係磁碟格式嘅一串 block，全部用公式計出嚟，唔係抄範本。遊戲資料原封不動抄入去，唔改任何 code；點樣運行係靠博士自己嘅 mode 模擬。</p>' +
+    '<p>每一面碟係一個檔案（<code>.A</code>、<code>.B</code>、<code>.C</code>……），入面係磁碟格式嘅一串 block，全部用公式計出嚟，唔係抄範本。除咗 Mapper 87 嘅 protect patch 之外，遊戲資料原封不動抄入去，唔改任何 code；點樣運行係靠博士自己嘅 mode 模擬。</p>' +
     '<p><b>Prefix（頭 3 bytes）：</b><code>[00, 00, 0x80 | 檔案對數]</code>。頭兩個 byte 永遠係零，邊一面都一樣；面編號（side marker）只係寫喺下面 disk info block 入面。第三個 byte 係 <code>0x80</code> 加嗰面實際有幾多對檔案（連隱藏檔案都計），例如四對就係 <code>0x84</code>。頭兩個 byte 唔係零嘅話，讀碟嗰邊會成套拒收，報唔認得檔案類型。</p>' +
     '<p><b>Disk info block（58 bytes）：</b><code>0x01</code>、固定嘅 14-byte 識別字串、<code>0xFF</code>、5-byte catalogue 欄位、兩個面編號 byte，其餘補零，最後兩個 CRC byte 永遠係 <code>00 00</code>。Catalogue 係固定大細，寫咩都唔會改變檔案長度；呢個頁面寫 <code>MUSE</code> 做簽名，將來拆返個檔出嚟就知係邊度整。舊檔案可能見到其他 catalogue 字串，嗰啲係以前整檔嗰陣留低嘅。</p>' +
     '<p><b>File amount block（4 bytes）：</b><code>02, 檔案數, 00, 00</code>。呢度嘅檔案數唔計隱藏檔案，所以可以同 prefix 嗰個數差一。</p>' +
@@ -1011,21 +1207,23 @@ var GD = (function () {
     '<p><b>博士檔案（淨係第一面第一個）：</b>8 bytes 資料：<code>80, mode byte, catalogue（5 bytes）, 00</code>。Mode byte 決定成隻遊戲點行：上面三個 bit 係設定家族，bit 4 係 mirroring（打橫打直）——<code>1</code> 係橫向，<code>0</code> 係直向。Mirroring 喺 .nes 檔頭 flags 6 嘅 bit 0 讀到（<code>1</code> 直向、<code>0</code> 橫向），轉換時抄入 mode 嘅 bit 4，全部 mapper 一致處理。</p>' +
     '<div class="tablewrap"><table><tr><th>Mapper</th><th>PRG</th><th>CHR</th><th class="mono">Mode（直向）</th><th>分碟</th></tr>' +
     '<tr><td>0</td><td>16 / 32 KB</td><td>8 KB</td><td class="mono">E0（橫向 F0）</td><td>一面，有隱藏檔案</td></tr>' +
-    '<tr><td>3 / 87</td><td>32 / 16 KB</td><td>16 KB</td><td class="mono">C0（橫向 D0）</td><td>一面</td></tr>' +
+    '<tr><td>3</td><td>32 KB</td><td>16 KB</td><td class="mono">C0（橫向 D0）</td><td>一面</td></tr>' +
     '<tr><td>3</td><td>32 KB</td><td>32 KB</td><td class="mono">A0（橫向 B0）</td><td>一面</td></tr>' +
     '<tr><td>2</td><td>128 KB</td><td>—</td><td class="mono">00（橫向 10）</td><td>兩面</td></tr>' +
     '<tr><td>2</td><td>256 KB</td><td>—</td><td class="mono">20（橫向 30）</td><td>四面</td></tr>' +
     '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80（橫向 90）</td><td>三面，CHR 獨佔第三面</td></tr>' +
     '<tr><td>70 / 152（實驗版）</td><td>128 KB</td><td>32 KB</td><td class="mono">20（橫向 30）</td><td>八面，CHR 放第八面，未證實</td></tr>' +
-    '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60（橫向 70）</td><td>四面</td></tr></table></div>' +
+    '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60（橫向 70）</td><td>四面</td></tr>' +
+    '<tr><td>87（有 protect）</td><td>32 KB</td><td>16 / 32 KB</td><td class="mono">A0（橫向 B0）</td><td>一面，自動 patch</td></tr></table></div>' +
     '<p><b>Mapper 180：</b>純包裝，冇 trainer、唔改 code。PRG 補齊到 256 KB 切四面，bank 0 固定放喺博士嗰邊嘅固定位置（之前版本擺錯咗做最後一個 bank，v1.3 已修正）。</p>' +
     '<p><b>Mapper 70 / 152（實驗版，未證實）：</b>博士入面最似呢個 mapper 嘅 mode，bank 選擇嘅 bit 排法同卡帶 register 對唔上，照直轉會喺第一次換 bank 嗰陣炒，之前版本就係咁黑畫面。而家只提供一個實驗擺法：128 KB PRG 嘅八個 bank 分散放喺八面碟嘅特定位置，CHR 放第八面，淨係啱 512K 級裝置，仲未有人喺真機證實得。其他大細嘅 Mapper 70 / 152 唔提供轉換。Mapper 152 嘅 mirroring 本身由 register 控制，有啲遊戲中途會轉，博士嗰邊只能固定跟檔頭設定，呢類遊戲畫面可能唔啱，頁面拖檔嗰陣會出聲提示。</p>' +
+    '<p><b>Mapper 87（有 protect）：</b>呢個 mapper 換 CHR bank 嗰陣寫去博士聽唔到嘅地址範圍，純包裝轉出嚟會文字亂、場景正常。所以轉換嗰陣會自動 patch：掃晒 code 入面寫 register 嗰啲位，將寫入地址改去博士聽到、又唔會撞 bus 嘅位置，再將 CHR bank 按 bit 調換重新排位，砌返一面碟。寫法唔夠規律、證明唔到安全嘅遊戲會直接拒絕，唔會亂估。呢個方法已經喺桌面模擬器驗證過，真機仲未確認。</p>' +
     '<p><b>轉唔到嘅遊戲：</b>CHR 超過 32 KB、PRG 超過 256 KB，或者其他超出純格式範圍嘅組合，係要有 protect／trainer 處理先得嗰類。呢個頁面唔會再亂估一個版本畀你下載，會直接講明轉唔到。</p>' +
     '<p><b>分碟規則：</b>PRG 切做 32 KB 一嚿，每面放兩嚿；博士檔案淨係喺第一面；CHR 如果唔係同 PRG 同一面，就自己佔一面。細過設定大細嘅 ROM 會複製 bank 補齊（好似細晶片啲地址線冇接嗰陣嘅 mirror 咁），令博士見到嘅嘢同插住隻真細 ROM 一樣。</p>' +
     '<p><b>隱藏檔案：</b>有啲單碟設定尾隨一個 1-byte 嘅隱藏檔案，有啲冇，規律未完全搞清楚，所以跟返觀察到嘅每個設定，實驗選項入面亦可以開關嚟撞。</p>' +
-    '<p><b>未驗證嘅部分：</b>Mapper 3、66、87 嘅 mirroring bit 係咪同 Mapper 0、2 同一個意思，未有人喺真機驗證過，呢度用同一條式推。Mapper 180 嘅固定 bank 擺位喺 v1.3 修正咗，仲未經真機驗證；Mapper 70 / 152 只有未證實嘅實驗擺法。冇對應設定但仲喺純格式範圍入面嘅組合，頁面會畀幾個估計版本你撞；試完拖返個 <code>.A</code> 入嚟回報，下載 CSV 收集返嚟，邊啲組合真係得就可以寫返入已知設定，唔使後人再撞過。</p>';
+    '<p><b>未驗證嘅部分：</b>Mapper 3、66 嘅 mirroring bit 係咪同 Mapper 0、2 同一個意思，未有人喺真機驗證過，呢度用同一條式推。Mapper 180 嘅固定 bank 擺位喺 v1.3 修正咗，仲未經真機驗證；Mapper 70 / 152 只有未證實嘅實驗擺法；Mapper 87 嘅 patch 轉法喺桌面模擬器驗證過，真機未確認。冇對應設定但仲喺純格式範圍入面嘅組合，頁面會畀幾個估計版本你撞；試完拖返個 <code>.A</code> 入嚟回報，下載 CSV 收集返嚟，邊啲組合真係得就可以寫返入已知設定，唔使後人再撞過。</p>';
     return '' +
-    '<p>Each disk side is one file (<code>.A</code>, <code>.B</code>, <code>.C</code>, …) holding a chain of disk-format blocks, all computed by formula rather than copied from a template. The game data is copied byte for byte with no code changes; how it runs is up to the Doctor’s own mode emulation.</p>' +
+    '<p>Each disk side is one file (<code>.A</code>, <code>.B</code>, <code>.C</code>, …) holding a chain of disk-format blocks, all computed by formula rather than copied from a template. Apart from the Mapper 87 protect patch, the game data is copied byte for byte with no code changes; how it runs is up to the Doctor’s own mode emulation.</p>' +
     '<p><b>Prefix (first 3 bytes):</b> <code>[00, 00, 0x80 | file pairs]</code>. The first two bytes are always zero on every side; the side marker lives only inside the disk info block below. The third byte is <code>0x80</code> plus the number of file pairs on that side, hidden file included — four pairs give <code>0x84</code>. A non-zero prefix makes the loader reject the whole set as an unrecognised file type.</p>' +
     '<p><b>Disk info block (58 bytes):</b> <code>0x01</code>, a fixed 14-byte identifier string, <code>0xFF</code>, a 5-byte catalogue field, two side-number bytes, zero padding, and a CRC field that is always <code>00 00</code> in observed files. The catalogue field is fixed-size, so its contents never change the file length; this page writes <code>MUSE</code> as a signature, so a file can be traced back to where it was made. Older files may carry other catalogue strings left by whoever made them.</p>' +
     '<p><b>File amount block (4 bytes):</b> <code>02, count, 00, 00</code>. This count excludes the hidden file, so it can differ from the prefix count by one.</p>' +
@@ -1033,19 +1231,21 @@ var GD = (function () {
     '<p><b>The Doctor file (first file of side A only):</b> 8 bytes of data: <code>80, mode byte, catalogue (5 bytes), 00</code>. The mode byte decides how the whole game runs: the top three bits select the configuration family, and bit 4 is mirroring — <code>1</code> for horizontal, <code>0</code> for vertical. Mirroring is read from bit 0 of flags 6 in the .nes header (<code>1</code> vertical, <code>0</code> horizontal) and copied into mode bit 4, consistently for every mapper.</p>' +
     '<div class="tablewrap"><table><tr><th>Mapper</th><th>PRG</th><th>CHR</th><th class="mono">Mode (vertical)</th><th>Sides</th></tr>' +
     '<tr><td>0</td><td>16 / 32 KB</td><td>8 KB</td><td class="mono">E0 (horiz. F0)</td><td>One, with hidden file</td></tr>' +
-    '<tr><td>3 / 87</td><td>32 / 16 KB</td><td>16 KB</td><td class="mono">C0 (horiz. D0)</td><td>One</td></tr>' +
+    '<tr><td>3</td><td>32 KB</td><td>16 KB</td><td class="mono">C0 (horiz. D0)</td><td>One</td></tr>' +
     '<tr><td>3</td><td>32 KB</td><td>32 KB</td><td class="mono">A0 (horiz. B0)</td><td>One</td></tr>' +
     '<tr><td>2</td><td>128 KB</td><td>—</td><td class="mono">00 (horiz. 10)</td><td>Two</td></tr>' +
     '<tr><td>2</td><td>256 KB</td><td>—</td><td class="mono">20 (horiz. 30)</td><td>Four</td></tr>' +
     '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80 (horiz. 90)</td><td>Three, CHR alone on side C</td></tr>' +
     '<tr><td>70 / 152 (experimental)</td><td>128 KB</td><td>32 KB</td><td class="mono">20 (horiz. 30)</td><td>Eight, CHR on side H, unproven</td></tr>' +
-    '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60 (horiz. 70)</td><td>Four</td></tr></table></div>' +
+    '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60 (horiz. 70)</td><td>Four</td></tr>' +
+    '<tr><td>87 (protect)</td><td>32 KB</td><td>16 / 32 KB</td><td class="mono">A0 (horiz. B0)</td><td>One, patched automatically</td></tr></table></div>' +
     '<p><b>Mapper 180:</b> a pure re-wrap — no trainer, no code changes. PRG is padded up to the 256 KB shape across four sides, with bank 0 placed in the Doctor’s fixed-bank position (earlier versions put the last bank there instead; fixed in v1.3).</p>' +
     '<p><b>Mappers 70 / 152 (experimental, unproven):</b> the Doctor mode that most resembles this mapper reads its bank-select bits in a different order from the cartridge register, so a straightforward conversion crashes at the first bank switch — that is what black-screened in earlier versions. The only layout offered now is experimental: the eight banks of a 128 KB PRG are spread across eight sides at specific positions with CHR on side H, for 512K-class devices only, and it is not yet proven on real hardware. Other Mapper 70 / 152 sizes are not offered. Mapper 152 mirroring is register-controlled and some games switch it mid-game; the Doctor side can only fix the header setting, so those games may show a wrong picture, and the page warns about this when such a file is loaded.</p>' +
+    '<p><b>Mapper 87 (protect):</b> this mapper switches CHR banks by writing to an address range the Doctor does not listen to, so a pure re-wrap garbles text while the scene stays correct. Conversion therefore patches automatically: it scans the code for register writes, redirects them to an address the Doctor hears without bus conflicts, and reorders the CHR banks by bit-swap, producing one disk side. Games whose writes are not regular enough to prove safe are refused outright rather than guessed. The method is verified in a desktop emulator, not yet on real hardware.</p>' +
     '<p><b>Games that cannot be converted:</b> CHR over 32 KB, PRG over 256 KB, and other combinations beyond pure-format reach need protect/trainer handling. This page no longer guesses a download for them; it says so directly.</p>' +
     '<p><b>Splitting:</b> PRG is cut into 32 KB pieces, two per side; the Doctor file appears on side A only; CHR either shares the single PRG side or gets a side of its own. A ROM smaller than its configuration is padded by duplicating banks — the way unconnected address lines mirror a smaller chip — so the Doctor sees what a real smaller ROM would present.</p>' +
     '<p><b>Hidden file:</b> some single-side configurations end with a 1-byte hidden file and some do not; the rule is not fully understood, so each known configuration follows what was observed, and the experimental options can toggle it.</p>' +
-    '<p><b>Unverified:</b> whether the mirroring bit means the same thing for Mappers 3, 66 and 87 as for Mappers 0 and 2 has not been confirmed on real hardware; the same formula is applied. Mapper 180’s fixed-bank placement was corrected in v1.3 and is not yet hardware-verified; Mappers 70 / 152 have only the unproven experimental layout. For combinations with no known configuration that are still within pure-format reach, the page offers guess variants to try; report the outcome by dropping the <code>.A</code> back in, collect the CSV, and combinations that truly work can be written into the known list so nobody has to guess again.</p>';
+    '<p><b>Unverified:</b> whether the mirroring bit means the same thing for Mappers 3 and 66 as for Mappers 0 and 2 has not been confirmed on real hardware; the same formula is applied. Mapper 180’s fixed-bank placement was corrected in v1.3 and is not yet hardware-verified; Mappers 70 / 152 have only the unproven experimental layout; the Mapper 87 patch conversion is verified in a desktop emulator, not yet on real hardware. For combinations with no known configuration that are still within pure-format reach, the page offers guess variants to try; report the outcome by dropping the <code>.A</code> back in, collect the CSV, and combinations that truly work can be written into the known list so nobody has to guess again.</p>';
   }
 
   /* ---------- records / CSV ---------- */
@@ -1152,14 +1352,18 @@ var GD = (function () {
     var box = $("candidates");
     if (!state.rom) { box.innerHTML = '<div class="empty">' + esc(t().noCandidates) + "</div>"; return; }
     if (!state.candidates.length) {
-      box.innerHTML = '<div class="empty">' + esc(t().unsupported(state.rom)) + "</div>";
+      var msg = state.rom.mapper === 87
+        ? t().unsupported87(state.rom, GD.analyzeMapper87(state.rom).reason)
+        : t().unsupported(state.rom);
+      box.innerHTML = '<div class="empty">' + esc(msg) + "</div>";
       return;
     }
     box.innerHTML = state.candidates.map(function (c, i) {
       var out = preview(c);
       var badge = c.confidence === "known" ? t().known :
         c.confidence === "padded" ? t().padded :
-        c.confidence === "experimental" ? t().experimental : t().guess;
+        c.confidence === "experimental" ? t().experimental :
+        c.confidence === "protect" ? t().protect : t().guess;
       return '<label class="candidate"><input type="radio" name="cand" value="' + i + '"' +
         (i === state.selected ? " checked" : "") + '><span><span class="ct">' + c.id +
         '</span><span class="badge ' + c.confidence + '">' + esc(badge) +
@@ -1228,12 +1432,16 @@ var GD = (function () {
     var html = '<span class="fname">' + esc(name) + '</span><br><span class="detail">' +
       "Mapper " + rom.mapper + " · PRG " + rom.prgKB + " KB · CHR " + rom.chrKB + " KB · " +
       esc(rom.mirroring === "vertical" ? t().vertical : t().horizontal) + "</span><br>" +
-      esc(!best ? t().unsupported(rom) :
+      esc(!best ? (rom.mapper === 87
+          ? t().unsupported87(rom, GD.analyzeMapper87(rom).reason)
+          : t().unsupported(rom)) :
         best.confidence === "known" ? t().readyKnown :
+        best.confidence === "protect" ? t().readyProtect :
         best.confidence === "experimental" ? t().readyExperimental : t().readyGuess);
     [rom.fourScreen && t().fourScreen, rom.battery && t().battery,
      rom.trainer && t().trainer, rom.chrTruncated && t().chrTruncated,
      (rom.mapper === 70 || rom.mapper === 152) && best && t().mapper70,
+     rom.mapper === 87 && best && t().mapper87,
      rom.mapper === 152 && t().mapper152]
       .forEach(function (w) { if (w) html += '<br><span class="warn">' + esc(w) + "</span>"; });
     setStatus(html);
