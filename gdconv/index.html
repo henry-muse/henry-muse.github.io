@@ -380,7 +380,12 @@ var GD = (function () {
     { base: 0xA0, prgKB: 32,  chrKB: 32, hidden: false, chrOwnSide: false },
     { base: 0x00, prgKB: 128, chrKB: 0,  hidden: false, chrOwnSide: false },
     { base: 0x20, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false },
-    { base: 0x80, prgKB: 128, chrKB: 32, hidden: false, chrOwnSide: true }
+    { base: 0x80, prgKB: 128, chrKB: 32, hidden: false, chrOwnSide: true },
+    /* Custom (Mapper 70/152): 256 KB PRG over four sides; the CHR
+       file rides on the fourth side so the set stays at four disks. */
+    { base: 0x20, prgKB: 256, chrKB: 32, hidden: false, chrOwnSide: false, chrOnLastSide: true },
+    /* Reverse UNROM (Mapper 180 class): 256 KB PRG, four sides. */
+    { base: 0x60, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false }
   ];
 
   /* Exactly-observed combinations (mapper, PRG KB, CHR KB). */
@@ -393,7 +398,22 @@ var GD = (function () {
     { mapper: 3,  prgKB: 32,  chrKB: 32, fam: 2 },
     { mapper: 66, prgKB: 128, chrKB: 32, fam: 5 },
     /* Mapper 87 observed without the hidden file, unlike Mapper 3. */
-    { mapper: 87, prgKB: 16,  chrKB: 16, fam: 1, hidden: false }
+    { mapper: 87, prgKB: 16,  chrKB: 16, fam: 1, hidden: false },
+    /* Custom family (mode 001): PRG padded up to the 256 KB shape,
+       CHR up to 32 KB on the fourth side. Mapper 152 mirroring is
+       register-controlled; the header value is used as the fixed
+       setting and the page warns about mid-game switches. */
+    { mapper: 70,  prgKB: 128, chrKB: 32, fam: 6 },
+    { mapper: 70,  prgKB: 256, chrKB: 32, fam: 6 },
+    { mapper: 70,  prgKB: 128, chrKB: 0,  fam: 4 },
+    { mapper: 70,  prgKB: 256, chrKB: 0,  fam: 4 },
+    { mapper: 152, prgKB: 128, chrKB: 32, fam: 6 },
+    { mapper: 152, prgKB: 256, chrKB: 32, fam: 6 },
+    { mapper: 152, prgKB: 128, chrKB: 0,  fam: 4 },
+    { mapper: 152, prgKB: 256, chrKB: 0,  fam: 4 },
+    /* Reverse UNROM family (mode 011), CHR RAM boards. */
+    { mapper: 180, prgKB: 128, chrKB: 0,  fam: 7 },
+    { mapper: 180, prgKB: 256, chrKB: 0,  fam: 7 }
   ];
 
   function candidateFromFamily(fam, confidence, extra) {
@@ -404,6 +424,7 @@ var GD = (function () {
       chrKB: fam.chrKB,
       hidden: fam.hidden,
       chrOwnSide: fam.chrOwnSide,
+      chrOnLastSide: !!fam.chrOnLastSide,
       mirrorFlip: false,
       pad: "duplicate"
     };
@@ -431,7 +452,8 @@ var GD = (function () {
       }
     }
     /* Same mapper, smaller ROM padded up to a known family shape. */
-    var mapperFamilies = { 0: [0], 2: [3, 4], 3: [1, 2], 66: [5], 87: [1, 2] };
+    var mapperFamilies = { 0: [0], 2: [3, 4], 3: [1, 2], 66: [5], 87: [1, 2],
+      70: [6, 4], 152: [6, 4], 180: [7] };
     var mf = mapperFamilies[rom.mapper] || [];
     for (i = 0; i < mf.length; i++) {
       fam = FAMILIES[mf[i]];
@@ -573,7 +595,14 @@ var GD = (function () {
         if (prgChunks[i + 1]) side.push(fileBlocks(0x00, prgChunks[i + 1]));
         sideFiles.push(side);
       }
-      chrChunks.forEach(function (c) { sideFiles.push([fileBlocks(0x01, c)]); });
+      if (cand.chrOnLastSide && sideFiles.length) {
+        /* Custom family: CHR shares the last PRG side (four disks). */
+        chrChunks.forEach(function (c) {
+          sideFiles[sideFiles.length - 1].push(fileBlocks(0x01, c));
+        });
+      } else {
+        chrChunks.forEach(function (c) { sideFiles.push([fileBlocks(0x01, c)]); });
+      }
     }
 
     var sides = sideFiles.map(function (files, idx) {
@@ -772,6 +801,7 @@ var GD = (function () {
       battery: "注意：呢個檔案有電池存檔，轉換唔會處理存檔資料。",
       trainer: "注意：呢個檔案有 trainer 區段，轉換時會略過。",
       chrTruncated: "注意：CHR 資料唔完整，唔夠嘅部分會補齊。",
+      mapper152: "注意：Mapper 152 嘅 mirroring 由 register 控制，有啲遊戲中途會轉。轉換會跟檔頭固定一個設定，中途轉 mirroring 嗰啲遊戲畫面可能唔啱。",
       doneConvert: "完成，已下載。zip 入面有磁碟檔同一份 CSV 記錄。",
       doneAll: "完成，已下載所有版本。逐個拎去真機試，邊個得就拖返佢個 .A 入嚟回報。",
       doneReport: "已記錄，多謝。記得下載 CSV 收集返嚟分析。",
@@ -855,6 +885,7 @@ var GD = (function () {
       battery: "Note: this file has battery-backed saving; save data is not converted.",
       trainer: "Note: this file has a trainer section, which conversion skips.",
       chrTruncated: "Note: the CHR data is incomplete; the missing part will be padded.",
+      mapper152: "Note: Mapper 152 mirroring is register-controlled and some games switch it mid-game. Conversion fixes the header setting, so games that switch mirroring may show a wrong picture.",
       doneConvert: "Done — downloaded. The zip holds the disk files and a CSV record.",
       doneAll: "Done — all variants downloaded. Test them on real hardware, then drop the working one's .A back in to report it.",
       doneReport: "Recorded, thank you. Download the CSV so the results can be collected and analysed.",
@@ -923,10 +954,13 @@ var GD = (function () {
     '<tr><td>3</td><td>32 KB</td><td>32 KB</td><td class="mono">A0（橫向 B0）</td><td>一面</td></tr>' +
     '<tr><td>2</td><td>128 KB</td><td>—</td><td class="mono">00（橫向 10）</td><td>兩面</td></tr>' +
     '<tr><td>2</td><td>256 KB</td><td>—</td><td class="mono">20（橫向 30）</td><td>四面</td></tr>' +
-    '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80（橫向 90）</td><td>三面，CHR 獨佔第三面</td></tr></table></div>' +
+    '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80（橫向 90）</td><td>三面，CHR 獨佔第三面</td></tr>' +
+    '<tr><td>70 / 152</td><td>128 / 256 KB</td><td>32 KB 或冇</td><td class="mono">20（橫向 30）</td><td>四面，CHR 放第四面</td></tr>' +
+    '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60（橫向 70）</td><td>四面</td></tr></table></div>' +
+    '<p><b>Mapper 70 / 152 同 180：</b>呢兩類都係純包裝，冇 trainer、唔改 code。PRG 補齊到 256 KB 切四面；70 / 152 嘅 CHR（最多 32 KB）放埋喺第四面，所以成套都係四隻碟。Mapper 152 嘅 mirroring 本身由 register 控制，有啲遊戲中途會轉，博士嗰邊只能固定跟檔頭設定，呢類遊戲畫面可能唔啱，頁面拖檔嗰陣會出聲提示。細過上面大細嘅（例如 PRG 64 KB、CHR 16 KB）會複製 bank 補齊，喺轉換方式入面標做「補齊大細」。</p>' +
     '<p><b>分碟規則：</b>PRG 切做 32 KB 一嚿，每面放兩嚿；博士檔案淨係喺第一面；CHR 如果唔係同 PRG 同一面，就自己佔一面。細過設定大細嘅 ROM 會複製 bank 補齊（好似細晶片啲地址線冇接嗰陣嘅 mirror 咁），令博士見到嘅嘢同插住隻真細 ROM 一樣。</p>' +
     '<p><b>隱藏檔案：</b>有啲單碟設定尾隨一個 1-byte 嘅隱藏檔案，有啲冇，規律未完全搞清楚，所以跟返觀察到嘅每個設定，實驗選項入面亦可以開關嚟撞。</p>' +
-    '<p><b>未驗證嘅部分：</b>Mapper 3、66、87 嘅 mirroring bit 係咪同 Mapper 0、2 同一個意思，未有人喺真機驗證過，呢度用同一條式推。冇對應設定嘅組合，頁面會畀幾個估計版本你撞；試完拖返個 <code>.A</code> 入嚟回報，下載 CSV 收集返嚟，邊啲組合真係得就可以寫返入已知設定，唔使後人再撞過。</p>';
+    '<p><b>未驗證嘅部分：</b>Mapper 3、66、87 嘅 mirroring bit 係咪同 Mapper 0、2 同一個意思，未有人喺真機驗證過，呢度用同一條式推。Mapper 70 / 152 同 180 係跟裝置 mode 定義新加嘅，同樣未經真機驗證。冇對應設定嘅組合，頁面會畀幾個估計版本你撞；試完拖返個 <code>.A</code> 入嚟回報，下載 CSV 收集返嚟，邊啲組合真係得就可以寫返入已知設定，唔使後人再撞過。</p>';
     return '' +
     '<p>Each disk side is one file (<code>.A</code>, <code>.B</code>, <code>.C</code>, …) holding a chain of disk-format blocks, all computed by formula rather than copied from a template. The game data is copied byte for byte with no code changes; how it runs is up to the Doctor’s own mode emulation.</p>' +
     '<p><b>Prefix (first 3 bytes):</b> <code>[side, side, 0x80 | file pairs]</code>. Side A starts <code>00 00</code>, side B <code>01 01</code>, and so on. The third byte is <code>0x80</code> plus the number of file pairs on that side, hidden file included — four pairs give <code>0x84</code>.</p>' +
@@ -940,10 +974,13 @@ var GD = (function () {
     '<tr><td>3</td><td>32 KB</td><td>32 KB</td><td class="mono">A0 (horiz. B0)</td><td>One</td></tr>' +
     '<tr><td>2</td><td>128 KB</td><td>—</td><td class="mono">00 (horiz. 10)</td><td>Two</td></tr>' +
     '<tr><td>2</td><td>256 KB</td><td>—</td><td class="mono">20 (horiz. 30)</td><td>Four</td></tr>' +
-    '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80 (horiz. 90)</td><td>Three, CHR alone on side C</td></tr></table></div>' +
+    '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80 (horiz. 90)</td><td>Three, CHR alone on side C</td></tr>' +
+    '<tr><td>70 / 152</td><td>128 / 256 KB</td><td>32 KB or none</td><td class="mono">20 (horiz. 30)</td><td>Four, CHR on side D</td></tr>' +
+    '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60 (horiz. 70)</td><td>Four</td></tr></table></div>' +
+    '<p><b>Mappers 70 / 152 and 180:</b> both are pure re-wraps — no trainer, no code changes. PRG is padded up to the 256 KB shape across four sides; Mapper 70 / 152 CHR (up to 32 KB) rides on the fourth side, so the set stays at four disks. Mapper 152 mirroring is register-controlled and some games switch it mid-game; the Doctor side can only fix the header setting, so those games may show a wrong picture, and the page warns about this when such a file is loaded. Smaller ROMs (e.g. 64 KB PRG, 16 KB CHR) are padded by bank duplication and marked “Padded” in the conversion options.</p>' +
     '<p><b>Splitting:</b> PRG is cut into 32 KB pieces, two per side; the Doctor file appears on side A only; CHR either shares the single PRG side or gets a side of its own. A ROM smaller than its configuration is padded by duplicating banks — the way unconnected address lines mirror a smaller chip — so the Doctor sees what a real smaller ROM would present.</p>' +
     '<p><b>Hidden file:</b> some single-side configurations end with a 1-byte hidden file and some do not; the rule is not fully understood, so each known configuration follows what was observed, and the experimental options can toggle it.</p>' +
-    '<p><b>Unverified:</b> whether the mirroring bit means the same thing for Mappers 3, 66 and 87 as for Mappers 0 and 2 has not been confirmed on real hardware; the same formula is applied. For combinations with no known configuration, the page offers guess variants to try; report the outcome by dropping the <code>.A</code> back in, collect the CSV, and combinations that truly work can be written into the known list so nobody has to guess again.</p>';
+    '<p><b>Unverified:</b> whether the mirroring bit means the same thing for Mappers 3, 66 and 87 as for Mappers 0 and 2 has not been confirmed on real hardware; the same formula is applied. Mappers 70 / 152 and 180 were added from the device mode definitions and are likewise not yet hardware-verified. For combinations with no known configuration, the page offers guess variants to try; report the outcome by dropping the <code>.A</code> back in, collect the CSV, and combinations that truly work can be written into the known list so nobody has to guess again.</p>';
   }
 
   /* ---------- records / CSV ---------- */
@@ -1123,7 +1160,8 @@ var GD = (function () {
       esc(rom.mirroring === "vertical" ? t().vertical : t().horizontal) + "</span><br>" +
       esc(best.confidence === "known" ? t().readyKnown : t().readyGuess);
     [rom.fourScreen && t().fourScreen, rom.battery && t().battery,
-     rom.trainer && t().trainer, rom.chrTruncated && t().chrTruncated]
+     rom.trainer && t().trainer, rom.chrTruncated && t().chrTruncated,
+     rom.mapper === 152 && t().mapper152]
       .forEach(function (w) { if (w) html += '<br><span class="warn">' + esc(w) + "</span>"; });
     setStatus(html);
     renderInfo(); renderCandidates();
