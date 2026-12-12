@@ -116,6 +116,7 @@
   .badge.known{background:rgba(52,199,89,.16);color:var(--green)}
   .badge.padded{background:rgba(255,159,10,.18);color:var(--amber)}
   .badge.guess{background:rgba(255,69,58,.14);color:var(--red)}
+  .badge.experimental{background:rgba(175,82,222,.16);color:#af52de}
   .overrides{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:20px}
   .field label{display:block;color:var(--sub);font-size:14px;margin-bottom:7px;font-weight:600}
   .field select,.field input{
@@ -300,7 +301,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 1.2">· v1.2</span>
+    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 1.3">· v1.3</span>
   </footer>
 </main>
 
@@ -381,10 +382,12 @@ var GD = (function () {
     { base: 0x00, prgKB: 128, chrKB: 0,  hidden: false, chrOwnSide: false },
     { base: 0x20, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false },
     { base: 0x80, prgKB: 128, chrKB: 32, hidden: false, chrOwnSide: true },
-    /* Custom (Mapper 70/152): 256 KB PRG over four sides; the CHR
-       file rides on the fourth side so the set stays at four disks. */
-    { base: 0x20, prgKB: 256, chrKB: 32, hidden: false, chrOwnSide: false, chrOnLastSide: true },
-    /* Reverse UNROM (Mapper 180 class): 256 KB PRG, four sides. */
+    /* Reverse UNROM (Mapper 180 class): 256 KB PRG, four sides.
+       Note: there is deliberately no normal "Custom" (mode 001)
+       family here. That mode's latch bit order does not match the
+       Mapper 70/152 register layout, so the straightforward layout
+       crashes at the first bank switch; Mapper 70/152 is handled
+       separately as an experimental permuted placement below. */
     { base: 0x60, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false }
   ];
 
@@ -399,21 +402,12 @@ var GD = (function () {
     { mapper: 66, prgKB: 128, chrKB: 32, fam: 5 },
     /* Mapper 87 observed without the hidden file, unlike Mapper 3. */
     { mapper: 87, prgKB: 16,  chrKB: 16, fam: 1, hidden: false },
-    /* Custom family (mode 001): PRG padded up to the 256 KB shape,
-       CHR up to 32 KB on the fourth side. Mapper 152 mirroring is
-       register-controlled; the header value is used as the fixed
-       setting and the page warns about mid-game switches. */
-    { mapper: 70,  prgKB: 128, chrKB: 32, fam: 6 },
-    { mapper: 70,  prgKB: 256, chrKB: 32, fam: 6 },
-    { mapper: 70,  prgKB: 128, chrKB: 0,  fam: 4 },
-    { mapper: 70,  prgKB: 256, chrKB: 0,  fam: 4 },
-    { mapper: 152, prgKB: 128, chrKB: 32, fam: 6 },
-    { mapper: 152, prgKB: 256, chrKB: 32, fam: 6 },
-    { mapper: 152, prgKB: 128, chrKB: 0,  fam: 4 },
-    { mapper: 152, prgKB: 256, chrKB: 0,  fam: 4 },
-    /* Reverse UNROM family (mode 011), CHR RAM boards. */
-    { mapper: 180, prgKB: 128, chrKB: 0,  fam: 7 },
-    { mapper: 180, prgKB: 256, chrKB: 0,  fam: 7 }
+    /* Mapper 70/152 is intentionally absent: it is not a known
+       pure-format configuration (see planCandidates). */
+    /* Reverse UNROM family (mode 011), CHR RAM boards. Bank 0 is
+       the fixed bank; see the placement fix in convert(). */
+    { mapper: 180, prgKB: 128, chrKB: 0, fam: 6 },
+    { mapper: 180, prgKB: 256, chrKB: 0, fam: 6 }
   ];
 
   function candidateFromFamily(fam, confidence, extra) {
@@ -425,6 +419,7 @@ var GD = (function () {
       hidden: fam.hidden,
       chrOwnSide: fam.chrOwnSide,
       chrOnLastSide: !!fam.chrOnLastSide,
+      layout: fam.base === 0x60 ? "reverse180" : null,
       mirrorFlip: false,
       pad: "duplicate"
     };
@@ -435,9 +430,35 @@ var GD = (function () {
   /* Ordered list of ways to try: known first, then padded fits,
      then guesses, then mirror/hidden variants of the best guess. */
   function planCandidates(rom) {
+    /* No guessing past what the pure format can represent. CHR
+       over 32 KB exceeds the latch-mode CHR window on every
+       device variant, so such a game needs protect/trainer
+       handling and cannot be pure-converted. Returning an empty
+       list makes the page say so instead of emitting a guess
+       download that black-screens. */
+    if (rom.chrKB > 32) return [];
+    if (rom.mapper === 70 || rom.mapper === 152) {
+      /* The device mode that resembles Mapper 70/152 has its latch
+         bits in a different order from the cartridge register, so
+         the straightforward layout crashes at the first bank
+         switch. The only candidate offered is an unproven
+         permuted placement for the 128 KB PRG / 32 KB CHR shape,
+         and only for 512 KB-class devices whose latch reaches
+         page 28. Every other Mapper 70/152 size is unsupported. */
+      if (rom.prgKB === 128 && rom.chrKB === 32) {
+        return [{
+          id: "V1", confidence: "experimental", modeBase: 0x20,
+          prgKB: 128, chrKB: 32, hidden: false, chrOwnSide: false,
+          chrOnLastSide: true, layout: "permuted70",
+          mirrorFlip: false, pad: "duplicate"
+        }];
+      }
+      return [];
+    }
+    if (rom.mapper === 180 && rom.chrKB > 0) return [];
     var out = [], seen = {};
     function push(c) {
-      var key = [c.modeBase, c.prgKB, c.chrKB, c.hidden, c.mirrorFlip, c.pad].join("/");
+      var key = [c.modeBase, c.prgKB, c.chrKB, c.hidden, c.mirrorFlip, c.pad, c.layout].join("/");
       if (seen[key]) return;
       seen[key] = true;
       c.id = "V" + (out.length + 1);
@@ -453,7 +474,7 @@ var GD = (function () {
     }
     /* Same mapper, smaller ROM padded up to a known family shape. */
     var mapperFamilies = { 0: [0], 2: [3, 4], 3: [1, 2], 66: [5], 87: [1, 2],
-      70: [6, 4], 152: [6, 4], 180: [7] };
+      180: [6] };
     var mf = mapperFamilies[rom.mapper] || [];
     for (i = 0; i < mf.length; i++) {
       fam = FAMILIES[mf[i]];
@@ -472,18 +493,9 @@ var GD = (function () {
     for (i = 0; i < fits.length; i++) {
       push(candidateFromFamily(fits[i], out.length && out[0].confidence !== "guess" ? "guess" : "guess"));
     }
-    /* Bigger than every known shape: keep the full size, guess the
-       family from whether CHR data exists. */
-    if (!fits.length) {
-      var prgKB = Math.ceil(rom.prgKB / 32) * 32;
-      var chrKB = rom.chrKB ? Math.ceil(rom.chrKB / 32) * 32 : 0;
-      push({
-        confidence: "guess",
-        modeBase: chrKB ? 0x80 : 0x20,
-        prgKB: prgKB, chrKB: chrKB, hidden: false,
-        chrOwnSide: chrKB > 0, mirrorFlip: false, pad: "duplicate"
-      });
-    }
+    /* Bigger than every representable shape (e.g. PRG over
+       256 KB): no candidate. The page reports the game as
+       needing protect/trainer handling instead of guessing. */
     /* Variants worth trying on real hardware when nothing is known. */
     if (out.length && out[0].confidence !== "known") {
       var best = out[0];
@@ -566,6 +578,25 @@ var GD = (function () {
     return (cand.modeBase & ~0x10) | (mirroring === "horizontal" ? 0x10 : 0x00);
   }
 
+  /* Experimental Mapper 70/152 placement (128 KB PRG only).
+     The cartridge register is [PPPP CCCC]: a game write selecting
+     PRG bank k lands on device page 4k, because the device latch
+     reads the bank from different bits. So bank k is placed at
+     page 4k (pages 0,4,8,...,28), page 7 holds bank 7 for the
+     fixed $C000 window, and every other page is a filler copy of
+     bank 0. Sixteen 32 KB CPU chunks over eight sides, CHR on
+     side H. Only 512 KB-class devices reach page 28; unproven
+     on real hardware. */
+  function permuted70Prg(prg128) {
+    var out = new Uint8Array(512 * 1024);
+    function bank(k) { return prg128.subarray(k * 16384, (k + 1) * 16384); }
+    var p, k;
+    for (p = 0; p < 32; p++) out.set(bank(0), p * 16384);
+    for (k = 0; k < 8; k++) out.set(bank(k), (4 * k) * 16384);
+    out.set(bank(7), 7 * 16384);
+    return out;
+  }
+
   /* Returns [{letter, bytes, prefix}] plus the mode byte used. */
   function convert(rom, cand, overrides) {
     overrides = overrides || {};
@@ -574,6 +605,15 @@ var GD = (function () {
       ? cand.hidden : overrides.hidden;
     var prg = padTo(rom.prg, cand.prgKB * 1024, cand.pad);
     var chr = cand.chrKB ? padTo(rom.chr, cand.chrKB * 1024, cand.pad) : new Uint8Array(0);
+    if (cand.layout === "permuted70") {
+      prg = permuted70Prg(rom.prg);
+    } else if (cand.layout === "reverse180" && prg.length >= 256 * 1024) {
+      /* Mode 011 fixes page 15 at $8000 and Mapper 180 needs
+         bank 0 fixed there; plain duplication left bank 7 in
+         that page. Pages 0-7 already hold banks 0-7 for the
+         switchable $C000 window. */
+      prg.set(prg.subarray(0, 16384), 15 * 16384);
+    }
 
     function chunks(data) {
       var list = [];
@@ -766,7 +806,7 @@ var GD = (function () {
       infoTitle: "檔案資料",
       infoLede: "拖入檔案之後，呢度會顯示佢嘅 mapper、mirroring 同轉換計劃。呢啲資料寫低喺度，等之後嘅人可以跟住做落去。",
       candTitle: "轉換方式",
-      candLede: "有對應設定嘅會排第一。冇對應嘅，呢度會列出幾個估計畀你逐個撞，或者一次過下載晒所有版本，拎去真機試邊個得。",
+      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍、要有 protect 先得嘅，呢度唔會畀下載。",
       ovMirror: "Mirroring（打橫打直）",
       ovHidden: "隱藏檔案",
       ovMode: "Mode byte（十六進制，可留空）",
@@ -789,6 +829,7 @@ var GD = (function () {
       known: "已知設定",
       padded: "補齊大細",
       guess: "估計",
+      experimental: "實驗版",
       vertical: "直向",
       horizontal: "橫向",
       noFile: "未揀檔案。拖個 .nes 入嚟，呢度就會顯示佢嘅資料。",
@@ -800,11 +841,17 @@ var GD = (function () {
       errMode: "Mode byte 要係兩個十六進制字元，例如 E0。",
       readyKnown: "有對應設定，可以直接轉換。",
       readyGuess: "冇對應設定。已揀最接近嘅估計；想逐個撞嘅話，開下面嘅「進階」揀其他方式。",
+      readyExperimental: "呢個 mapper 冇已知嘅純格式設定。下面係一個未證實嘅實驗擺法，淨係啱 512K 級裝置；拎去真機試之前要有心理準備可能唔得，試完記得回報。",
+      unsupported: function (rom) {
+        return "呢隻遊戲轉唔到：Mapper " + rom.mapper + " · PRG " + rom.prgKB +
+          " KB · CHR " + rom.chrKB + " KB。呢種組合超出純格式做到嘅範圍，要有 protect／trainer 處理先得，呢個頁面唔會亂估一個版本畀你下載。";
+      },
       fourScreen: "注意：呢個檔案係 four-screen mirroring，博士點處理未有人驗證過，轉出嚟可能唔啱。",
       battery: "注意：呢個檔案有電池存檔，轉換唔會處理存檔資料。",
       trainer: "注意：呢個檔案有 trainer 區段，轉換時會略過。",
       chrTruncated: "注意：CHR 資料唔完整，唔夠嘅部分會補齊。",
       mapper152: "注意：Mapper 152 嘅 mirroring 由 register 控制，有啲遊戲中途會轉。轉換會跟檔頭固定一個設定，中途轉 mirroring 嗰啲遊戲畫面可能唔啱。",
+      mapper70: "注意：Mapper 70 / 152 之前嗰種轉法證實咗唔得（開機黑畫面），而家只提供未證實嘅實驗擺法。",
       doneConvert: "完成，已下載。zip 入面有磁碟檔同一份 CSV 記錄。",
       doneAll: "完成，已下載所有版本。逐個拎去真機試，邊個得就拖返佢個 .A 入嚟回報。",
       doneReport: "已記錄，多謝。記得下載 CSV 收集返嚟分析。",
@@ -826,6 +873,7 @@ var GD = (function () {
         if (c.mirrorFlip) s += " · mirroring 反轉";
         if (c.hidden) s += " · 有隱藏檔案";
         if (c.pad === "zero") s += " · 補零而唔係複製";
+        if (c.layout === "permuted70") s += " · 實驗擺位，512K 級裝置限定，未證實";
         return s;
       },
       reportSummary: function (name, info) {
@@ -850,7 +898,7 @@ var GD = (function () {
       infoTitle: "File info",
       infoLede: "Once a file is loaded, its mapper, mirroring and conversion plan appear here — written down so whoever comes next can carry on.",
       candTitle: "Conversion options",
-      candLede: "A known configuration comes first. When none matches, these are educated guesses to try one by one — or download every variant at once and test them on real hardware.",
+      candLede: "A known configuration comes first. When none matches but the game is still within pure-format reach, these are educated guesses to try one by one; games beyond that reach, needing protect handling, get no download here.",
       ovMirror: "Mirroring",
       ovHidden: "Hidden file",
       ovMode: "Mode byte (hex, optional)",
@@ -873,6 +921,7 @@ var GD = (function () {
       known: "Known",
       padded: "Padded",
       guess: "Guess",
+      experimental: "Experimental",
       vertical: "Vertical",
       horizontal: "Horizontal",
       noFile: "No file yet. Drop a .nes file in and its details will appear here.",
@@ -884,11 +933,19 @@ var GD = (function () {
       errMode: "The mode byte must be two hex characters, e.g. E0.",
       readyKnown: "A known configuration matches. Ready to convert.",
       readyGuess: "No known configuration matches. The closest guess is selected; open Advanced below to try the other options.",
+      readyExperimental: "This mapper has no known pure-format configuration. What is offered below is an unproven experimental layout for 512K-class devices only; be prepared for it not to work, and please report the result.",
+      unsupported: function (rom) {
+        return "This game cannot be converted here: Mapper " + rom.mapper + " · PRG " +
+          rom.prgKB + " KB · CHR " + rom.chrKB + " KB. That combination is beyond what " +
+          "the pure format can represent and needs protect/trainer handling, so this " +
+          "page will not guess a download for it.";
+      },
       fourScreen: "Note: this file uses four-screen mirroring. How the Doctor handles it is unverified, so the result may not be correct.",
       battery: "Note: this file has battery-backed saving; save data is not converted.",
       trainer: "Note: this file has a trainer section, which conversion skips.",
       chrTruncated: "Note: the CHR data is incomplete; the missing part will be padded.",
       mapper152: "Note: Mapper 152 mirroring is register-controlled and some games switch it mid-game. Conversion fixes the header setting, so games that switch mirroring may show a wrong picture.",
+      mapper70: "Note: the earlier Mapper 70 / 152 conversion was shown not to work (black screen); only an unproven experimental layout is offered now.",
       doneConvert: "Done — downloaded. The zip holds the disk files and a CSV record.",
       doneAll: "Done — all variants downloaded. Test them on real hardware, then drop the working one's .A back in to report it.",
       doneReport: "Recorded, thank you. Download the CSV so the results can be collected and analysed.",
@@ -910,6 +967,7 @@ var GD = (function () {
         if (c.mirrorFlip) s += " · mirroring flipped";
         if (c.hidden) s += " · hidden file included";
         if (c.pad === "zero") s += " · zero-padded instead of duplicated";
+        if (c.layout === "permuted70") s += " · experimental layout, 512K-class devices only, unproven";
         return s;
       },
       reportSummary: function (name, info) {
@@ -958,12 +1016,14 @@ var GD = (function () {
     '<tr><td>2</td><td>128 KB</td><td>—</td><td class="mono">00（橫向 10）</td><td>兩面</td></tr>' +
     '<tr><td>2</td><td>256 KB</td><td>—</td><td class="mono">20（橫向 30）</td><td>四面</td></tr>' +
     '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80（橫向 90）</td><td>三面，CHR 獨佔第三面</td></tr>' +
-    '<tr><td>70 / 152</td><td>128 / 256 KB</td><td>32 KB 或冇</td><td class="mono">20（橫向 30）</td><td>四面，CHR 放第四面</td></tr>' +
+    '<tr><td>70 / 152（實驗版）</td><td>128 KB</td><td>32 KB</td><td class="mono">20（橫向 30）</td><td>八面，CHR 放第八面，未證實</td></tr>' +
     '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60（橫向 70）</td><td>四面</td></tr></table></div>' +
-    '<p><b>Mapper 70 / 152 同 180：</b>呢兩類都係純包裝，冇 trainer、唔改 code。PRG 補齊到 256 KB 切四面；70 / 152 嘅 CHR（最多 32 KB）放埋喺第四面，所以成套都係四隻碟。Mapper 152 嘅 mirroring 本身由 register 控制，有啲遊戲中途會轉，博士嗰邊只能固定跟檔頭設定，呢類遊戲畫面可能唔啱，頁面拖檔嗰陣會出聲提示。細過上面大細嘅（例如 PRG 64 KB、CHR 16 KB）會複製 bank 補齊，喺轉換方式入面標做「補齊大細」。</p>' +
+    '<p><b>Mapper 180：</b>純包裝，冇 trainer、唔改 code。PRG 補齊到 256 KB 切四面，bank 0 固定放喺博士嗰邊嘅固定位置（之前版本擺錯咗做最後一個 bank，v1.3 已修正）。</p>' +
+    '<p><b>Mapper 70 / 152（實驗版，未證實）：</b>博士入面最似呢個 mapper 嘅 mode，bank 選擇嘅 bit 排法同卡帶 register 對唔上，照直轉會喺第一次換 bank 嗰陣炒，之前版本就係咁黑畫面。而家只提供一個實驗擺法：128 KB PRG 嘅八個 bank 分散放喺八面碟嘅特定位置，CHR 放第八面，淨係啱 512K 級裝置，仲未有人喺真機證實得。其他大細嘅 Mapper 70 / 152 唔提供轉換。Mapper 152 嘅 mirroring 本身由 register 控制，有啲遊戲中途會轉，博士嗰邊只能固定跟檔頭設定，呢類遊戲畫面可能唔啱，頁面拖檔嗰陣會出聲提示。</p>' +
+    '<p><b>轉唔到嘅遊戲：</b>CHR 超過 32 KB、PRG 超過 256 KB，或者其他超出純格式範圍嘅組合，係要有 protect／trainer 處理先得嗰類。呢個頁面唔會再亂估一個版本畀你下載，會直接講明轉唔到。</p>' +
     '<p><b>分碟規則：</b>PRG 切做 32 KB 一嚿，每面放兩嚿；博士檔案淨係喺第一面；CHR 如果唔係同 PRG 同一面，就自己佔一面。細過設定大細嘅 ROM 會複製 bank 補齊（好似細晶片啲地址線冇接嗰陣嘅 mirror 咁），令博士見到嘅嘢同插住隻真細 ROM 一樣。</p>' +
     '<p><b>隱藏檔案：</b>有啲單碟設定尾隨一個 1-byte 嘅隱藏檔案，有啲冇，規律未完全搞清楚，所以跟返觀察到嘅每個設定，實驗選項入面亦可以開關嚟撞。</p>' +
-    '<p><b>未驗證嘅部分：</b>Mapper 3、66、87 嘅 mirroring bit 係咪同 Mapper 0、2 同一個意思，未有人喺真機驗證過，呢度用同一條式推。Mapper 70 / 152 同 180 係跟裝置 mode 定義新加嘅，同樣未經真機驗證。冇對應設定嘅組合，頁面會畀幾個估計版本你撞；試完拖返個 <code>.A</code> 入嚟回報，下載 CSV 收集返嚟，邊啲組合真係得就可以寫返入已知設定，唔使後人再撞過。</p>';
+    '<p><b>未驗證嘅部分：</b>Mapper 3、66、87 嘅 mirroring bit 係咪同 Mapper 0、2 同一個意思，未有人喺真機驗證過，呢度用同一條式推。Mapper 180 嘅固定 bank 擺位喺 v1.3 修正咗，仲未經真機驗證；Mapper 70 / 152 只有未證實嘅實驗擺法。冇對應設定但仲喺純格式範圍入面嘅組合，頁面會畀幾個估計版本你撞；試完拖返個 <code>.A</code> 入嚟回報，下載 CSV 收集返嚟，邊啲組合真係得就可以寫返入已知設定，唔使後人再撞過。</p>';
     return '' +
     '<p>Each disk side is one file (<code>.A</code>, <code>.B</code>, <code>.C</code>, …) holding a chain of disk-format blocks, all computed by formula rather than copied from a template. The game data is copied byte for byte with no code changes; how it runs is up to the Doctor’s own mode emulation.</p>' +
     '<p><b>Prefix (first 3 bytes):</b> <code>[00, 00, 0x80 | file pairs]</code>. The first two bytes are always zero on every side; the side marker lives only inside the disk info block below. The third byte is <code>0x80</code> plus the number of file pairs on that side, hidden file included — four pairs give <code>0x84</code>. A non-zero prefix makes the loader reject the whole set as an unrecognised file type.</p>' +
@@ -978,12 +1038,14 @@ var GD = (function () {
     '<tr><td>2</td><td>128 KB</td><td>—</td><td class="mono">00 (horiz. 10)</td><td>Two</td></tr>' +
     '<tr><td>2</td><td>256 KB</td><td>—</td><td class="mono">20 (horiz. 30)</td><td>Four</td></tr>' +
     '<tr><td>66</td><td>128 KB</td><td>32 KB</td><td class="mono">80 (horiz. 90)</td><td>Three, CHR alone on side C</td></tr>' +
-    '<tr><td>70 / 152</td><td>128 / 256 KB</td><td>32 KB or none</td><td class="mono">20 (horiz. 30)</td><td>Four, CHR on side D</td></tr>' +
+    '<tr><td>70 / 152 (experimental)</td><td>128 KB</td><td>32 KB</td><td class="mono">20 (horiz. 30)</td><td>Eight, CHR on side H, unproven</td></tr>' +
     '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60 (horiz. 70)</td><td>Four</td></tr></table></div>' +
-    '<p><b>Mappers 70 / 152 and 180:</b> both are pure re-wraps — no trainer, no code changes. PRG is padded up to the 256 KB shape across four sides; Mapper 70 / 152 CHR (up to 32 KB) rides on the fourth side, so the set stays at four disks. Mapper 152 mirroring is register-controlled and some games switch it mid-game; the Doctor side can only fix the header setting, so those games may show a wrong picture, and the page warns about this when such a file is loaded. Smaller ROMs (e.g. 64 KB PRG, 16 KB CHR) are padded by bank duplication and marked “Padded” in the conversion options.</p>' +
+    '<p><b>Mapper 180:</b> a pure re-wrap — no trainer, no code changes. PRG is padded up to the 256 KB shape across four sides, with bank 0 placed in the Doctor’s fixed-bank position (earlier versions put the last bank there instead; fixed in v1.3).</p>' +
+    '<p><b>Mappers 70 / 152 (experimental, unproven):</b> the Doctor mode that most resembles this mapper reads its bank-select bits in a different order from the cartridge register, so a straightforward conversion crashes at the first bank switch — that is what black-screened in earlier versions. The only layout offered now is experimental: the eight banks of a 128 KB PRG are spread across eight sides at specific positions with CHR on side H, for 512K-class devices only, and it is not yet proven on real hardware. Other Mapper 70 / 152 sizes are not offered. Mapper 152 mirroring is register-controlled and some games switch it mid-game; the Doctor side can only fix the header setting, so those games may show a wrong picture, and the page warns about this when such a file is loaded.</p>' +
+    '<p><b>Games that cannot be converted:</b> CHR over 32 KB, PRG over 256 KB, and other combinations beyond pure-format reach need protect/trainer handling. This page no longer guesses a download for them; it says so directly.</p>' +
     '<p><b>Splitting:</b> PRG is cut into 32 KB pieces, two per side; the Doctor file appears on side A only; CHR either shares the single PRG side or gets a side of its own. A ROM smaller than its configuration is padded by duplicating banks — the way unconnected address lines mirror a smaller chip — so the Doctor sees what a real smaller ROM would present.</p>' +
     '<p><b>Hidden file:</b> some single-side configurations end with a 1-byte hidden file and some do not; the rule is not fully understood, so each known configuration follows what was observed, and the experimental options can toggle it.</p>' +
-    '<p><b>Unverified:</b> whether the mirroring bit means the same thing for Mappers 3, 66 and 87 as for Mappers 0 and 2 has not been confirmed on real hardware; the same formula is applied. Mappers 70 / 152 and 180 were added from the device mode definitions and are likewise not yet hardware-verified. For combinations with no known configuration, the page offers guess variants to try; report the outcome by dropping the <code>.A</code> back in, collect the CSV, and combinations that truly work can be written into the known list so nobody has to guess again.</p>';
+    '<p><b>Unverified:</b> whether the mirroring bit means the same thing for Mappers 3, 66 and 87 as for Mappers 0 and 2 has not been confirmed on real hardware; the same formula is applied. Mapper 180’s fixed-bank placement was corrected in v1.3 and is not yet hardware-verified; Mappers 70 / 152 have only the unproven experimental layout. For combinations with no known configuration that are still within pure-format reach, the page offers guess variants to try; report the outcome by dropping the <code>.A</code> back in, collect the CSV, and combinations that truly work can be written into the known list so nobody has to guess again.</p>';
   }
 
   /* ---------- records / CSV ---------- */
@@ -1089,10 +1151,15 @@ var GD = (function () {
   function renderCandidates() {
     var box = $("candidates");
     if (!state.rom) { box.innerHTML = '<div class="empty">' + esc(t().noCandidates) + "</div>"; return; }
+    if (!state.candidates.length) {
+      box.innerHTML = '<div class="empty">' + esc(t().unsupported(state.rom)) + "</div>";
+      return;
+    }
     box.innerHTML = state.candidates.map(function (c, i) {
       var out = preview(c);
       var badge = c.confidence === "known" ? t().known :
-        c.confidence === "padded" ? t().padded : t().guess;
+        c.confidence === "padded" ? t().padded :
+        c.confidence === "experimental" ? t().experimental : t().guess;
       return '<label class="candidate"><input type="radio" name="cand" value="' + i + '"' +
         (i === state.selected ? " checked" : "") + '><span><span class="ct">' + c.id +
         '</span><span class="badge ' + c.confidence + '">' + esc(badge) +
@@ -1155,15 +1222,18 @@ var GD = (function () {
     state.rom = rom;
     state.candidates = GD.planCandidates(rom);
     state.selected = 0;
-    $("convertBtn").disabled = false;
-    $("downloadAllBtn").disabled = false;
+    $("convertBtn").disabled = !state.candidates.length;
+    $("downloadAllBtn").disabled = !state.candidates.length;
     var best = state.candidates[0];
     var html = '<span class="fname">' + esc(name) + '</span><br><span class="detail">' +
       "Mapper " + rom.mapper + " · PRG " + rom.prgKB + " KB · CHR " + rom.chrKB + " KB · " +
       esc(rom.mirroring === "vertical" ? t().vertical : t().horizontal) + "</span><br>" +
-      esc(best.confidence === "known" ? t().readyKnown : t().readyGuess);
+      esc(!best ? t().unsupported(rom) :
+        best.confidence === "known" ? t().readyKnown :
+        best.confidence === "experimental" ? t().readyExperimental : t().readyGuess);
     [rom.fourScreen && t().fourScreen, rom.battery && t().battery,
      rom.trainer && t().trainer, rom.chrTruncated && t().chrTruncated,
+     (rom.mapper === 70 || rom.mapper === 152) && best && t().mapper70,
      rom.mapper === 152 && t().mapper152]
       .forEach(function (w) { if (w) html += '<br><span class="warn">' + esc(w) + "</span>"; });
     setStatus(html);
