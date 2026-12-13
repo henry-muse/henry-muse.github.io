@@ -1,12 +1,14 @@
 # Tester core source / 測試核心源碼
 
 This directory contains the corresponding source for `../tester-core.js`,
-the tester core used by gdconv. It is adapted from a GPL v2 open-source
-emulator core, keeping only the Doctor disk device part. The full licence
+the tester core used by gdconv. It is adapted from the NintendulatorNRS emulator
+(originally by Quietust, maintained by NewRisingSun, GPL v2), keeping only
+the Doctor disk device part. The full licence
 text is in `COPYING` in this directory.
 
 呢個目錄係 `../tester-core.js`（gdconv 測試核心）嘅對應源碼。核心改編自
-GPL v2 開源模擬核心，只保留博士磁碟裝置部分。授權全文喺呢個目錄嘅
+NintendulatorNRS 模擬器（Quietust 原作、NewRisingSun 維護，GPL v2 授權），
+只保留博士磁碟裝置部分。授權全文喺呢個目錄嘅
 `COPYING`。
 
 ## Layout / 結構

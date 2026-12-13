@@ -468,7 +468,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.3">· v2.3</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.4">· v2.4</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -6639,8 +6639,8 @@ var GD = (function () {
     $("reportNote").placeholder = t().notePlaceholder;
     $("commentText").placeholder = t().commentPlaceholder;
     $("testerLicence").innerHTML = lang === "zh"
-      ? '測試核心係 GPL v2 授權嘅開源模擬核心改編版，只保留博士裝置部分，唔需要任何 BIOS 檔案。對應源碼同授權全文喺 <a href="tester-source/README.md">tester-source/</a>（<a href="tester-source/COPYING">COPYING</a>）。'
-      : 'The tester core is adapted from a GPL v2 open-source emulator core, keeping only the Doctor device part; no BIOS file is needed. Corresponding source and the full licence are in <a href="tester-source/README.md">tester-source/</a> (<a href="tester-source/COPYING">COPYING</a>).';
+      ? '測試核心係改編自 NintendulatorNRS 模擬器（Quietust 原作、NewRisingSun 維護，GPL v2 授權），只保留博士裝置部分，唔需要任何 BIOS 檔案。對應源碼同授權全文喺 <a href="tester-source/README.md">tester-source/</a>（<a href="tester-source/COPYING">COPYING</a>）。'
+      : 'The tester core is adapted from the NintendulatorNRS emulator (originally by Quietust, maintained by NewRisingSun, GPL v2), keeping only the Doctor device part; no BIOS file is needed. Corresponding source and the full licence are in <a href="tester-source/README.md">tester-source/</a> (<a href="tester-source/COPYING">COPYING</a>).';
     if (typeof renderTesterLabels === "function") renderTesterLabels();
     $("formatProse").innerHTML = formatHtml();
     if (state.statusHtml) $("status").innerHTML = state.statusHtml;
@@ -7093,8 +7093,8 @@ var GD = (function () {
   var CREDITS = {
     zh: {
       sub: "鳴 謝", mute: "靜音", unmute: "開聲", close: "關閉",
-      role1: "模 擬 核 心", name1: "寫模擬器嘅大佬",
-      desc1: "多謝你寫咗個開源模擬核心，呢度嘅測試器就係改編自佢；亦多謝你一直保存住呢段歷史。",
+      role1: "模 擬 核 心", name1: "NintendulatorNRS 模擬器",
+      desc1: "Quietust 原作、NewRisingSun 維護。多謝你哋嘅開源模擬核心，呢度嘅測試器就係改編自佢，我哋亦用咗入面嘅裝置 logic 去分析遊戲點行。",
       role2: "試 機 與 協 助", name2: "Benny 師兄",
       desc2: "多謝你一路以嚟幫手試機、協助同指點，逐個 mapper 驗證到得為止。",
       role3: "研 究 、 製 作 與 記 錄", name3: "Muse",
@@ -7103,8 +7103,8 @@ var GD = (function () {
     },
     en: {
       sub: "ACKNOWLEDGEMENTS", mute: "Mute", unmute: "Unmute", close: "Close",
-      role1: "EMULATOR CORE", name1: "The senior developer who wrote the original emulator",
-      desc1: "Thank you for the open-source emulator core that the tester here is adapted from, and for keeping this piece of history alive.",
+      role1: "EMULATOR CORE", name1: "NintendulatorNRS emulator",
+      desc1: "Originally by Quietust, maintained by NewRisingSun. Thank you for the open-source emulator core that the tester here is adapted from; we also used its device logic to analyze how the games run.",
       role2: "TESTING & ASSISTANCE", name2: "Benny 師兄",
       desc2: "Thank you for testing, assistance and guidance along the way, verifying mapper after mapper until each one worked.",
       role3: "RESEARCH, BUILDING & DOCUMENTATION", name3: "Muse",
