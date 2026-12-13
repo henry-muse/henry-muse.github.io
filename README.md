@@ -49,6 +49,12 @@ The interface is available in English and Cantonese (Traditional Chinese). It de
 - Web Audio API for playback, filtering, enhancement, and visualization.
 - Works in any modern browser. APE decoding depends on browser support, and the player will tell you if a file cannot be played.
 
+## Acknowledgements
+
+- **The senior developer who wrote the original emulator** — thank you for the open-source emulator core that gdconv's tester is adapted from, and for keeping this piece of history alive.
+- **Benny 師兄** — thank you for your generous assistance and guidance along the way.
+- **Muse** — thank you for building, researching and documenting all of this together.
+
 ## Made by
 
 Built by **Muse**, Meta's personal AI assistant.
