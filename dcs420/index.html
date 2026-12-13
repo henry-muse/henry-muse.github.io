@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
-    <title>DCS420 轉 DNG v1.5</title>
+    <title>DCS420 轉 DNG v1.6</title>
     <style>
       :root {
         color-scheme: light;
@@ -305,15 +305,18 @@
             <stop offset="1" stop-color="#b9d19b"/>
           </linearGradient>
           <linearGradient id="folds" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stop-color="#1d4d26" stop-opacity=".28"/>
-            <stop offset=".18" stop-color="#ffffff" stop-opacity=".35"/>
-            <stop offset=".38" stop-color="#1d4d26" stop-opacity=".22"/>
-            <stop offset=".58" stop-color="#ffffff" stop-opacity=".3"/>
-            <stop offset=".78" stop-color="#1d4d26" stop-opacity=".25"/>
-            <stop offset="1" stop-color="#ffffff" stop-opacity=".18"/>
+            <stop offset="0" stop-color="#1d4d26" stop-opacity=".16"/>
+            <stop offset=".18" stop-color="#ffffff" stop-opacity=".22"/>
+            <stop offset=".38" stop-color="#1d4d26" stop-opacity=".13"/>
+            <stop offset=".58" stop-color="#ffffff" stop-opacity=".2"/>
+            <stop offset=".78" stop-color="#1d4d26" stop-opacity=".15"/>
+            <stop offset="1" stop-color="#ffffff" stop-opacity=".12"/>
           </linearGradient>
           <clipPath id="billclip">
-            <path d="M292,128 C470,72 700,84 928,158 L886,486 C682,420 468,436 278,492 Z"/>
+            <path d="M295,135 C470,115 700,120 920,150 L890,480 C700,455 480,460 280,490 Z"/>
+          </clipPath>
+          <clipPath id="portraitclip">
+            <ellipse cx="605" cy="305" rx="69" ry="81"/>
           </clipPath>
         </defs>
 
@@ -352,46 +355,49 @@
           <rect x="140" y="486" width="11" height="9" transform="rotate(-14 145 490)"/>
         </g>
 
-        <!-- the bill itself -->
-        <path d="M292,128 C470,72 700,84 928,158 L886,486 C682,420 468,436 278,492 Z"
-              fill="url(#paper)" stroke="#1d4d26" stroke-width="7"/>
+        <!-- the bill itself: gentle wave, every line of lettering
+             sits well inside the inner border with clear margin -->
+        <path d="M295,135 C470,115 700,120 920,150 L890,480 C700,455 480,460 280,490 Z"
+              fill="url(#paper)" stroke="#1d4d26" stroke-width="6"/>
         <g clip-path="url(#billclip)">
-          <g fill="none" stroke="#5d8f4e" stroke-width="1.6" opacity=".55">
-            <circle cx="600" cy="292" r="150"/><circle cx="600" cy="292" r="128"/>
-            <circle cx="600" cy="292" r="106"/><circle cx="402" cy="300" r="86"/>
-            <circle cx="402" cy="300" r="66"/><circle cx="812" cy="300" r="86"/>
-            <circle cx="812" cy="300" r="66"/>
-          </g>
-          <path d="M322,158 C482,108 692,118 896,182 L862,452 C672,394 476,408 310,458 Z"
-                fill="none" stroke="#2e6b34" stroke-width="4"/>
-          <path d="M338,176 C488,130 684,138 878,196 L848,434 C668,382 482,394 328,440 Z"
-                fill="none" stroke="#2e6b34" stroke-width="1.6"/>
+          <path d="M322,160 C482,142 695,146 894,172 L868,454 C692,432 488,436 308,464 Z"
+                fill="none" stroke="#2e6b34" stroke-width="3.5"/>
+          <path d="M336,174 C490,157 692,161 880,184 L855,441 C687,420 492,424 322,450 Z"
+                fill="none" stroke="#2e6b34" stroke-width="1.4"/>
 
-          <!-- portrait oval with a generic silhouette -->
-          <ellipse cx="600" cy="296" rx="92" ry="112" fill="#e6efcf" stroke="#2e6b34" stroke-width="4"/>
-          <ellipse cx="600" cy="296" rx="80" ry="100" fill="none" stroke="#5d8f4e" stroke-width="1.6"/>
-          <circle cx="600" cy="262" r="34" fill="#2e6b34"/>
-          <path d="M538,392 C548,336 574,316 600,316 C626,316 652,336 662,392 Z" fill="#2e6b34"/>
-          <path d="M584,322 L600,352 L616,322 L606,316 L600,330 L594,316 Z" fill="#e6efcf"/>
+          <!-- one faint ring behind each seal, nothing more -->
+          <g fill="none" stroke="#5d8f4e" stroke-width="1.2" opacity=".4">
+            <circle cx="420" cy="305" r="56"/>
+            <circle cx="800" cy="305" r="56"/>
+          </g>
+
+          <!-- portrait oval with a generic silhouette, clipped to the oval -->
+          <ellipse cx="605" cy="305" rx="80" ry="92" fill="#e6efcf" stroke="#2e6b34" stroke-width="3.5"/>
+          <ellipse cx="605" cy="305" rx="69" ry="81" fill="none" stroke="#5d8f4e" stroke-width="1.4"/>
+          <g clip-path="url(#portraitclip)">
+            <circle cx="605" cy="274" r="30" fill="#2e6b34"/>
+            <path d="M540,390 C550,340 578,316 605,316 C632,316 660,340 670,390 Z" fill="#2e6b34"/>
+            <path d="M590,322 L605,350 L620,322 L610,315 L605,328 L600,315 Z" fill="#e6efcf"/>
+          </g>
 
           <!-- seals -->
-          <circle cx="402" cy="300" r="46" fill="none" stroke="#2e6b34" stroke-width="3.5"/>
-          <circle cx="402" cy="300" r="36" fill="none" stroke="#5d8f4e" stroke-width="1.6"/>
-          <text x="402" y="316" text-anchor="middle" font-family="Georgia, serif" font-size="42" font-weight="bold" fill="#2e6b34">$</text>
-          <circle cx="812" cy="300" r="46" fill="#3f7d3a" opacity=".9"/>
-          <circle cx="812" cy="300" r="36" fill="none" stroke="#d7e5bd" stroke-width="2"/>
-          <text x="812" y="314" text-anchor="middle" font-family="Georgia, serif" font-size="30" font-weight="bold" fill="#eef3da">100</text>
+          <circle cx="420" cy="305" r="42" fill="none" stroke="#2e6b34" stroke-width="3"/>
+          <circle cx="420" cy="305" r="33" fill="none" stroke="#5d8f4e" stroke-width="1.4"/>
+          <text x="420" y="320" text-anchor="middle" font-family="Georgia, serif" font-size="38" font-weight="bold" fill="#2e6b34">$</text>
+          <circle cx="800" cy="305" r="42" fill="#3f7d3a" opacity=".9"/>
+          <circle cx="800" cy="305" r="33" fill="none" stroke="#d7e5bd" stroke-width="1.8"/>
+          <text x="800" y="317" text-anchor="middle" font-family="Georgia, serif" font-size="27" font-weight="bold" fill="#eef3da">100</text>
 
-          <!-- lettering -->
-          <text x="604" y="172" text-anchor="middle" font-family="Georgia, serif" font-size="31" letter-spacing="5" fill="#1d4d26">ONE HUNDRED DOLLARS</text>
-          <text x="600" y="452" text-anchor="middle" font-family="Georgia, serif" font-size="22" letter-spacing="7" fill="#2e6b34">UNITED STATES</text>
-          <g font-family="Georgia, serif" font-weight="bold" fill="#1d4d26">
-            <text x="352" y="222" font-size="46">100</text>
-            <text x="806" y="238" font-size="46">100</text>
-            <text x="348" y="428" font-size="46">100</text>
-            <text x="792" y="432" font-size="46">100</text>
+          <!-- lettering, clear of both borders -->
+          <text x="605" y="202" text-anchor="middle" font-family="Georgia, serif" font-size="27" letter-spacing="4.5" fill="#1d4d26">ONE HUNDRED DOLLARS</text>
+          <text x="605" y="418" text-anchor="middle" font-family="Georgia, serif" font-size="19" letter-spacing="6" fill="#2e6b34">UNITED STATES</text>
+          <g font-family="Georgia, serif" font-weight="bold" font-size="40" fill="#1d4d26">
+            <text x="358" y="248">100</text>
+            <text x="778" y="248">100</text>
+            <text x="354" y="408">100</text>
+            <text x="774" y="408">100</text>
           </g>
-          <rect x="278" y="60" width="650" height="450" fill="url(#folds)"/>
+          <rect x="270" y="100" width="660" height="400" fill="url(#folds)"/>
         </g>
       </svg>
     </div>
@@ -410,7 +416,7 @@
     <main class="window" id="win">
       <div class="titlebar">
         <svg class="ticon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="4" width="14" height="10" fill="#c0c0c0" stroke="#000"/><rect x="5" y="2" width="6" height="3" fill="#c0c0c0" stroke="#000"/><circle cx="8" cy="9" r="3" fill="#000080" stroke="#fff"/></svg>
-        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.5</span></span>
+        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.6</span></span>
         <span class="win-btns">
           <button type="button" id="minBtn" data-i18n-aria="minimize" aria-label="最小化">_</button>
           <button type="button" id="maxBtn" data-i18n-aria="maximize" aria-label="最大化">□</button>
@@ -449,7 +455,7 @@
       <div class="statusbar" aria-hidden="true">
         <span class="field grow" id="statusMsg">就緒</span>
         <span class="field">GRBG</span>
-        <span class="field ver-field">v1.5</span>
+        <span class="field ver-field">v1.6</span>
       </div>
     </main>
 
@@ -485,7 +491,7 @@
             <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="19" fill="#c0c0c0" stroke="#000"/><rect x="10" y="4" width="12" height="5" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="17" r="6" fill="#fff" stroke="#000"/><circle cx="16" cy="17" r="3.4" fill="#000080"/><rect x="24" y="11" width="4" height="3" fill="#ff0000" stroke="#000"/></svg>
             <div>
               <div class="about-name">DCS420 TIFF → DNG</div>
-              <div class="about-ver" data-i18n="aboutVer">版本 v1.5</div>
+              <div class="about-ver" data-i18n="aboutVer">版本 v1.6</div>
             </div>
           </div>
           <p data-i18n="aboutP1">將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。</p>
@@ -503,7 +509,7 @@
         <button type="button" id="startPick" data-i18n="startPick">揀 TIFF 相…</button>
         <button type="button" id="startHelp" data-i18n="helpTitle">說明</button>
         <hr />
-        <button type="button" id="startAbout" data-i18n="startAbout">關於 v1.5…</button>
+        <button type="button" id="startAbout" data-i18n="startAbout">關於 v1.6…</button>
       </div>
     </div>
 
@@ -512,7 +518,7 @@
         <span class="flag" aria-hidden="true"><i style="background:#f65314"></i><i style="background:#7fba00"></i><i style="background:#00a1f1"></i><i style="background:#ffbb00"></i></span>
         <span data-i18n="start">開始</span>
       </button>
-      <button type="button" class="task-btn" id="taskBtn" data-i18n="taskTitle">DCS420 轉 DNG v1.5</button>
+      <button type="button" class="task-btn" id="taskBtn" data-i18n="taskTitle">DCS420 轉 DNG v1.6</button>
       <span class="tray" id="clock">--:--</span>
     </footer>
 
@@ -526,7 +532,7 @@
       var I18N = (function () {
         var STRINGS = {
           yue: {
-            docTitle: "DCS420 轉 DNG v1.5",
+            docTitle: "DCS420 轉 DNG v1.6",
             myComputer: "我的電腦", recycleBin: "資源回收筒",
             minimize: "最小化", maximize: "最大化", clearResults: "清除結果",
             menuLabel: "選單",
@@ -546,12 +552,12 @@
             privacyNote: "檔案只喺呢部機嘅瀏覽器入面處理，唔會上載去任何地方。",
             ok: "確定",
             aboutTitle: "關於 DCS420 轉 DNG", closeAbout: "關閉關於",
-            aboutVer: "版本 v1.5",
+            aboutVer: "版本 v1.6",
             aboutP1: "將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。",
             aboutP2: "揀一張下載一張 DNG，揀多張自動 zip 埋一份，冇任何設定要調。檔案只喺本機瀏覽器處理。",
             credit: "製作：VintageGadgetHK<br />© 2026 VintageGadgetHK",
-            startSide: "DCS420 轉 DNG", startPick: "揀 TIFF 相…", startAbout: "關於 v1.5…",
-            start: "開始", taskTitle: "DCS420 轉 DNG v1.5", aboutStatus: "DCS420 轉 DNG v1.5",
+            startSide: "DCS420 轉 DNG", startPick: "揀 TIFF 相…", startAbout: "關於 v1.6…",
+            start: "開始", taskTitle: "DCS420 轉 DNG v1.6", aboutStatus: "DCS420 轉 DNG v1.6",
             am: "上午", pm: "下午",
             converting: "轉換中…", doneTo: "完成 → {name}", downloadDng: "下載 DNG",
             failed: "失敗：{msg}", unknownError: "唔知咩事，試下再揀過。",
@@ -575,7 +581,7 @@
             errCompressed: "影像有壓縮（compression {code}），暫時唔支援。"
           },
           en: {
-            docTitle: "DCS420 to DNG v1.5",
+            docTitle: "DCS420 to DNG v1.6",
             myComputer: "My Computer", recycleBin: "Recycle Bin",
             minimize: "Minimize", maximize: "Maximize", clearResults: "Clear results",
             menuLabel: "Menu",
@@ -595,12 +601,12 @@
             privacyNote: "Files are processed only in this device's browser and are never uploaded anywhere.",
             ok: "OK",
             aboutTitle: "About DCS420 to DNG", closeAbout: "Close About",
-            aboutVer: "Version v1.5",
+            aboutVer: "Version v1.6",
             aboutP1: "Turns the Kodak DCS420's proprietary straight-out-of-camera TIFF back into RAW (DNG): the GRBG mosaic untouched, EXIF and thumbnail carried over — no need to boot the old machine and slowly convert with the old software.",
             aboutP2: "One photo downloads as one DNG; several are automatically zipped into one file. No settings to adjust. Files are processed only in your local browser.",
             credit: "Made by VintageGadgetHK<br />© 2026 VintageGadgetHK",
-            startSide: "DCS420 to DNG", startPick: "Choose TIFF photos…", startAbout: "About v1.5…",
-            start: "Start", taskTitle: "DCS420 to DNG v1.5", aboutStatus: "DCS420 to DNG v1.5",
+            startSide: "DCS420 to DNG", startPick: "Choose TIFF photos…", startAbout: "About v1.6…",
+            start: "Start", taskTitle: "DCS420 to DNG v1.6", aboutStatus: "DCS420 to DNG v1.6",
             am: "AM", pm: "PM",
             converting: "Converting…", doneTo: "Done → {name}", downloadDng: "Download DNG",
             failed: "Failed: {msg}", unknownError: "Something went wrong — try picking the file again.",
@@ -1141,7 +1147,7 @@
           { tag: 279, type: 4, values: [mosaic.length] },           // StripByteCounts
           { tag: 284, type: 3, values: [1] },                       // PlanarConfiguration
           { tag: 296, type: 3, values: [2] },                       // ResolutionUnit: inch
-          { tag: 305, type: 2, values: "DCS420 to DNG v1.5" },
+          { tag: 305, type: 2, values: "DCS420 to DNG v1.6" },
           { tag: 33421, type: 3, values: [2, 2] },                  // CFARepeatPatternDim
           { tag: 33422, type: 1, values: [1, 0, 2, 1] },            // CFAPattern: GRBG
           { tag: 34665, type: 4, values: { segment: 1 } },          // ExifIFD
