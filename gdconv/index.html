@@ -217,6 +217,62 @@
     th,td{padding-right:6px;overflow-wrap:anywhere}
     td.mono,th.mono{font-size:12.5px}
   }
+
+  .credits-overlay{position:fixed;inset:0;z-index:90;background:#000;overflow:hidden}
+  .credits-overlay[hidden]{display:none}
+  .credits-stars,.credits-stars::before,.credits-stars::after{position:absolute;inset:-50%;pointer-events:none}
+  .credits-stars{
+    background-image:
+      radial-gradient(1.5px 1.5px at 20px 30px,#fff 50%,transparent 51%),
+      radial-gradient(1px 1px at 130px 90px,#cfe4ff 50%,transparent 51%),
+      radial-gradient(1.5px 1.5px at 70px 160px,#fff 50%,transparent 51%),
+      radial-gradient(1px 1px at 190px 40px,#ffe9b0 50%,transparent 51%),
+      radial-gradient(1px 1px at 240px 200px,#fff 50%,transparent 51%);
+    background-size:260px 260px;animation:credits-drift 90s linear infinite;
+  }
+  .credits-stars::before{content:"";background-image:
+      radial-gradient(1px 1px at 40px 120px,#fff 50%,transparent 51%),
+      radial-gradient(2px 2px at 170px 60px,#fff 50%,transparent 51%),
+      radial-gradient(1px 1px at 90px 220px,#cfe4ff 50%,transparent 51%);
+    background-size:300px 300px;animation:credits-drift 60s linear infinite reverse}
+  .credits-stars::after{content:"";background-image:
+      radial-gradient(1px 1px at 60px 60px,#ffe9b0 50%,transparent 51%),
+      radial-gradient(1px 1px at 210px 150px,#fff 50%,transparent 51%);
+    background-size:340px 340px;animation:credits-twinkle 3.2s ease-in-out infinite alternate}
+  @keyframes credits-drift{from{transform:translateY(0)}to{transform:translateY(260px)}}
+  @keyframes credits-twinkle{from{opacity:.35}to{opacity:1}}
+  .credits-stage{position:absolute;inset:0;perspective:430px;overflow:hidden;
+    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 86%,transparent);
+    mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 86%,transparent)}
+  .credits-plane{position:absolute;left:50%;top:100%;width:min(660px,92vw);
+    transform:translateX(-50%) rotateX(56deg);transform-origin:50% 0;
+    text-align:center;color:#ffd94d;font-weight:700;line-height:1.55;
+    text-shadow:0 0 18px rgba(255,190,40,.35)}
+  .credits-overlay.playing .credits-plane{animation:credits-crawl 52s linear infinite}
+  @keyframes credits-crawl{
+    from{transform:translateX(-50%) rotateX(56deg) translateY(0)}
+    to{transform:translateX(-50%) rotateX(56deg) translateY(-185%)}}
+  .credits-icon{width:min(190px,44vw);height:auto;image-rendering:pixelated;
+    filter:drop-shadow(0 0 22px rgba(96,165,250,.55));margin-bottom:26px}
+  .credits-headline{font-size:clamp(36px,8.5vw,66px);letter-spacing:.04em;margin:0 0 10px;color:#ffe98a}
+  .credits-sub{font-size:clamp(17px,4vw,24px);letter-spacing:.5em;margin:0 0 84px;color:#ffd94d}
+  .credits-role{font-size:clamp(14px,3.4vw,19px);letter-spacing:.34em;color:#f5c518;margin:64px 0 8px}
+  .credits-name{font-size:clamp(27px,6.4vw,44px);margin:0 0 12px;color:#fff3c4}
+  .credits-desc{font-size:clamp(16px,4vw,22px);font-weight:600;margin:0 auto;max-width:34em;color:#ffd94d}
+  .credits-final{margin:110px 0 40px;font-size:clamp(17px,4.4vw,25px);color:#ffe98a}
+  .credits-controls{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:14px;
+    display:flex;gap:10px;z-index:2}
+  .credits-controls button{border:1px solid rgba(255,217,77,.55);background:rgba(0,0,0,.55);
+    color:#ffd94d;font:inherit;font-size:15px;font-weight:600;border-radius:999px;
+    padding:9px 18px;cursor:pointer;min-height:42px}
+  .credits-controls button:hover{background:rgba(255,217,77,.16)}
+  @media (prefers-reduced-motion:reduce){
+    .credits-stars,.credits-stars::before,.credits-stars::after{animation:none}
+    .credits-overlay.playing .credits-plane{animation:none}
+    .credits-stage{overflow-y:auto;-webkit-mask-image:none;mask-image:none}
+    .credits-plane{position:relative;left:auto;top:auto;width:min(660px,92vw);
+      margin:64px auto 40px;transform:none}
+  }
   @media (prefers-reduced-motion:reduce){
     *{transition:none !important}
     .disclaimer-backdrop,.disclaimer-sheet{animation:none}
@@ -391,7 +447,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.1">· v2.1</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.2">· v2.2</span>
   </footer>
 </main>
 
@@ -404,6 +460,31 @@
     </div>
     <div class="disclaimer-actions">
       <button type="button" class="btn" id="disclaimerAgree">同意 · I agree</button>
+    </div>
+  </div>
+</div>
+
+<div class="credits-overlay" id="creditsOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="creditsHeadline">
+  <div class="credits-stars" aria-hidden="true"></div>
+  <div class="credits-controls">
+    <button type="button" id="creditsMute" aria-pressed="false"></button>
+    <button type="button" id="creditsClose"></button>
+  </div>
+  <div class="credits-stage">
+    <div class="credits-plane" id="creditsPlane">
+      <svg class="credits-icon" viewBox="0 0 20 20" shape-rendering="crispEdges" role="img" aria-label="8-bit floppy disk with conversion arrows"><path fill="#3b82f6" d="M3 3h3v1h-3zM15 3h1v1h-1zM3 4h3v1h-3zM15 4h2v1h-2zM3 5h3v1h-3zM15 5h2v1h-2zM3 6h3v1h-3zM15 6h2v1h-2zM3 7h2v1h-2zM15 7h2v1h-2zM3 8h2v1h-2zM15 8h2v1h-2zM3 9h2v1h-2zM9 9h2v1h-2zM15 9h2v1h-2zM3 10h2v1h-2zM15 10h2v1h-2zM3 11h2v1h-2zM15 11h2v1h-2zM3 12h2v1h-2zM14 12h3v1h-3zM3 13h2v1h-2zM16 13h1v1h-1zM3 14h2v1h-2zM16 14h1v1h-1zM3 15h2v1h-2zM16 15h1v1h-1zM3 16h2v1h-2zM16 16h1v1h-1z"/><path fill="#1e40af" d="M2 2h4v1h-4zM15 2h1v1h-1zM2 3h1v1h-1zM16 3h1v1h-1zM2 4h1v1h-1zM17 4h1v1h-1zM2 5h1v1h-1zM17 5h1v1h-1zM2 6h1v1h-1zM17 6h1v1h-1zM2 7h1v1h-1zM17 7h1v1h-1zM2 8h1v1h-1zM17 8h1v1h-1zM2 9h1v1h-1zM17 9h1v1h-1zM2 10h1v1h-1zM17 10h1v1h-1zM2 11h1v1h-1zM17 11h1v1h-1zM2 12h1v1h-1zM17 12h1v1h-1zM2 13h1v1h-1zM17 13h1v1h-1zM2 14h1v1h-1zM17 14h1v1h-1zM2 15h1v1h-1zM17 15h1v1h-1zM2 16h1v1h-1zM17 16h1v1h-1zM2 17h3v1h-3zM16 17h2v1h-2z"/><path fill="#cbd5e1" d="M7 2h7v1h-7zM7 3h3v1h-3zM13 3h1v1h-1zM7 4h3v1h-3zM13 4h1v1h-1zM13 5h1v1h-1zM13 6h1v1h-1z"/><path fill="#94a3b8" d="M6 2h1v1h-1zM14 2h1v1h-1zM6 3h1v1h-1zM14 3h1v1h-1zM6 4h1v1h-1zM14 4h1v1h-1zM6 5h1v1h-1zM14 5h1v1h-1zM14 6h1v1h-1z"/><path fill="#0f172a" d="M10 3h3v1h-3zM10 4h3v1h-3zM7 5h6v1h-6zM6 6h2v1h-2zM11 6h2v1h-2zM5 7h2v1h-2zM9 7h1v1h-1zM12 7h3v1h-3zM5 8h1v1h-1zM7 8h6v1h-6zM14 8h1v1h-1zM5 9h4v1h-4zM11 9h1v1h-1zM14 9h1v1h-1zM5 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM14 10h1v1h-1zM5 11h1v1h-1zM8 11h4v1h-4zM13 11h2v1h-2zM5 12h1v1h-1zM9 12h1v1h-1zM12 12h2v1h-2zM5 13h3v1h-3zM11 13h2v1h-2zM7 14h5v1h-5z"/><path fill="#f8fafc" d="M13 13h3v1h-3zM5 14h1v1h-1zM15 14h1v1h-1zM5 15h11v1h-11zM5 16h1v1h-1zM13 16h3v1h-3zM5 17h11v1h-11z"/><path fill="#93c5fd" d="M6 14h1v1h-1zM12 14h3v1h-3z"/><path fill="#fda4af" d="M6 16h7v1h-7z"/><path fill="#facc15" d="M8 6h3v1h-3zM7 7h2v1h-2zM10 7h2v1h-2zM6 8h1v1h-1zM13 8h1v1h-1zM12 9h2v1h-2zM12 10h2v1h-2z"/><path fill="#4ade80" d="M6 10h2v1h-2zM6 11h2v1h-2zM12 11h1v1h-1zM6 12h3v1h-3zM10 12h2v1h-2zM8 13h3v1h-3z"/><path fill="#ffffff" d="M9 10h2v1h-2z"/></svg>
+      <h2 class="credits-headline" id="creditsHeadline">VintageGadgetHK</h2>
+      <p class="credits-sub" id="creditsSub"></p>
+      <p class="credits-role" id="creditsRole1"></p>
+      <p class="credits-name" id="creditsName1"></p>
+      <p class="credits-desc" id="creditsDesc1"></p>
+      <p class="credits-role" id="creditsRole2"></p>
+      <p class="credits-name" id="creditsName2"></p>
+      <p class="credits-desc" id="creditsDesc2"></p>
+      <p class="credits-role" id="creditsRole3"></p>
+      <p class="credits-name" id="creditsName3"></p>
+      <p class="credits-desc" id="creditsDesc3"></p>
+      <p class="credits-final" id="creditsFinal"></p>
     </div>
   </div>
 </div>
@@ -6067,6 +6148,7 @@ var GD = (function () {
       testerView: "測試器",
       testConvert: "測試",
       testerTitle: "測試器",
+      creditsBtn: "鳴謝",
       testerLede: "轉好嘅磁碟會自動載入。檔案只喺你部機入面處理，唔會上傳。",
       testerDrop: "撳「測試」之後，轉好嘅磁碟會喺度自動載入；亦可以拖入磁碟檔案。",
       testerPick: "揀磁碟檔案",
@@ -6195,6 +6277,7 @@ var GD = (function () {
       testerView: "Tester",
       testConvert: "Test",
       testerTitle: "Tester",
+      creditsBtn: "Acknowledgements",
       testerLede: "Converted disks load here automatically. Files are processed only on your own device and are never uploaded.",
       testerDrop: "After conversion, press Test and the converted disks will load here automatically; disk files can also be dropped in.",
       testerPick: "Choose disk files",
@@ -6981,6 +7064,185 @@ var GD = (function () {
     btn.addEventListener("pointerup", off);
     btn.addEventListener("pointercancel", off);
     btn.addEventListener("pointerleave", off);
+  });
+
+
+  /* ---------- credits crawl: starfield, perspective text, original chiptune ---------- */
+  var CREDITS = {
+    zh: {
+      sub: "鳴 謝", mute: "靜音", unmute: "開聲", close: "關閉",
+      role1: "模 擬 核 心", name1: "寫模擬器嘅大佬",
+      desc1: "多謝你寫咗個開源模擬核心，呢度嘅測試器就係改編自佢；亦多謝你一直保存住呢段歷史。",
+      role2: "試 機 與 協 助", name2: "Benny 師兄",
+      desc2: "多謝你一路以嚟幫手試機、協助同指點，逐個 mapper 驗證到得為止。",
+      role3: "研 究 、 製 作 與 記 錄", name3: "Muse",
+      desc3: "多謝你一齊研究、製作同記錄低呢一切。",
+      final: "多謝每一位保存呢段歷史嘅人。"
+    },
+    en: {
+      sub: "ACKNOWLEDGEMENTS", mute: "Mute", unmute: "Unmute", close: "Close",
+      role1: "EMULATOR CORE", name1: "The senior developer who wrote the original emulator",
+      desc1: "Thank you for the open-source emulator core that the tester here is adapted from, and for keeping this piece of history alive.",
+      role2: "TESTING & ASSISTANCE", name2: "Benny 師兄",
+      desc2: "Thank you for testing, assistance and guidance along the way, verifying mapper after mapper until each one worked.",
+      role3: "RESEARCH, BUILDING & DOCUMENTATION", name3: "Muse",
+      desc3: "Thank you for researching, building and documenting all of this together.",
+      final: "Thank you to everyone keeping this history alive."
+    }
+  };
+  var creditsOverlay = $("creditsOverlay");
+  var creditsMuted = false, creditsReturnFocus = null;
+  var chip = null; /* {ctx, master, timer, step, nextTime} */
+
+  function creditsIsOpen() { return !creditsOverlay.hidden; }
+  function renderCreditsText() {
+    var c = CREDITS[lang];
+    $("creditsSub").textContent = c.sub;
+    $("creditsRole1").textContent = c.role1;
+    $("creditsName1").textContent = c.name1;
+    $("creditsDesc1").textContent = c.desc1;
+    $("creditsRole2").textContent = c.role2;
+    $("creditsName2").textContent = c.name2;
+    $("creditsDesc2").textContent = c.desc2;
+    $("creditsRole3").textContent = c.role3;
+    $("creditsName3").textContent = c.name3;
+    $("creditsDesc3").textContent = c.desc3;
+    $("creditsFinal").textContent = c.final;
+    $("creditsMute").textContent = creditsMuted ? c.unmute : c.mute;
+    $("creditsMute").setAttribute("aria-pressed", creditsMuted ? "true" : "false");
+    $("creditsClose").textContent = c.close;
+  }
+
+  /* Original 8-bit chiptune, composed for this page: driving bass,
+     arpeggio, heroic square-wave lead, noise hats/snare. Am–F–C–E. */
+  var CHIP_BPM = 156, CHIP_STEPS = 64;
+  var CHIP_CHORDS = [
+    { bass: 45, arp: [57, 60, 64, 69] },
+    { bass: 41, arp: [53, 57, 60, 65] },
+    { bass: 48, arp: [60, 64, 67, 72] },
+    { bass: 40, arp: [52, 56, 59, 64] }
+  ];
+  var CHIP_LEAD = (function () {
+    var seq = [
+      [76,2],[81,2],[79,2],[76,2],[72,2],[74,2],[76,4],
+      [77,2],[81,2],[84,4],[81,2],[79,2],[77,2],[76,2],
+      [79,2],[84,2],[83,2],[79,2],[76,2],[79,2],[81,4],
+      [83,2],[80,2],[76,2],[80,2],[83,6],[0,2]
+    ];
+    var map = {}, at = 0;
+    seq.forEach(function (n) { if (n[0]) map[at] = n; at += n[1]; });
+    return map;
+  })();
+  function chipFreq(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
+  function chipTone(type, midi, at, dur, vol, dest) {
+    var o = chip.ctx.createOscillator(), g = chip.ctx.createGain();
+    o.type = type; o.frequency.value = chipFreq(midi);
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    o.connect(g); g.connect(dest || chip.master);
+    o.start(at); o.stop(at + dur + 0.02);
+  }
+  function chipNoise(at, dur, vol, hp) {
+    var src = chip.ctx.createBufferSource(); src.buffer = chip.noiseBuf;
+    var f = chip.ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = hp;
+    var g = chip.ctx.createGain();
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+    src.connect(f); f.connect(g); g.connect(chip.master);
+    src.start(at); src.stop(at + dur + 0.02);
+  }
+  function chipKick(at) {
+    var o = chip.ctx.createOscillator(), g = chip.ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(130, at);
+    o.frequency.exponentialRampToValueAtTime(42, at + 0.11);
+    g.gain.setValueAtTime(0.5, at);
+    g.gain.exponentialRampToValueAtTime(0.001, at + 0.13);
+    o.connect(g); g.connect(chip.master);
+    o.start(at); o.stop(at + 0.15);
+  }
+  function chipScheduleStep(step, at) {
+    var stepDur = 60 / CHIP_BPM / 4;
+    var chord = CHIP_CHORDS[Math.floor(step / 16) % 4];
+    var s16 = step % 16;
+    /* bass: driving eighths, root/root/octave */
+    if (s16 % 2 === 0) {
+      var bn = chord.bass + (s16 % 8 === 6 ? 12 : 0);
+      chipTone("triangle", bn, at, stepDur * 1.9, 0.34);
+    }
+    /* arpeggio 16ths */
+    var arpIdx = [0,1,2,3,2,1,2,3,0,1,2,3,2,3,2,1][s16];
+    chipTone("square", chord.arp[arpIdx], at, stepDur * 0.95, 0.045);
+    /* lead */
+    var lead = CHIP_LEAD[step];
+    if (lead) chipTone("square", lead[0], at, stepDur * lead[1] * 0.96, 0.13, chip.leadBus);
+    /* drums */
+    if (s16 % 4 === 0) chipKick(at);
+    if (s16 === 4 || s16 === 12) chipNoise(at, 0.13, 0.16, 1400);
+    if (s16 % 2 === 1) chipNoise(at, 0.04, 0.05, 7000);
+  }
+  function chipStart() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var ctx = new AC();
+    var master = ctx.createGain(); master.gain.value = creditsMuted ? 0 : 0.9;
+    var comp = ctx.createDynamicsCompressor();
+    master.connect(comp); comp.connect(ctx.destination);
+    var leadBus = ctx.createGain(); leadBus.connect(master);
+    var delay = ctx.createDelay(1); delay.delayTime.value = 60 / CHIP_BPM / 4 * 3;
+    var fb = ctx.createGain(); fb.gain.value = 0.28;
+    var wet = ctx.createGain(); wet.gain.value = 0.22;
+    leadBus.connect(delay); delay.connect(fb); fb.connect(delay);
+    delay.connect(wet); wet.connect(master);
+    var noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+    var data = noiseBuf.getChannelData(0);
+    for (var i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    chip = { ctx: ctx, master: master, leadBus: leadBus, noiseBuf: noiseBuf,
+             step: 0, nextTime: ctx.currentTime + 0.06, timer: null };
+    var stepDur = 60 / CHIP_BPM / 4;
+    chip.timer = window.setInterval(function () {
+      while (chip && chip.nextTime < ctx.currentTime + 0.14) {
+        chipScheduleStep(chip.step, chip.nextTime);
+        chip.nextTime += stepDur;
+        chip.step = (chip.step + 1) % CHIP_STEPS;
+      }
+    }, 27);
+    if (ctx.resume) ctx.resume();
+  }
+  function chipStop() {
+    if (!chip) return;
+    window.clearInterval(chip.timer);
+    var ctx = chip.ctx; chip = null;
+    if (ctx.close) ctx.close();
+  }
+  function openCredits() {
+    creditsReturnFocus = document.activeElement;
+    renderCreditsText();
+    creditsOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    creditsOverlay.classList.remove("playing");
+    void creditsOverlay.offsetWidth; /* restart crawl animation */
+    creditsOverlay.classList.add("playing");
+    chipStart();
+    $("creditsClose").focus();
+  }
+  function closeCredits() {
+    chipStop();
+    creditsOverlay.classList.remove("playing");
+    creditsOverlay.hidden = true;
+    document.body.classList.remove("modal-open");
+    if (creditsReturnFocus && creditsReturnFocus.focus) creditsReturnFocus.focus();
+    creditsReturnFocus = null;
+  }
+  $("creditsOpen").addEventListener("click", openCredits);
+  $("creditsClose").addEventListener("click", closeCredits);
+  $("creditsMute").addEventListener("click", function () {
+    creditsMuted = !creditsMuted;
+    if (chip) chip.master.gain.value = creditsMuted ? 0 : 0.9;
+    renderCreditsText();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (creditsIsOpen() && e.key === "Escape") { e.preventDefault(); closeCredits(); }
   });
 
   /* ---------- disclaimer popup: shown on load, dismissed by agreeing ---------- */

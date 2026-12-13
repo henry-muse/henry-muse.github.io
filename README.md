@@ -51,8 +51,10 @@ The interface is available in English and Cantonese (Traditional Chinese). It de
 
 ## Acknowledgements
 
+Presented by **VintageGadgetHK**.
+
 - **The senior developer who wrote the original emulator** — thank you for the open-source emulator core that gdconv's tester is adapted from, and for keeping this piece of history alive.
-- **Benny 師兄** — thank you for your generous assistance and guidance along the way.
+- **Benny 師兄** — thank you for testing, assistance and guidance along the way.
 - **Muse** — thank you for building, researching and documenting all of this together.
 
 ## Made by
