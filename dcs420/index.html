@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
-    <title>DCS420 轉 DNG v1.1</title>
+    <title>DCS420 轉 DNG v1.2</title>
     <style>
       :root {
         color-scheme: light;
@@ -151,13 +151,46 @@
         li.row button.dl { margin-left: auto; }
       }
 
-      fieldset.notes {
-        margin: 18px 0 2px; padding: 10px 12px 12px;
-        border: 0; box-shadow: inset -1px -1px var(--hilight), inset 1px 1px var(--shadow);
-        font-size: 13px; display: grid; gap: 7px;
+      .notes {
+        position: relative;
+        margin: 22px 0 2px; padding: 14px 12px 12px;
+        box-shadow: inset -1px -1px var(--hilight), inset 1px 1px var(--shadow);
+        font-size: 13px;
       }
-      fieldset.notes legend { padding: 0 5px; font-size: 13px; }
-      .notes p { margin: 0; }
+      .notes h2 {
+        position: absolute; top: -0.72em; left: 8px; margin: 0;
+        background: var(--face); padding: 0 5px;
+        font-size: 13px; font-weight: 400; line-height: 1.4;
+      }
+      .notes p { margin: 0 0 7px; }
+      .notes p:last-child { margin-bottom: 0; }
+
+      /* Win98 dialogs （說明 / 關於） */
+      .dialog-backdrop {
+        position: fixed; inset: 0; z-index: 20;
+        display: flex; align-items: center; justify-content: center;
+        padding: 16px 12px calc(56px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .dialog-backdrop[hidden] { display: none; }
+      .dialog {
+        width: min(520px, 100%); max-height: 100%; overflow-y: auto;
+        background: var(--face); box-shadow: var(--raised), 2px 2px 0 rgba(0,0,0,.35);
+        padding: 3px;
+      }
+      .dialog-body { padding: 14px 16px 12px; font-size: 14px; }
+      .dialog-body p { margin: 0 0 9px; }
+      .dialog-body ol { margin: 0 0 10px; padding-left: 1.5em; }
+      .dialog-body li { margin-bottom: 5px; }
+      .dialog-body .about-head { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+      .dialog-body .about-head svg { width: 48px; height: 48px; flex: 0 0 auto; image-rendering: pixelated; }
+      .dialog-body .about-name { font-size: 18px; font-weight: 700; line-height: 1.3; }
+      .dialog-body .about-ver { color: var(--muted); font-size: 13px; }
+      .dialog-body hr.sep {
+        border: 0; height: 2px; margin: 12px 0;
+        box-shadow: inset 0 1px var(--shadow), inset 0 -1px var(--hilight);
+      }
+      .dialog-btns { display: flex; justify-content: center; padding: 4px 0 2px; }
+      .dialog-btns button { min-width: 96px; }
       .notes .version-line { color: var(--muted); }
 
       .statusbar { display: flex; gap: 3px; padding: 2px 1px 1px; }
@@ -238,7 +271,7 @@
     <main class="window" id="win">
       <div class="titlebar">
         <svg class="ticon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="4" width="14" height="10" fill="#c0c0c0" stroke="#000"/><rect x="5" y="2" width="6" height="3" fill="#c0c0c0" stroke="#000"/><circle cx="8" cy="9" r="3" fill="#000080" stroke="#fff"/></svg>
-        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.1</span></span>
+        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.2</span></span>
         <span class="win-btns">
           <button type="button" id="minBtn" aria-label="最小化">_</button>
           <button type="button" id="maxBtn" aria-label="最大化">□</button>
@@ -271,20 +304,64 @@
         <ul class="results" id="results"></ul>
         <p class="sr-only" role="status" aria-live="polite" id="live"></p>
 
-        <fieldset class="notes" id="notes">
-          <legend>說明</legend>
+        <section class="notes" id="notes" aria-labelledby="notesTitle">
+          <h2 id="notesTitle">說明</h2>
           <p><strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。</p>
           <p><strong>顏色：</strong>相機檔案本身冇記錄白平衡，縮圖都係未校正嘅原始顏色，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。入到 Lightroom、Photoshop、RawTherapee 或者 Apple 相片之後，色溫、色調同曝光照樣可以再慢慢調。</p>
-          <p class="version-line">DCS420 轉 DNG <strong>v1.1</strong> · v1.0 初版，之後修正偏綠同曝光基準，今版加返版本號同懷舊介面。</p>
-        </fieldset>
+          <p class="version-line">DCS420 轉 DNG <strong>v1.2</strong> · v1.2 修好說明同關於彈窗；v1.1 加版本號同懷舊介面；之前修正偏綠同曝光基準。</p>
+        </section>
       </div>
 
       <div class="statusbar" aria-hidden="true">
         <span class="field grow" id="statusMsg">就緒</span>
         <span class="field">GRBG</span>
-        <span class="field ver-field">v1.1</span>
+        <span class="field ver-field">v1.2</span>
       </div>
     </main>
+
+    <div class="dialog-backdrop" id="helpBackdrop" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+        <div class="titlebar">
+          <span class="ttitle" id="helpTitle">說明</span>
+          <span class="win-btns"><button type="button" data-close aria-label="關閉說明">✕</button></span>
+        </div>
+        <div class="dialog-body">
+          <p><strong>點用</strong></p>
+          <ol>
+            <li>撳「揀 TIFF 相」，或者將相機直出嘅 TIFF 拖入白色格入面。可以一次揀多張。</li>
+            <li>揀一張：轉完自動下載一張 DNG。揀多張：全部轉完自動 zip 埋一份下載，每張亦可以逐張撳「下載 DNG」。</li>
+            <li>用 Lightroom、Photoshop、RawTherapee 或者 Apple 相片開 DNG，色溫、色調同曝光再慢慢調。</li>
+          </ol>
+          <p><strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。</p>
+          <p><strong>顏色：</strong>相機檔案本身冇記錄白平衡，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。</p>
+          <p>檔案只喺呢部機嘅瀏覽器入面處理，唔會上載去任何地方。</p>
+          <div class="dialog-btns"><button type="button" class="primary" data-close>確定</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialog-backdrop" id="aboutBackdrop" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+        <div class="titlebar">
+          <span class="ttitle" id="aboutTitle">關於 DCS420 轉 DNG</span>
+          <span class="win-btns"><button type="button" data-close aria-label="關閉關於">✕</button></span>
+        </div>
+        <div class="dialog-body">
+          <div class="about-head">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="19" fill="#c0c0c0" stroke="#000"/><rect x="10" y="4" width="12" height="5" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="17" r="6" fill="#fff" stroke="#000"/><circle cx="16" cy="17" r="3.4" fill="#000080"/><rect x="24" y="11" width="4" height="3" fill="#ff0000" stroke="#000"/></svg>
+            <div>
+              <div class="about-name">DCS420 TIFF → DNG</div>
+              <div class="about-ver">版本 v1.2</div>
+            </div>
+          </div>
+          <p>將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。</p>
+          <p>揀一張下載一張 DNG，揀多張自動 zip 埋一份，冇任何設定要調。檔案只喺本機瀏覽器處理。</p>
+          <hr class="sep" />
+          <p>製作：VintageGadgetHK<br />© 2026 VintageGadgetHK</p>
+          <div class="dialog-btns"><button type="button" class="primary" data-close>確定</button></div>
+        </div>
+      </div>
+    </div>
 
     <div class="start-menu" id="startMenu" hidden>
       <div class="side">DCS420 轉 DNG</div>
@@ -292,7 +369,7 @@
         <button type="button" id="startPick">揀 TIFF 相…</button>
         <button type="button" id="startHelp">說明</button>
         <hr />
-        <button type="button" id="startAbout">關於 v1.1…</button>
+        <button type="button" id="startAbout">關於 v1.2…</button>
       </div>
     </div>
 
@@ -301,7 +378,7 @@
         <span class="flag" aria-hidden="true"><i style="background:#f65314"></i><i style="background:#7fba00"></i><i style="background:#00a1f1"></i><i style="background:#ffbb00"></i></span>
         開始
       </button>
-      <button type="button" class="task-btn" id="taskBtn">DCS420 轉 DNG v1.1</button>
+      <button type="button" class="task-btn" id="taskBtn">DCS420 轉 DNG v1.2</button>
       <span class="tray" id="clock">--:--</span>
     </footer>
 
@@ -767,7 +844,7 @@
           { tag: 279, type: 4, values: [mosaic.length] },           // StripByteCounts
           { tag: 284, type: 3, values: [1] },                       // PlanarConfiguration
           { tag: 296, type: 3, values: [2] },                       // ResolutionUnit: inch
-          { tag: 305, type: 2, values: "DCS420 to DNG v1.1" },
+          { tag: 305, type: 2, values: "DCS420 to DNG v1.2" },
           { tag: 33421, type: 3, values: [2, 2] },                  // CFARepeatPatternDim
           { tag: 33422, type: 1, values: [1, 0, 2, 1] },            // CFAPattern: GRBG
           { tag: 34665, type: 4, values: { segment: 1 } },          // ExifIFD
@@ -1178,15 +1255,30 @@
           setStatus("就緒");
         });
         document.getElementById("menuFile").addEventListener("click", function () { picker.click(); });
-        function goHelp() {
-          showWindow();
-          document.getElementById("notes").scrollIntoView({ block: "center" });
+
+        var helpBackdrop = document.getElementById("helpBackdrop");
+        var aboutBackdrop = document.getElementById("aboutBackdrop");
+        var lastFocus = null;
+        function openDialog(backdrop) {
+          lastFocus = document.activeElement;
+          helpBackdrop.hidden = backdrop !== helpBackdrop;
+          aboutBackdrop.hidden = backdrop !== aboutBackdrop;
+          var ok = backdrop.querySelector(".dialog-btns button");
+          if (ok) ok.focus();
         }
-        function goAbout() {
-          showWindow();
-          setStatus("DCS420 轉 DNG v1.1");
-          document.getElementById("notes").scrollIntoView({ block: "center" });
+        function closeDialogs() {
+          if (helpBackdrop.hidden && aboutBackdrop.hidden) return;
+          helpBackdrop.hidden = true;
+          aboutBackdrop.hidden = true;
+          if (lastFocus && lastFocus.focus) lastFocus.focus();
         }
+        [helpBackdrop, aboutBackdrop].forEach(function (backdrop) {
+          backdrop.addEventListener("click", function (e) {
+            if (e.target === backdrop || e.target.closest("[data-close]")) closeDialogs();
+          });
+        });
+        function goHelp() { showWindow(); setStatus("說明"); openDialog(helpBackdrop); }
+        function goAbout() { showWindow(); setStatus("DCS420 轉 DNG v1.2"); openDialog(aboutBackdrop); }
         document.getElementById("menuHelp").addEventListener("click", goHelp);
         document.getElementById("menuAbout").addEventListener("click", goAbout);
 
@@ -1200,7 +1292,7 @@
           if (!startMenu.hidden && !startMenu.contains(e.target)) toggleStart(false);
         });
         document.addEventListener("keydown", function (e) {
-          if (e.key === "Escape") toggleStart(false);
+          if (e.key === "Escape") { toggleStart(false); closeDialogs(); }
         });
         document.getElementById("startPick").addEventListener("click", function () {
           toggleStart(false); showWindow(); picker.click();
