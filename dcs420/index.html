@@ -149,7 +149,7 @@
 
       <section class="notes">
         <p><strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。</p>
-        <p><strong>顏色：</strong>白平衡跟返相機本身嘅預覽，入到 Lightroom、Photoshop 或者 RawTherapee 之後再慢慢調，曝光都係。</p>
+        <p><strong>顏色：</strong>相機檔案本身冇記錄白平衡，縮圖都係未校正嘅原始顏色，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。入到 Lightroom、Photoshop、RawTherapee 或者 Apple 相片之後，色溫、色調同曝光照樣可以再慢慢調。</p>
       </section>
     </main>
 
@@ -460,15 +460,39 @@
         return out;
       }
 
-      // XYZ (D65) -> linear sRGB, used as the camera colour matrix.
-      // The DCS420 has no published calibration matrix; treating the
-      // camera RGB as sRGB primaries keeps "As Shot" neutral (1,1,1)
-      // consistent with the camera's own preview.
+      // Colour calibration, measured from sample DCS420 files.
+      //
+      // The camera records no white balance: the embedded thumbnail is
+      // just the downsampled mosaic channels, uncorrected. The sensor's
+      // green channel is far more sensitive than red and especially
+      // blue, so a neutral object under ~5000K indoor light reads about
+      // R:G:B = 0.72 : 1 : 0.375 in linearized mosaic values (white
+      // labels / paper across six samples: R/G 0.63-0.81, B/G 0.37-0.39).
+      // Writing AsShotNeutral as (1,1,1) therefore rendered everything
+      // lime green; Apple Photos Auto WB needed Tint +90 to undo it.
+      //
+      // Model: camera primaries approximated as sRGB primaries, with
+      // per-channel sensitivity scaling D = (0.597, 1, 0.507) chosen so
+      // that D * (XYZ->sRGB) maps a D50 white to the measured neutral
+      // (0.72, 1, 0.375). COLOR_MATRIX = diag(D) * (XYZ D65 -> lin sRGB).
+      // The same matrix is written for both calibration illuminants
+      // (A and D65) because the scaling model is illuminant-independent;
+      // this keeps temperature/tint sliders and WB presets meaningful
+      // (e.g. a Daylight preset derives neutral ~(0.60, 1, 0.51)).
+      // FORWARD_MATRIX maps white-balanced camera RGB to XYZ D50 and
+      // equals Bradford(D65->D50) * inv(XYZ->sRGB), so Adobe/Apple
+      // render exactly the diagonal white balance above.
       var COLOR_MATRIX = [
-        3.2406, -1.5372, -0.4986,
+        1.9361, -0.9184, -0.2979,
         -0.9689, 1.8758, 0.0415,
-        0.0557, -0.2040, 1.0570
+        0.0282, -0.1034, 0.5358
       ];
+      var FORWARD_MATRIX = [
+        0.4360, 0.3851, 0.1431,
+        0.2224, 0.7169, 0.0606,
+        0.0139, 0.0971, 0.7142
+      ];
+      var AS_SHOT_NEUTRAL = [0.72, 1, 0.375];
 
       function convertToDng(buffer) {
         var tiff = parseTiff(buffer);
@@ -548,6 +572,28 @@
           whiteLevel = tagNum(root, 281, 65535);
         }
 
+        // The camera preview is uncorrected mosaic colour (green cast);
+        // white-balance it so embedded previews / page thumbnails match
+        // the DNG default rendering. Mosaic data itself is untouched.
+        if (preview && previewData) {
+          var gains = AS_SHOT_NEUTRAL.map(function (v) { return Math.SQRT2 / v; }); // WB + BaselineExposure
+          var lut = [null, null, null];
+          for (var ch = 0; ch < 3; ch++) {
+            lut[ch] = new Uint8Array(256);
+            for (var pv = 0; pv < 256; pv++) {
+              var lin = useCurve ? curve[pv] / curve[255] : Math.pow(pv / 255, 2.2);
+              var corrected = Math.min(1, lin * gains[ch]);
+              var encoded = corrected <= 0.0031308
+                ? 12.92 * corrected
+                : 1.055 * Math.pow(corrected, 1 / 2.4) - 0.055;
+              lut[ch][pv] = Math.round(encoded * 255);
+            }
+          }
+          for (var pi = 0; pi < previewData.length; pi++) {
+            previewData[pi] = lut[pi % 3][previewData[pi]];
+          }
+        }
+
         var blobs = [{ data: mosaic }];
         var previewBlobIndex = -1;
         if (preview && previewData) { previewBlobIndex = blobs.length; blobs.push({ data: previewData }); }
@@ -584,9 +630,14 @@
           { tag: 50719, type: 5, values: [[0, 1], [0, 1]] },       // DefaultCropOrigin
           { tag: 50720, type: 5, values: [rational(raw.width, 1), rational(raw.height, 1)] },
           { tag: 50721, type: 10, values: COLOR_MATRIX.map(srational) }, // ColorMatrix1
-          { tag: 50728, type: 5, values: [[1, 1], [1, 1], [1, 1]] },    // AsShotNeutral
-          { tag: 50730, type: 10, values: [[0, 1]] },               // BaselineExposure
-          { tag: 50778, type: 3, values: [21] }                     // CalibrationIlluminant1: D65
+          { tag: 50722, type: 10, values: COLOR_MATRIX.map(srational) }, // ColorMatrix2
+          { tag: 50727, type: 5, values: [[1, 1], [1, 1], [1, 1]] },    // AnalogBalance
+          { tag: 50728, type: 5, values: AS_SHOT_NEUTRAL.map(function (v) { return rational(v, 10000); }) }, // AsShotNeutral
+          { tag: 50730, type: 10, values: [srational(0.5)] },       // BaselineExposure: +0.5 EV
+          { tag: 50778, type: 3, values: [17] },                    // CalibrationIlluminant1: A
+          { tag: 50779, type: 3, values: [21] },                    // CalibrationIlluminant2: D65
+          { tag: 50964, type: 10, values: FORWARD_MATRIX.map(srational) }, // ForwardMatrix1
+          { tag: 50965, type: 10, values: FORWARD_MATRIX.map(srational) }  // ForwardMatrix2
         ];
         if (cleanDesc) ifd0.push({ tag: 270, type: 2, values: cleanDesc });
         if (dateTime) ifd0.push({ tag: 306, type: 2, values: dateTime });
