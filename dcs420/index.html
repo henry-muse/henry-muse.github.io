@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
-    <title>DCS420 轉 DNG v1.6</title>
+    <title>DCS420 轉 DNG v1.7</title>
     <style>
       :root {
         color-scheme: light;
@@ -110,7 +110,7 @@
         font-size: 11px; font-weight: 700; line-height: 1;
         display: flex; align-items: center; justify-content: center;
       }
-      .menubar { display: flex; gap: 2px; padding: 3px 4px 1px; }
+      .menubar { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 4px 1px; }
       .menubar button {
         min-height: 0; padding: 3px 9px; font-size: 13px; font-weight: 400;
         background: transparent; box-shadow: none;
@@ -122,6 +122,10 @@
         background: var(--face); box-shadow: var(--raised);
       }
       .menubar .lang-toggle:hover { box-shadow: var(--raised); }
+      /* keep menu buttons the same size while pressed, so the bar
+         does not wrap mid-tap on narrow screens */
+      .menubar button:active:not(:disabled) { padding: 3px 9px; }
+      .menubar .lang-toggle:active:not(:disabled) { padding: 2px 10px; }
 
       .window-body { padding: 12px 14px 14px; }
       .window-body[hidden] { display: none; }
@@ -223,6 +227,28 @@
       }
       .dialog-btns { display: flex; justify-content: center; padding: 4px 0 2px; }
       .dialog-btns button { min-width: 96px; }
+      /* Win98 group box + checkbox （進階） */
+      fieldset.groupbox {
+        border: 0; margin: 0 0 12px; padding: 12px 12px 6px;
+        box-shadow: inset -1px -1px var(--hilight), inset 1px 1px var(--shadow);
+      }
+      fieldset.groupbox legend { padding: 0 4px; font-size: 13px; }
+      .check-row {
+        display: flex; gap: 9px; align-items: flex-start; cursor: pointer;
+        padding: 4px 2px; min-height: 36px;
+      }
+      .check-row input[type="checkbox"] {
+        appearance: none; -webkit-appearance: none;
+        flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0;
+        background: #fff; box-shadow: var(--field); cursor: pointer;
+        display: grid; place-content: center;
+      }
+      .check-row input[type="checkbox"]:checked::before {
+        content: "✓"; font-size: 15px; font-weight: 700; line-height: 1;
+      }
+      .check-row input[type="checkbox"]:focus-visible { outline: 1px dotted #000; outline-offset: 2px; }
+      .check-row .check-label { font-weight: 700; }
+      .check-row .check-desc { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 2px; }
 
       .statusbar { display: flex; gap: 3px; padding: 2px 1px 1px; }
       .statusbar .field {
@@ -416,7 +442,7 @@
     <main class="window" id="win">
       <div class="titlebar">
         <svg class="ticon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="4" width="14" height="10" fill="#c0c0c0" stroke="#000"/><rect x="5" y="2" width="6" height="3" fill="#c0c0c0" stroke="#000"/><circle cx="8" cy="9" r="3" fill="#000080" stroke="#fff"/></svg>
-        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.6</span></span>
+        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.7</span></span>
         <span class="win-btns">
           <button type="button" id="minBtn" data-i18n-aria="minimize" aria-label="最小化">_</button>
           <button type="button" id="maxBtn" data-i18n-aria="maximize" aria-label="最大化">□</button>
@@ -425,6 +451,7 @@
       </div>
       <nav class="menubar" data-i18n-aria="menuLabel" aria-label="選單">
         <button type="button" id="menuFile" data-i18n-html="menuFile">檔案(<u>F</u>)</button>
+        <button type="button" id="menuAdvanced" data-i18n-html="menuAdvanced">進階(<u>V</u>)</button>
         <button type="button" id="menuHelp" data-i18n-html="menuHelp">說明(<u>H</u>)</button>
         <button type="button" id="menuAbout" data-i18n-html="menuAbout">關於(<u>A</u>)</button>
         <button type="button" id="langBtn" class="lang-toggle">EN</button>
@@ -455,7 +482,7 @@
       <div class="statusbar" aria-hidden="true">
         <span class="field grow" id="statusMsg">就緒</span>
         <span class="field">GRBG</span>
-        <span class="field ver-field">v1.6</span>
+        <span class="field ver-field">v1.7</span>
       </div>
     </main>
 
@@ -491,7 +518,7 @@
             <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="19" fill="#c0c0c0" stroke="#000"/><rect x="10" y="4" width="12" height="5" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="17" r="6" fill="#fff" stroke="#000"/><circle cx="16" cy="17" r="3.4" fill="#000080"/><rect x="24" y="11" width="4" height="3" fill="#ff0000" stroke="#000"/></svg>
             <div>
               <div class="about-name">DCS420 TIFF → DNG</div>
-              <div class="about-ver" data-i18n="aboutVer">版本 v1.6</div>
+              <div class="about-ver" data-i18n="aboutVer">版本 v1.7</div>
             </div>
           </div>
           <p data-i18n="aboutP1">將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。</p>
@@ -503,13 +530,37 @@
       </div>
     </div>
 
+    <div class="dialog-backdrop" id="advancedBackdrop" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="advancedTitle">
+        <div class="titlebar">
+          <span class="ttitle" id="advancedTitle" data-i18n="advancedTitle">進階</span>
+          <span class="win-btns"><button type="button" data-close data-i18n-aria="closeAdvanced" aria-label="關閉進階">✕</button></span>
+        </div>
+        <div class="dialog-body">
+          <fieldset class="groupbox">
+            <legend data-i18n="repairGroup">修復</legend>
+            <label class="check-row" for="repairToggle">
+              <input type="checkbox" id="repairToggle" data-autofocus data-i18n-aria="repairLabel" aria-label="上方偏色修復" />
+              <span>
+                <span class="check-label" data-i18n="repairLabel">上方偏色修復</span>
+                <span class="check-desc" data-i18n="repairDesc">畀電源老化嗰部機用：畫面上方約頭 320 行偏綠黃，開咗會按行數補返黑位同藍色。預設關，開關會記住。</span>
+              </span>
+            </label>
+          </fieldset>
+          <p data-i18n="repairNote">開咗之後馬賽克數據會被修改，唔再係原封不動；輸出檔名會加 _fixed，方便同原版分開。關咗就同之前一樣，一個 byte 都唔改。</p>
+          <div class="dialog-btns"><button type="button" class="primary" data-close data-i18n="ok">確定</button></div>
+        </div>
+      </div>
+    </div>
+
     <div class="start-menu" id="startMenu" hidden>
       <div class="side" data-i18n="startSide">DCS420 轉 DNG</div>
       <div class="items">
         <button type="button" id="startPick" data-i18n="startPick">揀 TIFF 相…</button>
+        <button type="button" id="startAdvanced" data-i18n="advancedTitle">進階</button>
         <button type="button" id="startHelp" data-i18n="helpTitle">說明</button>
         <hr />
-        <button type="button" id="startAbout" data-i18n="startAbout">關於 v1.6…</button>
+        <button type="button" id="startAbout" data-i18n="startAbout">關於 v1.7…</button>
       </div>
     </div>
 
@@ -518,7 +569,7 @@
         <span class="flag" aria-hidden="true"><i style="background:#f65314"></i><i style="background:#7fba00"></i><i style="background:#00a1f1"></i><i style="background:#ffbb00"></i></span>
         <span data-i18n="start">開始</span>
       </button>
-      <button type="button" class="task-btn" id="taskBtn" data-i18n="taskTitle">DCS420 轉 DNG v1.6</button>
+      <button type="button" class="task-btn" id="taskBtn" data-i18n="taskTitle">DCS420 轉 DNG v1.7</button>
       <span class="tray" id="clock">--:--</span>
     </footer>
 
@@ -532,11 +583,16 @@
       var I18N = (function () {
         var STRINGS = {
           yue: {
-            docTitle: "DCS420 轉 DNG v1.6",
+            docTitle: "DCS420 轉 DNG v1.7",
             myComputer: "我的電腦", recycleBin: "資源回收筒",
             minimize: "最小化", maximize: "最大化", clearResults: "清除結果",
             menuLabel: "選單",
-            menuFile: "檔案(<u>F</u>)", menuHelp: "說明(<u>H</u>)", menuAbout: "關於(<u>A</u>)",
+            menuFile: "檔案(<u>F</u>)", menuAdvanced: "進階(<u>V</u>)", menuHelp: "說明(<u>H</u>)", menuAbout: "關於(<u>A</u>)",
+            advancedTitle: "進階", closeAdvanced: "關閉進階", repairGroup: "修復",
+            repairLabel: "上方偏色修復",
+            repairDesc: "畀電源老化嗰部機用：畫面上方約頭 320 行偏綠黃，開咗會按行數補返黑位同藍色。預設關，開關會記住。",
+            repairNote: "開咗之後馬賽克數據會被修改，唔再係原封不動；輸出檔名會加 _fixed，方便同原版分開。關咗就同之前一樣，一個 byte 都唔改。",
+            advancedStatus: "進階", repairOnStatus: "上方偏色修復：開（檔名加 _fixed）", repairOffStatus: "上方偏色修復：關",
             langToggleLabel: "Switch to English",
             sub: "揀相機直出嘅 TIFF，轉返做 RAW（DNG）。揀一張就下載一張，揀多張就自動 zip 埋一份，唔使 set 任何嘢。",
             dropBig: "揀 TIFF 相，或者拖入嚟",
@@ -547,17 +603,17 @@
             step1: "撳「揀 TIFF 相」，或者將相機直出嘅 TIFF 拖入白色格入面。可以一次揀多張。",
             step2: "揀一張：轉完自動下載一張 DNG。揀多張：全部轉完自動 zip 埋一份下載，每張亦可以逐張撳「下載 DNG」。",
             step3: "用 Lightroom、Photoshop、RawTherapee 或者 Apple 相片開 DNG，色溫、色調同曝光再慢慢調。",
-            howConvert: "<strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。",
+            howConvert: "<strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改；除非喺「進階」開咗上方偏色修復，咁就會按行數修正頭約 320 行，檔名加 _fixed。",
             colorNote: "<strong>顏色：</strong>相機檔案本身冇記錄白平衡，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。",
             privacyNote: "檔案只喺呢部機嘅瀏覽器入面處理，唔會上載去任何地方。",
             ok: "確定",
             aboutTitle: "關於 DCS420 轉 DNG", closeAbout: "關閉關於",
-            aboutVer: "版本 v1.6",
+            aboutVer: "版本 v1.7",
             aboutP1: "將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。",
-            aboutP2: "揀一張下載一張 DNG，揀多張自動 zip 埋一份，冇任何設定要調。檔案只喺本機瀏覽器處理。",
+            aboutP2: "揀一張下載一張 DNG，揀多張自動 zip 埋一份，平時冇任何設定要調；「進階」入面有一項可選嘅上方偏色修復，預設關。檔案只喺本機瀏覽器處理。",
             credit: "製作：VintageGadgetHK<br />© 2026 VintageGadgetHK",
-            startSide: "DCS420 轉 DNG", startPick: "揀 TIFF 相…", startAbout: "關於 v1.6…",
-            start: "開始", taskTitle: "DCS420 轉 DNG v1.6", aboutStatus: "DCS420 轉 DNG v1.6",
+            startSide: "DCS420 轉 DNG", startPick: "揀 TIFF 相…", startAbout: "關於 v1.7…",
+            start: "開始", taskTitle: "DCS420 轉 DNG v1.7", aboutStatus: "DCS420 轉 DNG v1.7",
             am: "上午", pm: "下午",
             converting: "轉換中…", doneTo: "完成 → {name}", downloadDng: "下載 DNG",
             failed: "失敗：{msg}", unknownError: "唔知咩事，試下再揀過。",
@@ -581,11 +637,16 @@
             errCompressed: "影像有壓縮（compression {code}），暫時唔支援。"
           },
           en: {
-            docTitle: "DCS420 to DNG v1.6",
+            docTitle: "DCS420 to DNG v1.7",
             myComputer: "My Computer", recycleBin: "Recycle Bin",
             minimize: "Minimize", maximize: "Maximize", clearResults: "Clear results",
             menuLabel: "Menu",
-            menuFile: "File(<u>F</u>)", menuHelp: "Help(<u>H</u>)", menuAbout: "About(<u>A</u>)",
+            menuFile: "File(<u>F</u>)", menuAdvanced: "Advanced(<u>V</u>)", menuHelp: "Help(<u>H</u>)", menuAbout: "About(<u>A</u>)",
+            advancedTitle: "Advanced", closeAdvanced: "Close Advanced", repairGroup: "Repair",
+            repairLabel: "Top colour-cast repair",
+            repairDesc: "For the camera with the ageing power supply: the top ~320 rows lean green-yellow. When on, black level and blue are restored row by row. Off by default; the switch is remembered.",
+            repairNote: "When on, the mosaic data is modified and no longer untouched; output names gain a _fixed suffix so repaired files stay separate. When off, conversion is exactly as before — not one byte changed.",
+            advancedStatus: "Advanced", repairOnStatus: "Top colour-cast repair: on (_fixed names)", repairOffStatus: "Top colour-cast repair: off",
             langToggleLabel: "切換做廣東話",
             sub: "Pick the TIFF files straight from the camera and turn them back into RAW (DNG). One photo downloads as one DNG; several are zipped into a single file. Nothing to set.",
             dropBig: "Choose TIFF photos, or drop them here",
@@ -596,17 +657,17 @@
             step1: "Click “Choose TIFF photos”, or drag camera TIFFs into the white box. You can pick several at once.",
             step2: "One photo: a DNG downloads automatically when it is done. Several: everything is zipped into one download, and each photo can also be downloaded on its own with “Download DNG”.",
             step3: "Open the DNG in Lightroom, Photoshop, RawTherapee or Apple Photos, then fine-tune white balance, tint and exposure.",
-            howConvert: "<strong>How it works:</strong> The Bayer mosaic (GRBG) inside the TIFF is wrapped into the DNG untouched and linearized with the file's own curve, with ISO, aperture, shutter speed, focal length and capture time written to EXIF. Not one byte of the original data is changed.",
+            howConvert: "<strong>How it works:</strong> The Bayer mosaic (GRBG) inside the TIFF is wrapped into the DNG untouched and linearized with the file's own curve, with ISO, aperture, shutter speed, focal length and capture time written to EXIF. Not one byte of the original data is changed — unless Top colour-cast repair is switched on under Advanced, which corrects the first ~320 rows row by row and adds a _fixed suffix.",
             colorNote: "<strong>Colour:</strong> The camera files record no white balance, so conversion writes a calibrated white balance and colour matrix (about 5000K indoor light) — no more green cast when you open the file.",
             privacyNote: "Files are processed only in this device's browser and are never uploaded anywhere.",
             ok: "OK",
             aboutTitle: "About DCS420 to DNG", closeAbout: "Close About",
-            aboutVer: "Version v1.6",
+            aboutVer: "Version v1.7",
             aboutP1: "Turns the Kodak DCS420's proprietary straight-out-of-camera TIFF back into RAW (DNG): the GRBG mosaic untouched, EXIF and thumbnail carried over — no need to boot the old machine and slowly convert with the old software.",
-            aboutP2: "One photo downloads as one DNG; several are automatically zipped into one file. No settings to adjust. Files are processed only in your local browser.",
+            aboutP2: "One photo downloads as one DNG; several are automatically zipped into one file. No settings to adjust in normal use; Advanced holds one optional Top colour-cast repair, off by default. Files are processed only in your local browser.",
             credit: "Made by VintageGadgetHK<br />© 2026 VintageGadgetHK",
-            startSide: "DCS420 to DNG", startPick: "Choose TIFF photos…", startAbout: "About v1.6…",
-            start: "Start", taskTitle: "DCS420 to DNG v1.6", aboutStatus: "DCS420 to DNG v1.6",
+            startSide: "DCS420 to DNG", startPick: "Choose TIFF photos…", startAbout: "About v1.7…",
+            start: "Start", taskTitle: "DCS420 to DNG v1.7", aboutStatus: "DCS420 to DNG v1.7",
             am: "AM", pm: "PM",
             converting: "Converting…", doneTo: "Done → {name}", downloadDng: "Download DNG",
             failed: "Failed: {msg}", unknownError: "Something went wrong — try picking the file again.",
@@ -687,6 +748,26 @@
       })();
       if (typeof globalThis !== "undefined") globalThis.DCS420_I18N = I18N;
       function t(key, params) { return I18N.t(key, params); }
+
+      /* ---------- settings: Advanced repair toggle ----------
+         Default OFF. Remembered in localStorage like the language. */
+      var SETTINGS = (function () {
+        var repair = false;
+        try { repair = localStorage.getItem("dcs420-repair-top-cast") === "1"; }
+        catch (e) { repair = false; }
+        var listeners = [];
+        return {
+          isRepairOn: function () { return repair; },
+          setRepairOn: function (on) {
+            repair = !!on;
+            try { localStorage.setItem("dcs420-repair-top-cast", repair ? "1" : "0"); }
+            catch (e) { /* keep for this visit only */ }
+            listeners.forEach(function (fn) { fn(repair); });
+          },
+          onChange: function (fn) { listeners.push(fn); }
+        };
+      })();
+      if (typeof globalThis !== "undefined") globalThis.DCS420_SETTINGS = SETTINGS;
 
       /* ============================================================
          DCS420 TIFF -> DNG converter (client-side only, no deps)
@@ -1026,7 +1107,136 @@
       ];
       var AS_SHOT_NEUTRAL = [0.72, 1, 0.375];
 
-      function convertToDng(buffer) {
+      /* ---------- Advanced: top colour-cast repair ----------
+         This camera's ageing power supply (shutter current dragging
+         the CCD bias down) leaves the top of the frame green-yellow.
+         Calibrated on the six sample TIFFs (1536x1024, GRBG):
+         - Black floor sits at code ~18-19 at the top (dark mode 19)
+           against code 23 below row 320.
+         - Linearized blue/green mean ratio over rows 0-191 is only
+           0.50-0.71 of its mid-frame (rows 384-703) value.
+         - The defect is mostly a code-domain offset: shifting codes
+           up restores blue far more than green because blue codes
+           sit low on the convex linearization curve. A joint fit
+           (black-level compensation + extra blue gain) that
+           neutralizes B/G across all six samples without pushing
+           highlights over is, at full strength:
+             black shift +3.6 codes (all channels), and
+             blue linear gain x1.03 (blue sites only).
+           After repair, top/mid B/G is 0.95-1.05 (mean 1.00) across
+           the six samples, against 0.50-0.71 before.
+         - Strength is full at the top, eases slightly to row 192,
+           then recovers through rows 192-320. The recovery is not
+           monotonic in the samples: black floor and B/G both return
+           close to normal around row 240, relapse at rows 256-288,
+           then settle by row 320. The control points below follow
+           that measured profile (piecewise linear between them);
+           a plain linear ramp over-corrected rows 224-255 by ~11%
+           and under-corrected rows 256-287 in the samples.
+         Repair is applied to the mosaic codes before DNG writing,
+         through the file's own linearization curve: a code v is
+         moved to the code whose linearized value equals
+         curve(v + shift), with blue sites additionally scaled by
+         the blue gain in linearized space. Black codes stay black
+         (the curve is flat below code 23, so the shift itself is
+         what carries them back up). Values clamp at 255; in the
+         samples the brightest top blue code is 161, so nothing
+         clips. Rows >= 320 are never touched. */
+      var REPAIR_PROFILE = [
+        [0, 1], [192, 0.92], [208, 0.8], [224, 0.55], [240, 0.15],
+        [256, 0.45], [272, 0.55], [288, 0.45], [304, 0.18], [320, 0]
+      ];
+      var REPAIR_BLACK_SHIFT = 3.6;   // codes, at full strength
+      var REPAIR_BLUE_GAIN = 0.03;    // extra linearized blue gain at full strength
+
+      function repairStrength(row) {
+        if (row <= 0) return 1;
+        for (var i = 1; i < REPAIR_PROFILE.length; i++) {
+          if (row <= REPAIR_PROFILE[i][0]) {
+            var y0 = REPAIR_PROFILE[i - 1][0], s0 = REPAIR_PROFILE[i - 1][1];
+            var y1 = REPAIR_PROFILE[i][0], s1 = REPAIR_PROFILE[i][1];
+            return s0 + (s1 - s0) * (row - y0) / (y1 - y0);
+          }
+        }
+        return 0;
+      }
+
+      // Linearized value of a fractional code, via the curve table.
+      function curveAt(curve, code) {
+        if (code <= 0) return curve[0];
+        if (code >= 255) return curve[255];
+        var lo = Math.floor(code), frac = code - lo;
+        return curve[lo] + (curve[lo + 1] - curve[lo]) * frac;
+      }
+      // Fractional code whose linearized value is `target`.
+      // Below the curve's flat black region the inverse is ambiguous,
+      // so fall back to the shifted code itself (black stays black).
+      function codeForLinear(curve, target, fallback) {
+        if (!(target > curve[23])) return fallback;
+        if (target >= curve[255]) return 255;
+        var lo = 23, hi = 255;
+        while (hi - lo > 1) {
+          var mid = (lo + hi) >> 1;
+          if (curve[mid] <= target) lo = mid; else hi = mid;
+        }
+        var span = curve[hi] - curve[lo];
+        return span > 0 ? lo + (target - curve[lo]) / span : lo;
+      }
+
+      // Lookup tables for one row strength: normal sites and blue sites.
+      function repairLuts(curve, strength) {
+        var shift = REPAIR_BLACK_SHIFT * strength;
+        var gain = 1 + REPAIR_BLUE_GAIN * strength;
+        var normal = new Uint8Array(256), blue = new Uint8Array(256);
+        for (var v = 0; v < 256; v++) {
+          var shifted = v + shift;
+          normal[v] = Math.max(0, Math.min(255, Math.round(shifted)));
+          var target = curveAt(curve, shifted) * gain;
+          blue[v] = Math.max(0, Math.min(255, Math.round(codeForLinear(curve, target, shifted))));
+        }
+        return { normal: normal, blue: blue };
+      }
+
+      // Repair an 8-bit GRBG mosaic in place (blue sites: odd row, even column).
+      function repairMosaic(mosaic, width, height, curve) {
+        var rows = Math.min(height, 320);
+        for (var y = 0; y < rows; y++) {
+          var s = repairStrength(y);
+          if (s <= 0) continue;
+          var luts = repairLuts(curve, s);
+          var base = y * width;
+          if (y % 2 === 1) {
+            for (var x = 0; x < width; x++) {
+              mosaic[base + x] = (x % 2 === 0 ? luts.blue : luts.normal)[mosaic[base + x]];
+            }
+          } else {
+            for (var x2 = 0; x2 < width; x2++) {
+              mosaic[base + x2] = luts.normal[mosaic[base + x2]];
+            }
+          }
+        }
+      }
+
+      // Same repair for the embedded RGB preview, so the thumbnail
+      // matches the repaired DNG. Preview rows map back to raw rows.
+      function repairPreview(rgb, width, height, rawHeight, curve) {
+        var scale = rawHeight / height;
+        for (var y = 0; y < height; y++) {
+          var s = repairStrength(Math.floor(y * scale));
+          if (s <= 0) continue;
+          var luts = repairLuts(curve, s);
+          var base = y * width * 3;
+          for (var x = 0; x < width; x++) {
+            var p = base + x * 3;
+            rgb[p] = luts.normal[rgb[p]];
+            rgb[p + 1] = luts.normal[rgb[p + 1]];
+            rgb[p + 2] = luts.blue[rgb[p + 2]];
+          }
+        }
+      }
+
+      function convertToDng(buffer, options) {
+        var repair = !!(options && options.repairTopCast);
         var tiff = parseTiff(buffer);
         var images = [];
         tiff.ifds.forEach(function (ifd) {
@@ -1104,6 +1314,17 @@
           whiteLevel = tagNum(root, 281, 65535);
         }
 
+        // Advanced repair (opt-in, default off): calibrated for the
+        // DCS420's 8-bit curve-encoded mosaic. When off, nothing here
+        // runs and the output is byte-identical to v1.6.
+        var repaired = repair && raw.bits === 8 && useCurve;
+        if (repaired) {
+          repairMosaic(mosaic, raw.width, raw.height, curve);
+          if (preview && previewData) {
+            repairPreview(previewData, preview.width, preview.height, raw.height, curve);
+          }
+        }
+
         // The camera preview is uncorrected mosaic colour (green cast);
         // white-balance it so embedded previews / page thumbnails match
         // the DNG default rendering. Mosaic data itself is untouched.
@@ -1147,7 +1368,9 @@
           { tag: 279, type: 4, values: [mosaic.length] },           // StripByteCounts
           { tag: 284, type: 3, values: [1] },                       // PlanarConfiguration
           { tag: 296, type: 3, values: [2] },                       // ResolutionUnit: inch
-          { tag: 305, type: 2, values: "DCS420 to DNG v1.6" },
+          // Software tag stays at v1.6 when repair is off, so the
+          // default output remains byte-identical to v1.6.
+          { tag: 305, type: 2, values: repaired ? "DCS420 to DNG v1.7" : "DCS420 to DNG v1.6" },
           { tag: 33421, type: 3, values: [2, 2] },                  // CFARepeatPatternDim
           { tag: 33422, type: 1, values: [1, 0, 2, 1] },            // CFAPattern: GRBG
           { tag: 34665, type: 4, values: { segment: 1 } },          // ExifIFD
@@ -1235,7 +1458,8 @@
         return {
           dng: dng,
           width: raw.width, height: raw.height, bits: raw.bits,
-          usedCurve: useCurve, blackLevel: blackLevel, whiteLevel: whiteLevel,
+          usedCurve: useCurve, repaired: repaired,
+          blackLevel: blackLevel, whiteLevel: whiteLevel,
           exif: exif, dateTime: dateTime, model: model,
           preview: preview ? { width: preview.width, height: preview.height, rgb: previewData } : null
         };
@@ -1322,13 +1546,13 @@
         return out;
       }
 
-      function dngName(fileName) {
+      function dngName(fileName, repaired) {
         var base = String(fileName || "photo").replace(/\.[^.]*$/, "");
-        return (base || "photo") + ".dng";
+        return (base || "photo") + (repaired ? "_fixed" : "") + ".dng";
       }
 
       // Exposed for verification harnesses; harmless in the page.
-      var api = { convertToDng: convertToDng, makeZip: makeZip, crc32: crc32, dngName: dngName, parseDescription: parseDescription };
+      var api = { convertToDng: convertToDng, makeZip: makeZip, crc32: crc32, dngName: dngName, parseDescription: parseDescription, repairStrength: repairStrength };
       if (typeof globalThis !== "undefined") globalThis.DCS420 = api;
 
       /* ---------- UI ---------- */
@@ -1483,12 +1707,13 @@
             return name.replace(/\.dng$/i, "-" + n + ".dng");
           }
 
+          var repairOn = SETTINGS.isRepairOn();
           var chain = Promise.resolve();
           rows.forEach(function (row) {
             chain = chain.then(function () {
               return row.file.arrayBuffer().then(function (buf) {
-                var res = convertToDng(buf);
-                var outName = uniqueName(dngName(row.file.name));
+                var res = convertToDng(buf, { repairTopCast: repairOn });
+                var outName = uniqueName(dngName(row.file.name, res.repaired));
                 var blob = new Blob([res.dng], { type: "image/x-adobe-dng" });
                 converted.push({ name: outName, data: res.dng, blob: blob, date: new Date(row.file.lastModified || Date.now()) });
                 if (res.preview) {
@@ -1595,6 +1820,7 @@
         var startMenu = document.getElementById("startMenu");
         var startBtn = document.getElementById("startBtn");
         var I18N = globalThis.DCS420_I18N;
+        var SETTINGS = globalThis.DCS420_SETTINGS;
         var statusKey = "ready";
         function setStatus(key) { statusKey = key; statusMsg.textContent = I18N.t(key); }
         function showWindow() { winBody.hidden = false; win.scrollIntoView({ block: "start" }); }
@@ -1619,29 +1845,39 @@
 
         var helpBackdrop = document.getElementById("helpBackdrop");
         var aboutBackdrop = document.getElementById("aboutBackdrop");
+        var advancedBackdrop = document.getElementById("advancedBackdrop");
+        var backdrops = [helpBackdrop, aboutBackdrop, advancedBackdrop];
         var lastFocus = null;
         function openDialog(backdrop) {
           lastFocus = document.activeElement;
-          helpBackdrop.hidden = backdrop !== helpBackdrop;
-          aboutBackdrop.hidden = backdrop !== aboutBackdrop;
-          var ok = backdrop.querySelector(".dialog-btns button");
-          if (ok) ok.focus();
+          backdrops.forEach(function (b) { b.hidden = b !== backdrop; });
+          var focus = backdrop.querySelector("[data-autofocus]") ||
+            backdrop.querySelector(".dialog-btns button");
+          if (focus) focus.focus();
         }
         function closeDialogs() {
-          if (helpBackdrop.hidden && aboutBackdrop.hidden) return;
-          helpBackdrop.hidden = true;
-          aboutBackdrop.hidden = true;
+          if (backdrops.every(function (b) { return b.hidden; })) return;
+          backdrops.forEach(function (b) { b.hidden = true; });
           if (lastFocus && lastFocus.focus) lastFocus.focus();
         }
-        [helpBackdrop, aboutBackdrop].forEach(function (backdrop) {
+        backdrops.forEach(function (backdrop) {
           backdrop.addEventListener("click", function (e) {
             if (e.target === backdrop || e.target.closest("[data-close]")) closeDialogs();
           });
         });
         function goHelp() { showWindow(); setStatus("helpTitle"); openDialog(helpBackdrop); }
         function goAbout() { showWindow(); setStatus("aboutStatus"); openDialog(aboutBackdrop); }
+        function goAdvanced() { showWindow(); setStatus("advancedStatus"); openDialog(advancedBackdrop); }
         document.getElementById("menuHelp").addEventListener("click", goHelp);
         document.getElementById("menuAbout").addEventListener("click", goAbout);
+        document.getElementById("menuAdvanced").addEventListener("click", goAdvanced);
+
+        var repairToggle = document.getElementById("repairToggle");
+        repairToggle.checked = SETTINGS.isRepairOn();
+        repairToggle.addEventListener("change", function () {
+          SETTINGS.setRepairOn(repairToggle.checked);
+          setStatus(repairToggle.checked ? "repairOnStatus" : "repairOffStatus");
+        });
 
         function toggleStart(force) {
           var open = typeof force === "boolean" ? force : startMenu.hidden;
@@ -1658,6 +1894,7 @@
         document.getElementById("startPick").addEventListener("click", function () {
           toggleStart(false); showWindow(); picker.click();
         });
+        document.getElementById("startAdvanced").addEventListener("click", function () { toggleStart(false); goAdvanced(); });
         document.getElementById("startHelp").addEventListener("click", function () { toggleStart(false); goHelp(); });
         document.getElementById("startAbout").addEventListener("click", function () { toggleStart(false); goAbout(); });
 
