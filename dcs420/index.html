@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
-    <title>DCS420 轉 DNG v1.7</title>
+    <title>DCS420 轉 DNG v1.8</title>
     <style>
       :root {
         color-scheme: light;
@@ -200,6 +200,120 @@
         li.row button.dl { margin-left: auto; }
       }
 
+
+
+      /* photo viewer: Win98 我的電腦 explorer window */
+      li.row button.thumb-btn { padding: 0; min-height: 0; box-shadow: none; background: transparent; flex: 0 0 auto; }
+      li.row button.thumb-btn:active:not(:disabled) { padding: 0; }
+      li.row .row-btns { display: flex; gap: 6px; flex: 0 0 auto; flex-wrap: wrap; }
+      li.row .row-btns button { padding: 6px 12px; min-height: 34px; }
+      .viewer-backdrop {
+        position: fixed; inset: 0; z-index: 25;
+        display: flex; align-items: stretch; justify-content: center;
+        padding: 18px 14px calc(58px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        background: rgba(0, 40, 90, .18);
+      }
+      .viewer-backdrop[hidden] { display: none; }
+      .viewer {
+        width: min(1020px, 100%); max-height: 100%;
+        display: flex; flex-direction: column;
+        background: var(--face); box-shadow: var(--raised), 3px 3px 0 rgba(0,0,0,.35);
+        padding: 3px; min-height: 0;
+      }
+      .viewer-toolbar {
+        display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+        padding: 6px 6px 4px;
+      }
+      .viewer-toolbar button { min-height: 34px; padding: 5px 13px; font-size: 13px; }
+      .viewer-toolbar button:active:not(:disabled) { padding: 6px 12px 4px 14px; }
+      .viewer-toolbar .counter {
+        box-shadow: var(--sunken); background: #fff; padding: 5px 10px;
+        font-size: 13px; font-weight: 700; white-space: nowrap;
+      }
+      .viewer-toolbar .spacer { flex: 1 1 auto; }
+      .viewer-toolbar .repair-check {
+        display: flex; align-items: center; gap: 7px; cursor: pointer;
+        font-size: 13px; padding: 4px 2px; min-height: 34px;
+      }
+      .viewer-toolbar .repair-check input[type="checkbox"] {
+        appearance: none; -webkit-appearance: none;
+        width: 18px; height: 18px; margin: 0; flex: 0 0 auto;
+        background: #fff; box-shadow: var(--field); cursor: pointer;
+        display: grid; place-content: center;
+      }
+      .viewer-toolbar .repair-check input[type="checkbox"]:checked::before {
+        content: "✓"; font-size: 15px; font-weight: 700; line-height: 1;
+      }
+      .viewer-toolbar .repair-check input[type="checkbox"]:focus-visible { outline: 1px dotted #000; outline-offset: 2px; }
+      .viewer-address { display: flex; align-items: center; gap: 8px; padding: 2px 6px 7px; font-size: 13px; }
+      .viewer-address .addr-field {
+        flex: 1 1 auto; min-width: 0; background: #fff; box-shadow: var(--field);
+        padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        font-family: "Courier New", ui-monospace, monospace;
+      }
+      .viewer-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 6px; }
+      .viewer-grid {
+        flex: 1 1 auto; min-height: 0; overflow-y: auto;
+        background: #fff; box-shadow: var(--field);
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+        gap: 6px; padding: 12px; align-content: start;
+      }
+      .viewer-grid[hidden], .viewer-stage-wrap[hidden] { display: none; }
+      button.grid-item {
+        box-shadow: none; background: transparent; min-height: 0;
+        padding: 7px 5px 6px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+        font-size: 12px; text-align: center;
+      }
+      button.grid-item:active:not(:disabled) { padding: 7px 5px 6px; }
+      button.grid-item .grid-thumb {
+        width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: block;
+        background: #202020; box-shadow: var(--sunken); padding: 2px;
+      }
+      button.grid-item .grid-placeholder {
+        width: 100%; aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center;
+        background: var(--face); box-shadow: var(--sunken); color: var(--muted); font-size: 12px; padding: 4px;
+      }
+      button.grid-item .grid-label {
+        max-width: 100%; padding: 1px 5px; overflow-wrap: anywhere; line-height: 1.35;
+        font-family: "Courier New", ui-monospace, monospace;
+      }
+      button.grid-item:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+      button.grid-item.selected .grid-label,
+      button.grid-item:focus-visible .grid-label { background: var(--navy); color: #fff; }
+      button.grid-item.is-error .grid-placeholder { color: var(--err); }
+      .viewer-stage-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+      .viewer-stage {
+        flex: 1 1 auto; min-height: 0; position: relative;
+        background: #202020; box-shadow: var(--field);
+        display: flex; align-items: center; justify-content: center;
+        overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+      }
+      .viewer-stage img {
+        max-width: 100%; max-height: 100%; object-fit: contain; display: block;
+        -webkit-user-drag: none;
+      }
+      .viewer-stage img[hidden] { display: none; }
+      .viewer-stage .stage-msg { color: #e8e8e8; font-size: 14px; padding: 20px; text-align: center; }
+      .viewer-stage .stage-msg[hidden] { display: none; }
+      @keyframes viewer-slide-next { from { transform: translateX(26px); opacity: .35; } to { transform: none; opacity: 1; } }
+      @keyframes viewer-slide-prev { from { transform: translateX(-26px); opacity: .35; } to { transform: none; opacity: 1; } }
+      .viewer-stage img.slide-next { animation: viewer-slide-next .18s ease-out; }
+      .viewer-stage img.slide-prev { animation: viewer-slide-prev .18s ease-out; }
+      @media (prefers-reduced-motion: reduce) {
+        .viewer-stage img.slide-next, .viewer-stage img.slide-prev { animation: none; }
+      }
+      .viewer-exif {
+        background: #fff; box-shadow: var(--field); padding: 6px 10px;
+        font-size: 13px; overflow-wrap: anywhere;
+      }
+      .viewer .statusbar { padding: 5px 1px 1px; }
+      @media (max-width: 520px) {
+        .viewer-backdrop { padding: 6px 6px calc(52px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+        .viewer-grid { grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); padding: 8px; gap: 4px; }
+        .viewer-toolbar button { padding: 5px 10px; }
+        .viewer-toolbar button:active:not(:disabled) { padding: 6px 9px 4px 11px; }
+        .viewer-toolbar .repair-check { order: 10; }
+      }
 
       /* Win98 dialogs （說明 / 關於） */
       .dialog-backdrop {
@@ -442,7 +556,7 @@
     <main class="window" id="win">
       <div class="titlebar">
         <svg class="ticon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="4" width="14" height="10" fill="#c0c0c0" stroke="#000"/><rect x="5" y="2" width="6" height="3" fill="#c0c0c0" stroke="#000"/><circle cx="8" cy="9" r="3" fill="#000080" stroke="#fff"/></svg>
-        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.7</span></span>
+        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.8</span></span>
         <span class="win-btns">
           <button type="button" id="minBtn" data-i18n-aria="minimize" aria-label="最小化">_</button>
           <button type="button" id="maxBtn" data-i18n-aria="maximize" aria-label="最大化">□</button>
@@ -451,6 +565,7 @@
       </div>
       <nav class="menubar" data-i18n-aria="menuLabel" aria-label="選單">
         <button type="button" id="menuFile" data-i18n-html="menuFile">檔案(<u>F</u>)</button>
+        <button type="button" id="menuViewer" data-i18n-html="menuViewer" disabled>睇相(<u>P</u>)</button>
         <button type="button" id="menuAdvanced" data-i18n-html="menuAdvanced">進階(<u>V</u>)</button>
         <button type="button" id="menuHelp" data-i18n-html="menuHelp">說明(<u>H</u>)</button>
         <button type="button" id="menuAbout" data-i18n-html="menuAbout">關於(<u>A</u>)</button>
@@ -470,7 +585,8 @@
 
         <div class="batch-bar" id="batchBar">
           <span class="count" id="batchCount"></span>
-          <button type="button" id="zipBtn" class="primary">下載 ZIP</button>
+          <button type="button" id="viewerBtn" class="primary" data-i18n="openViewer">開相簿睇相</button>
+          <button type="button" id="zipBtn">下載 ZIP</button>
           <button type="button" id="clearBtn" data-i18n="clear">清除</button>
         </div>
 
@@ -482,9 +598,51 @@
       <div class="statusbar" aria-hidden="true">
         <span class="field grow" id="statusMsg">就緒</span>
         <span class="field">GRBG</span>
-        <span class="field ver-field">v1.7</span>
+        <span class="field ver-field">v1.8</span>
       </div>
     </main>
+
+
+    <div class="viewer-backdrop" id="viewerBackdrop" hidden>
+      <div class="viewer" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+        <div class="titlebar">
+          <svg class="ticon" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="4" width="26" height="20" fill="#c0c0c0" stroke="#000"/><rect x="6" y="7" width="20" height="14" fill="#3d94e6"/><rect x="12" y="24" width="8" height="3" fill="#c0c0c0" stroke="#000"/><rect x="8" y="27" width="16" height="2" fill="#c0c0c0" stroke="#000"/></svg>
+          <span class="ttitle" id="viewerTitle">我的電腦 — 相片</span>
+          <span class="win-btns"><button type="button" id="viewerClose" data-i18n-aria="closeViewer" aria-label="關閉相簿">✕</button></span>
+        </div>
+        <div class="viewer-toolbar">
+          <button type="button" id="viewerBack" data-i18n="backToGrid" hidden>← 返回格仔</button>
+          <button type="button" id="viewerPrev" data-i18n-aria="prevPhoto" aria-label="上一張" hidden>◀</button>
+          <span class="counter" id="viewerCounter" hidden>1 / 1</span>
+          <button type="button" id="viewerNext" data-i18n-aria="nextPhoto" aria-label="下一張" hidden>▶</button>
+          <button type="button" id="viewerDownload" class="primary" data-i18n="downloadDng" hidden>下載 DNG</button>
+          <button type="button" id="viewerZip" data-i18n="downloadZipAll">下載 ZIP（全部）</button>
+          <span class="spacer"></span>
+          <label class="repair-check" for="viewerRepair">
+            <input type="checkbox" id="viewerRepair" />
+            <span data-i18n="repairLabel">上方偏色修復</span>
+          </label>
+        </div>
+        <div class="viewer-address">
+          <span data-i18n="addressLabel">地址(D)：</span>
+          <span class="addr-field" id="viewerAddress">C:\DCS420\相片</span>
+        </div>
+        <div class="viewer-content">
+          <div class="viewer-grid" id="viewerGrid" role="listbox" data-i18n-aria="viewerTitle" aria-label="我的電腦 — 相片"></div>
+          <div class="viewer-stage-wrap" id="viewerStageWrap" hidden>
+            <div class="viewer-stage" id="viewerStage">
+              <img id="viewerImg" alt="" hidden />
+              <div class="stage-msg" id="viewerStageMsg"></div>
+            </div>
+            <div class="viewer-exif" id="viewerExif"></div>
+          </div>
+        </div>
+        <div class="statusbar" aria-hidden="true">
+          <span class="field grow" id="viewerStatus"></span>
+          <span class="field" id="viewerHint"></span>
+        </div>
+      </div>
+    </div>
 
     <div class="dialog-backdrop" id="helpBackdrop" hidden>
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
@@ -518,7 +676,7 @@
             <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="19" fill="#c0c0c0" stroke="#000"/><rect x="10" y="4" width="12" height="5" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="17" r="6" fill="#fff" stroke="#000"/><circle cx="16" cy="17" r="3.4" fill="#000080"/><rect x="24" y="11" width="4" height="3" fill="#ff0000" stroke="#000"/></svg>
             <div>
               <div class="about-name">DCS420 TIFF → DNG</div>
-              <div class="about-ver" data-i18n="aboutVer">版本 v1.7</div>
+              <div class="about-ver" data-i18n="aboutVer">版本 v1.8</div>
             </div>
           </div>
           <p data-i18n="aboutP1">將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。</p>
@@ -557,10 +715,11 @@
       <div class="side" data-i18n="startSide">DCS420 轉 DNG</div>
       <div class="items">
         <button type="button" id="startPick" data-i18n="startPick">揀 TIFF 相…</button>
+        <button type="button" id="startViewer" data-i18n="openViewer">開相簿睇相</button>
         <button type="button" id="startAdvanced" data-i18n="advancedTitle">進階</button>
         <button type="button" id="startHelp" data-i18n="helpTitle">說明</button>
         <hr />
-        <button type="button" id="startAbout" data-i18n="startAbout">關於 v1.7…</button>
+        <button type="button" id="startAbout" data-i18n="startAbout">關於 v1.8…</button>
       </div>
     </div>
 
@@ -569,7 +728,7 @@
         <span class="flag" aria-hidden="true"><i style="background:#f65314"></i><i style="background:#7fba00"></i><i style="background:#00a1f1"></i><i style="background:#ffbb00"></i></span>
         <span data-i18n="start">開始</span>
       </button>
-      <button type="button" class="task-btn" id="taskBtn" data-i18n="taskTitle">DCS420 轉 DNG v1.7</button>
+      <button type="button" class="task-btn" id="taskBtn" data-i18n="taskTitle">DCS420 轉 DNG v1.8</button>
       <span class="tray" id="clock">--:--</span>
     </footer>
 
@@ -583,7 +742,7 @@
       var I18N = (function () {
         var STRINGS = {
           yue: {
-            docTitle: "DCS420 轉 DNG v1.7",
+            docTitle: "DCS420 轉 DNG v1.8",
             myComputer: "我的電腦", recycleBin: "資源回收筒",
             minimize: "最小化", maximize: "最大化", clearResults: "清除結果",
             menuLabel: "選單",
@@ -594,26 +753,38 @@
             repairNote: "開咗之後馬賽克數據會被修改，唔再係原封不動；輸出檔名會加 _fixed，方便同原版分開。關咗就同之前一樣，一個 byte 都唔改。",
             advancedStatus: "進階", repairOnStatus: "上方偏色修復：開（檔名加 _fixed）", repairOffStatus: "上方偏色修復：關",
             langToggleLabel: "Switch to English",
-            sub: "揀相機直出嘅 TIFF，轉返做 RAW（DNG）。揀一張就下載一張，揀多張就自動 zip 埋一份，唔使 set 任何嘢。",
+            sub: "揀相機直出嘅 TIFF，或者成堆拖入嚟，直接開相簿睇相：撳縮圖放大，左右撥睇上一張下一張。啱心水先下載 DNG，多張可以 zip 埋一份，唔使 set 任何嘢。",
             dropBig: "揀 TIFF 相，或者拖入嚟",
             dropSmall: "可以一次揀多張 · 檔案只喺呢部機處理，唔會上載",
             downloadZip: "下載 ZIP", clear: "清除",
+            menuViewer: "睇相(<u>P</u>)",
+            viewerTitle: "我的電腦 — 相片", closeViewer: "關閉相簿",
+            backToGrid: "← 返回格仔", prevPhoto: "上一張", nextPhoto: "下一張",
+            openViewer: "開相簿睇相", viewPhoto: "睇相",
+            downloadZipAll: "下載 ZIP（全部）",
+            addressLabel: "地址(D)：", photosFolder: "相片",
+            objectsCount: "{n} 個物件", loadingPhoto: "載入中…",
+            readyDownload: "可下載 → {name}",
+            photosLoaded: "{n} 張相", photosLoadedFail: "{n} 張相，{fail} 張讀唔到",
+            liveViewer: "已開啟相簿，共 {n} 張相。撳縮圖放大，左右撥睇上一張下一張。",
+            gridHint: "撳一張相放大睇", swipeHint: "左右撥／方向鍵換相",
+            preparingZip: "準備 ZIP 中…",
             ready: "就緒", minimized: "已最小化，撳工作列還原",
             helpTitle: "說明", closeHelp: "關閉說明", howTitle: "點用",
-            step1: "撳「揀 TIFF 相」，或者將相機直出嘅 TIFF 拖入白色格入面。可以一次揀多張。",
-            step2: "揀一張：轉完自動下載一張 DNG。揀多張：全部轉完自動 zip 埋一份下載，每張亦可以逐張撳「下載 DNG」。",
+            step1: "撳「揀 TIFF 相」，或者將相機直出嘅 TIFF 成堆拖入嚟，會直接開「我的電腦」相簿，一格格縮圖加檔名。可以一次揀多張。",
+            step2: "撳縮圖放大睇，左右撥或者撳方向鍵睇上一張／下一張。放大畫面撳「下載 DNG」下載嗰張；格仔畫面撳「下載 ZIP（全部）」一次過下載晒。相簿工具列亦有「上方偏色修復」開關，預覽同下載都會跟住。",
             step3: "用 Lightroom、Photoshop、RawTherapee 或者 Apple 相片開 DNG，色溫、色調同曝光再慢慢調。",
             howConvert: "<strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改；除非喺「進階」開咗上方偏色修復，咁就會按行數修正頭約 320 行，檔名加 _fixed。",
             colorNote: "<strong>顏色：</strong>相機檔案本身冇記錄白平衡，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。",
             privacyNote: "檔案只喺呢部機嘅瀏覽器入面處理，唔會上載去任何地方。",
             ok: "確定",
             aboutTitle: "關於 DCS420 轉 DNG", closeAbout: "關閉關於",
-            aboutVer: "版本 v1.7",
+            aboutVer: "版本 v1.8",
             aboutP1: "將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。",
-            aboutP2: "揀一張下載一張 DNG，揀多張自動 zip 埋一份，平時冇任何設定要調；「進階」入面有一項可選嘅上方偏色修復，預設關。檔案只喺本機瀏覽器處理。",
+            aboutP2: "拖入嚟直接開相簿睇相，撳縮圖放大、左右撥換相；逐張下載 DNG，或者全部 zip 埋一份。平時冇任何設定要調；「進階」入面有一項可選嘅上方偏色修復，預設關，相簿入面亦開關到。檔案只喺本機瀏覽器處理。",
             credit: "製作：VintageGadgetHK<br />© 2026 VintageGadgetHK",
-            startSide: "DCS420 轉 DNG", startPick: "揀 TIFF 相…", startAbout: "關於 v1.7…",
-            start: "開始", taskTitle: "DCS420 轉 DNG v1.7", aboutStatus: "DCS420 轉 DNG v1.7",
+            startSide: "DCS420 轉 DNG", startPick: "揀 TIFF 相…", startAbout: "關於 v1.8…",
+            start: "開始", taskTitle: "DCS420 轉 DNG v1.8", aboutStatus: "DCS420 轉 DNG v1.8",
             am: "上午", pm: "下午",
             converting: "轉換中…", doneTo: "完成 → {name}", downloadDng: "下載 DNG",
             failed: "失敗：{msg}", unknownError: "唔知咩事，試下再揀過。",
@@ -621,8 +792,8 @@
             batchDone: "{ok} 張完成", batchDoneFail: "{ok} 張完成，{fail} 張失敗",
             batchFailedOnly: "{fail} 張失敗",
             zipBtnCount: "下載 ZIP（{ok} 張）",
-            liveZip: "{ok} 張相轉換完成，ZIP 已經開始下載。",
-            liveOne: "轉換完成，DNG 已經開始下載。",
+            liveZip: "{ok} 張相嘅 ZIP 已經開始下載。",
+            liveOne: "DNG 已經開始下載。",
             liveFail: "轉換失敗，睇下上面嘅原因。",
             errTooSmall: "檔案太細，唔係 TIFF。",
             errNotTiff: "唔係 TIFF 檔案。",
@@ -637,7 +808,7 @@
             errCompressed: "影像有壓縮（compression {code}），暫時唔支援。"
           },
           en: {
-            docTitle: "DCS420 to DNG v1.7",
+            docTitle: "DCS420 to DNG v1.8",
             myComputer: "My Computer", recycleBin: "Recycle Bin",
             minimize: "Minimize", maximize: "Maximize", clearResults: "Clear results",
             menuLabel: "Menu",
@@ -648,26 +819,38 @@
             repairNote: "When on, the mosaic data is modified and no longer untouched; output names gain a _fixed suffix so repaired files stay separate. When off, conversion is exactly as before — not one byte changed.",
             advancedStatus: "Advanced", repairOnStatus: "Top colour-cast repair: on (_fixed names)", repairOffStatus: "Top colour-cast repair: off",
             langToggleLabel: "切換做廣東話",
-            sub: "Pick the TIFF files straight from the camera and turn them back into RAW (DNG). One photo downloads as one DNG; several are zipped into a single file. Nothing to set.",
+            sub: "Pick the TIFF files straight from the camera, or drop a whole stack in, and browse them straight away: tap a thumbnail to enlarge, swipe for the previous or next photo. Download a DNG when you like one, or zip the lot. Nothing to set.",
             dropBig: "Choose TIFF photos, or drop them here",
             dropSmall: "You can pick several at once · Files are processed on this device only, never uploaded",
             downloadZip: "Download ZIP", clear: "Clear",
+            menuViewer: "Photos(<u>P</u>)",
+            viewerTitle: "My Computer — Photos", closeViewer: "Close album",
+            backToGrid: "← Back to grid", prevPhoto: "Previous photo", nextPhoto: "Next photo",
+            openViewer: "Open album", viewPhoto: "View",
+            downloadZipAll: "Download ZIP (all)",
+            addressLabel: "Address:", photosFolder: "Photos",
+            objectsCount: "{n} object(s)", loadingPhoto: "Loading…",
+            readyDownload: "Ready → {name}",
+            photosLoaded: "{n} photo(s)", photosLoadedFail: "{n} photo(s), {fail} unreadable",
+            liveViewer: "Album opened with {n} photo(s). Tap a thumbnail to enlarge; swipe for previous and next.",
+            gridHint: "Tap a photo to enlarge", swipeHint: "Swipe / arrow keys to browse",
+            preparingZip: "Preparing ZIP…",
             ready: "Ready", minimized: "Minimized — click the taskbar to restore",
             helpTitle: "Help", closeHelp: "Close Help", howTitle: "How to use",
-            step1: "Click “Choose TIFF photos”, or drag camera TIFFs into the white box. You can pick several at once.",
-            step2: "One photo: a DNG downloads automatically when it is done. Several: everything is zipped into one download, and each photo can also be downloaded on its own with “Download DNG”.",
+            step1: "Click “Choose TIFF photos”, or drag a stack of camera TIFFs in — a My Computer-style album opens with a grid of thumbnails and filenames. You can pick several at once.",
+            step2: "Tap a thumbnail to enlarge it; swipe or use the arrow keys for the previous / next photo. “Download DNG” in the large view saves that photo; “Download ZIP (all)” in the grid saves everything at once. The album toolbar also has the Top colour-cast repair switch, applied to previews and downloads alike.",
             step3: "Open the DNG in Lightroom, Photoshop, RawTherapee or Apple Photos, then fine-tune white balance, tint and exposure.",
             howConvert: "<strong>How it works:</strong> The Bayer mosaic (GRBG) inside the TIFF is wrapped into the DNG untouched and linearized with the file's own curve, with ISO, aperture, shutter speed, focal length and capture time written to EXIF. Not one byte of the original data is changed — unless Top colour-cast repair is switched on under Advanced, which corrects the first ~320 rows row by row and adds a _fixed suffix.",
             colorNote: "<strong>Colour:</strong> The camera files record no white balance, so conversion writes a calibrated white balance and colour matrix (about 5000K indoor light) — no more green cast when you open the file.",
             privacyNote: "Files are processed only in this device's browser and are never uploaded anywhere.",
             ok: "OK",
             aboutTitle: "About DCS420 to DNG", closeAbout: "Close About",
-            aboutVer: "Version v1.7",
+            aboutVer: "Version v1.8",
             aboutP1: "Turns the Kodak DCS420's proprietary straight-out-of-camera TIFF back into RAW (DNG): the GRBG mosaic untouched, EXIF and thumbnail carried over — no need to boot the old machine and slowly convert with the old software.",
-            aboutP2: "One photo downloads as one DNG; several are automatically zipped into one file. No settings to adjust in normal use; Advanced holds one optional Top colour-cast repair, off by default. Files are processed only in your local browser.",
+            aboutP2: "Drop photos in and browse them straight away — tap to enlarge, swipe to move between them — then download DNGs one by one or zip the lot. No settings to adjust in normal use; Advanced holds one optional Top colour-cast repair, off by default and also switchable in the album. Files are processed only in your local browser.",
             credit: "Made by VintageGadgetHK<br />© 2026 VintageGadgetHK",
-            startSide: "DCS420 to DNG", startPick: "Choose TIFF photos…", startAbout: "About v1.7…",
-            start: "Start", taskTitle: "DCS420 to DNG v1.7", aboutStatus: "DCS420 to DNG v1.7",
+            startSide: "DCS420 to DNG", startPick: "Choose TIFF photos…", startAbout: "About v1.8…",
+            start: "Start", taskTitle: "DCS420 to DNG v1.8", aboutStatus: "DCS420 to DNG v1.8",
             am: "AM", pm: "PM",
             converting: "Converting…", doneTo: "Done → {name}", downloadDng: "Download DNG",
             failed: "Failed: {msg}", unknownError: "Something went wrong — try picking the file again.",
@@ -675,8 +858,8 @@
             batchDone: "{ok} done", batchDoneFail: "{ok} done, {fail} failed",
             batchFailedOnly: "{fail} failed",
             zipBtnCount: "Download ZIP ({ok})",
-            liveZip: "{ok} photos converted — the ZIP download has started.",
-            liveOne: "Conversion complete — the DNG download has started.",
+            liveZip: "The ZIP of {ok} photos has started downloading.",
+            liveOne: "The DNG download has started.",
             liveFail: "Conversion failed — see the reason above.",
             errTooSmall: "File is too small to be a TIFF.",
             errNotTiff: "Not a TIFF file.",
@@ -1370,7 +1553,7 @@
           { tag: 296, type: 3, values: [2] },                       // ResolutionUnit: inch
           // Software tag stays at v1.6 when repair is off, so the
           // default output remains byte-identical to v1.6.
-          { tag: 305, type: 2, values: repaired ? "DCS420 to DNG v1.7" : "DCS420 to DNG v1.6" },
+          { tag: 305, type: 2, values: repaired ? "DCS420 to DNG v1.8" : "DCS420 to DNG v1.6" },
           { tag: 33421, type: 3, values: [2, 2] },                  // CFARepeatPatternDim
           { tag: 33422, type: 1, values: [1, 0, 2, 1] },            // CFAPattern: GRBG
           { tag: 34665, type: 4, values: { segment: 1 } },          // ExifIFD
@@ -1465,6 +1648,170 @@
         };
       }
 
+
+      /* ---------- preview rendering: demosaic GRBG ----------
+         The embedded preview is only 192x128, far too small for the
+         album's large view, so previews are rendered from the mosaic
+         itself: linearized with the file's own curve, white-balanced
+         with the same calibrated neutral (plus the +0.5 EV baseline)
+         the DNG carries, then sRGB-encoded. The Advanced repair, when
+         on, is applied to the mosaic first, exactly as for the DNG.
+         Full size uses bilinear demosaicing; thumbnails average each
+         2x2 GRBG block into one pixel (superpixel) and box-downsample
+         from there, which is both faster and cleaner than sampling. */
+      var SRGB_ENCODE = null;
+      function srgbEncodeLut() {
+        if (SRGB_ENCODE) return SRGB_ENCODE;
+        SRGB_ENCODE = new Uint8Array(8192);
+        for (var i = 0; i < 8192; i++) {
+          var v = i / 8191;
+          var e = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+          SRGB_ENCODE[i] = Math.round(Math.max(0, Math.min(1, e)) * 255);
+        }
+        return SRGB_ENCODE;
+      }
+
+      function renderPreview(buffer, options) {
+        var repair = !!(options && options.repairTopCast);
+        var maxWidth = (options && options.maxWidth) || 0;
+        var tiff = parseTiff(buffer);
+        var images = [];
+        tiff.ifds.forEach(function (ifd) {
+          var img = imageInfo(ifd);
+          if (img) images.push(img);
+        });
+        if (!images.length) throw fail("errNoImage");
+        var rawCandidates = images.filter(function (im) {
+          return im.samples === 1 && (im.bits === 8 || im.bits === 16);
+        }).sort(function (a, b) { return b.width * b.height - a.width * a.height; });
+        if (!rawCandidates.length) throw fail("errNoBayer");
+        var raw = rawCandidates[0];
+        if (raw.compression !== 1) throw fail("errCompressed", { code: raw.compression });
+        var mosaic = readStrips(tiff, raw, raw.width * raw.height * (raw.bits / 8));
+
+        var root = tiff.ifds[0];
+        var desc = tagStr(root, 270);
+        var dateTime = tagStr(root, 306);
+        var modelRaw = tagStr(root, 272);
+        var model = (modelRaw.split(/\s{2,}/)[0] || "DCS420B").trim();
+        var orientation = tagNum(root, 274, tagNum(raw.ifd, 274, 1));
+        if ([1, 3, 6, 8].indexOf(orientation) < 0) orientation = 1;
+
+        var curve = tagNums(root, 291);
+        var useCurve = false;
+        if (raw.bits === 8 && curve && curve.length >= 256) {
+          curve = curve.slice(0, 256);
+          var mono = true;
+          for (var ci = 1; ci < 256; ci++) if (curve[ci] < curve[ci - 1]) mono = false;
+          if (mono && curve[255] > curve[0]) useCurve = true;
+        }
+        var repaired = repair && raw.bits === 8 && useCurve;
+        if (repaired) repairMosaic(mosaic, raw.width, raw.height, curve);
+
+        // Linearized mosaic, normalized so white is ~1.
+        var W = raw.width, H = raw.height, n = W * H;
+        var lin = new Float32Array(n);
+        var i, v;
+        if (raw.bits === 8) {
+          var codeLut = new Float32Array(256);
+          for (v = 0; v < 256; v++) {
+            codeLut[v] = useCurve ? curve[v] / curve[255] : Math.pow(v / 255, 2.2);
+          }
+          for (i = 0; i < n; i++) lin[i] = codeLut[mosaic[i]];
+        } else {
+          var white16 = tagNum(root, 281, 65535) || 65535;
+          var dv16 = new DataView(mosaic.buffer, mosaic.byteOffset, mosaic.byteLength);
+          for (i = 0; i < n; i++) lin[i] = dv16.getUint16(i * 2, tiff.little) / white16;
+        }
+
+        var gains = AS_SHOT_NEUTRAL.map(function (nv) { return Math.SQRT2 / nv; });
+        var enc = srgbEncodeLut();
+        function encodeChannel(value, ch) {
+          var x = value * gains[ch];
+          if (!(x > 0)) return 0;
+          if (x >= 1) return 255;
+          return enc[(x * 8191) | 0];
+        }
+
+        var outW, outH, rgb;
+        if (!maxWidth || maxWidth >= W) {
+          // Bilinear demosaic at full resolution. GRBG:
+          // even row: G R G R ...   odd row: B G B G ...
+          outW = W; outH = H;
+          rgb = new Uint8Array(W * H * 3);
+          for (var y = 0; y < H; y++) {
+            var yUp = y > 0 ? y - 1 : y, yDn = y < H - 1 ? y + 1 : y;
+            var rowBase = y * W, upBase = yUp * W, dnBase = yDn * W;
+            var oddRow = y % 2 === 1;
+            for (var x = 0; x < W; x++) {
+              var xL = x > 0 ? x - 1 : x, xR = x < W - 1 ? x + 1 : x;
+              var c = lin[rowBase + x];
+              var orth = (lin[rowBase + xL] + lin[rowBase + xR] +
+                          lin[upBase + x] + lin[dnBase + x]) / 4;
+              var diag = (lin[upBase + xL] + lin[upBase + xR] +
+                          lin[dnBase + xL] + lin[dnBase + xR]) / 4;
+              var horiz = (lin[rowBase + xL] + lin[rowBase + xR]) / 2;
+              var vert = (lin[upBase + x] + lin[dnBase + x]) / 2;
+              var r, g, b;
+              if (!oddRow && x % 2 === 0) {        // G, R neighbours sideways
+                g = c; r = horiz; b = vert;
+              } else if (!oddRow) {                // R
+                r = c; g = orth; b = diag;
+              } else if (x % 2 === 0) {            // B
+                b = c; g = orth; r = diag;
+              } else {                             // G, B neighbours sideways
+                g = c; b = horiz; r = vert;
+              }
+              var o = (rowBase + x) * 3;
+              rgb[o] = encodeChannel(r, 0);
+              rgb[o + 1] = encodeChannel(g, 1);
+              rgb[o + 2] = encodeChannel(b, 2);
+            }
+          }
+        } else {
+          // Superpixel half-resolution linear RGB, then box downsample.
+          var hw = Math.floor(W / 2), hh = Math.floor(H / 2);
+          var half = new Float32Array(hw * hh * 3);
+          for (var hy = 0; hy < hh; hy++) {
+            var base0 = (hy * 2) * W, base1 = (hy * 2 + 1) * W;
+            for (var hx = 0; hx < hw; hx++) {
+              var px = hx * 2, o2 = (hy * hw + hx) * 3;
+              half[o2] = lin[base0 + px + 1];                                   // R
+              half[o2 + 1] = (lin[base0 + px] + lin[base1 + px + 1]) / 2;       // G
+              half[o2 + 2] = lin[base1 + px];                                   // B
+            }
+          }
+          outW = Math.min(hw, maxWidth);
+          outH = Math.max(1, Math.round(hh * outW / hw));
+          rgb = new Uint8Array(outW * outH * 3);
+          for (var oy = 0; oy < outH; oy++) {
+            var sy0 = Math.floor(oy * hh / outH), sy1 = Math.max(sy0 + 1, Math.floor((oy + 1) * hh / outH));
+            for (var ox = 0; ox < outW; ox++) {
+              var sx0 = Math.floor(ox * hw / outW), sx1 = Math.max(sx0 + 1, Math.floor((ox + 1) * hw / outW));
+              var sr = 0, sg = 0, sb = 0, cnt = 0;
+              for (var sy = sy0; sy < sy1; sy++) {
+                var sBase = sy * hw * 3;
+                for (var sx = sx0; sx < sx1; sx++) {
+                  var so = sBase + sx * 3;
+                  sr += half[so]; sg += half[so + 1]; sb += half[so + 2]; cnt++;
+                }
+              }
+              var oo = (oy * outW + ox) * 3;
+              rgb[oo] = encodeChannel(sr / cnt, 0);
+              rgb[oo + 1] = encodeChannel(sg / cnt, 1);
+              rgb[oo + 2] = encodeChannel(sb / cnt, 2);
+            }
+          }
+        }
+
+        return {
+          width: outW, height: outH, rgb: rgb,
+          rawWidth: W, rawHeight: H, bits: raw.bits,
+          repaired: repaired, orientation: orientation,
+          exif: parseDescription(desc), dateTime: dateTime, model: model
+        };
+      }
+
       /* ---------- ZIP writer (store method) ---------- */
 
       var CRC_TABLE = null;
@@ -1552,7 +1899,7 @@
       }
 
       // Exposed for verification harnesses; harmless in the page.
-      var api = { convertToDng: convertToDng, makeZip: makeZip, crc32: crc32, dngName: dngName, parseDescription: parseDescription, repairStrength: repairStrength };
+      var api = { convertToDng: convertToDng, renderPreview: renderPreview, makeZip: makeZip, crc32: crc32, dngName: dngName, parseDescription: parseDescription, repairStrength: repairStrength };
       if (typeof globalThis !== "undefined") globalThis.DCS420 = api;
 
       /* ---------- UI ---------- */
@@ -1587,196 +1934,578 @@
           if (n >= 1024) return Math.round(n / 1024) + " KB";
           return n + " B";
         }
-        function thumbDataUrl(preview) {
+        function rgbDataUrl(img) {
           try {
-            var canvas = document.createElement("canvas");
-            canvas.width = preview.width; canvas.height = preview.height;
-            var ctx = canvas.getContext("2d");
-            var img = ctx.createImageData(preview.width, preview.height);
-            for (var i = 0, p = preview.width * preview.height; i < p; i++) {
-              img.data[i * 4] = preview.rgb[i * 3];
-              img.data[i * 4 + 1] = preview.rgb[i * 3 + 1];
-              img.data[i * 4 + 2] = preview.rgb[i * 3 + 2];
-              img.data[i * 4 + 3] = 255;
+            var src = document.createElement("canvas");
+            src.width = img.width; src.height = img.height;
+            var sctx = src.getContext("2d");
+            var data = sctx.createImageData(img.width, img.height);
+            for (var i = 0, px = img.width * img.height; i < px; i++) {
+              data.data[i * 4] = img.rgb[i * 3];
+              data.data[i * 4 + 1] = img.rgb[i * 3 + 1];
+              data.data[i * 4 + 2] = img.rgb[i * 3 + 2];
+              data.data[i * 4 + 3] = 255;
             }
-            ctx.putImageData(img, 0, 0);
-            return canvas.toDataURL("image/png");
+            sctx.putImageData(data, 0, 0);
+            var orient = img.orientation || 1;
+            if (orient === 1) return src.toDataURL("image/jpeg", 0.88);
+            var out = document.createElement("canvas");
+            var swap = orient === 6 || orient === 8;
+            out.width = swap ? img.height : img.width;
+            out.height = swap ? img.width : img.height;
+            var octx = out.getContext("2d");
+            if (orient === 3) { octx.translate(out.width, out.height); octx.rotate(Math.PI); }
+            else if (orient === 6) { octx.translate(out.width, 0); octx.rotate(Math.PI / 2); }
+            else if (orient === 8) { octx.translate(0, out.height); octx.rotate(-Math.PI / 2); }
+            octx.drawImage(src, 0, 0);
+            return out.toDataURL("image/jpeg", 0.88);
           } catch (e) { return null; }
         }
 
-        function metaLine(res) {
-          var parts = [res.width + "×" + res.height];
-          var e = res.exif || {};
+        function exifParts(photo) {
+          var parts = [];
+          if (photo.width) parts.push(photo.width + "×" + photo.height);
+          var e = photo.exif || {};
           if (e.iso) parts.push("ISO " + e.iso);
           if (e.fNumber) parts.push("F" + e.fNumber);
           if (e.exposureTime) parts.push(formatShutter(e.exposureTime));
           if (e.focalLength) parts.push(e.focalLength + "mm");
-          parts.push(fmtSize(res.dng.length));
+          if (e.exposureBias != null && e.exposureBias !== 0) {
+            parts.push((e.exposureBias > 0 ? "+" : "") + e.exposureBias + " EV");
+          }
+          return parts;
+        }
+        function photoMeta(photo) {
+          var parts = exifParts(photo);
+          parts.push(fmtSize(photo.file.size));
+          return parts.join(" · ");
+        }
+        function exifLine(photo) {
+          if (photo.state === "err") {
+            var msg = photo.errKey ? t(photo.errKey, photo.errParams) : (photo.errMsg || t("unknownError"));
+            return photo.file.name + " · " + t("failed", { msg: msg });
+          }
+          var parts = [photo.file.name].concat(exifParts(photo));
+          if (photo.dateTime) {
+            parts.push(photo.dateTime.replace(/^(\d{4}):(\d{2}):(\d{2})/, "$1-$2-$3"));
+          }
+          parts.push(fmtSize(photo.file.size));
+          if (photo.state === "loading") parts.push(t("loadingPhoto"));
           return parts.join(" · ");
         }
 
-        var currentRows = [];
-        var lastBatch = null; // {total, ok, fail, zipSize}
-        function renderRow(row) {
-          if (row.state === "ok") {
-            row.status.className = "status ok";
-            row.status.textContent = t("doneTo", { name: row.outName });
-            if (row.btn) row.btn.textContent = t("downloadDng");
-            if (row.img) row.img.alt = t("thumbAlt", { name: row.file.name });
-          } else if (row.state === "err") {
-            row.status.className = "status err";
-            var msg = row.errKey ? t(row.errKey, row.errParams) : (row.errMsg || t("unknownError"));
-            row.status.textContent = t("failed", { msg: msg });
-          } else {
-            row.status.className = "status busy";
-            row.status.textContent = t("converting");
-          }
-        }
-        function renderBatch(announce) {
-          if (!lastBatch) { zipBtn.textContent = t("downloadZip"); return; }
-          var b = lastBatch;
-          if (b.total > 1 && b.ok > 0) {
-            batchCount.textContent = (b.fail
-              ? t("batchDoneFail", { ok: b.ok, fail: b.fail })
-              : t("batchDone", { ok: b.ok })) + " · ZIP " + fmtSize(b.zipSize);
-            zipBtn.textContent = t("zipBtnCount", { ok: b.ok });
-            if (announce) live.textContent = t("liveZip", { ok: b.ok });
-          } else if (b.total === 1 && b.ok === 1) {
-            batchCount.textContent = t("batchDone", { ok: 1 });
-            if (announce) live.textContent = t("liveOne");
-          } else {
-            batchCount.textContent = t("batchFailedOnly", { fail: b.fail });
-            if (announce) live.textContent = t("liveFail");
-          }
-        }
-        I18N.onChange(function () {
-          currentRows.forEach(renderRow);
-          renderBatch(false);
-        });
-        document.getElementById("langBtn").addEventListener("click", function () {
-          I18N.setLang(I18N.getLang() === "yue" ? "en" : "yue");
-        });
-        I18N.apply();
-        renderBatch(false);
+        var viewerBtn = document.getElementById("viewerBtn");
+        var menuViewer = document.getElementById("menuViewer");
+        var viewerBackdrop = document.getElementById("viewerBackdrop");
+        var viewerTitle = document.getElementById("viewerTitle");
+        var viewerAddress = document.getElementById("viewerAddress");
+        var viewerGrid = document.getElementById("viewerGrid");
+        var viewerStageWrap = document.getElementById("viewerStageWrap");
+        var viewerStage = document.getElementById("viewerStage");
+        var viewerImg = document.getElementById("viewerImg");
+        var viewerStageMsg = document.getElementById("viewerStageMsg");
+        var viewerExif = document.getElementById("viewerExif");
+        var viewerStatus = document.getElementById("viewerStatus");
+        var viewerHint = document.getElementById("viewerHint");
+        var viewerCounter = document.getElementById("viewerCounter");
+        var viewerBack = document.getElementById("viewerBack");
+        var viewerPrev = document.getElementById("viewerPrev");
+        var viewerNext = document.getElementById("viewerNext");
+        var viewerDownload = document.getElementById("viewerDownload");
+        var viewerZip = document.getElementById("viewerZip");
+        var viewerRepair = document.getElementById("viewerRepair");
 
-        var busy = false;
-        function handleFiles(fileList) {
-          var files = Array.prototype.slice.call(fileList || []);
-          if (!files.length || busy) return;
-          busy = true;
-          revokeAll();
-          currentZip = null;
-          currentRows = [];
-          lastBatch = null;
-          renderBatch(false);
+        var photos = [];
+        var viewerMode = "grid";      // "grid" | "large"
+        var viewerIndex = 0;
+        var loadGen = 0;
+        var thumbGen = 0;
+        var zipBusy = false;
+        var slideDir = 0;
+
+        function okPhotos() {
+          return photos.filter(function (ph) { return ph.state === "ok"; });
+        }
+        function assignNames() {
+          var used = {};
+          photos.forEach(function (ph) {
+            var name = dngName(ph.file.name, SETTINGS.isRepairOn() && ph.repaired);
+            if (used[name]) {
+              var n = ++used[name];
+              name = name.replace(/\.dng$/i, "-" + n + ".dng");
+            } else {
+              used[name] = 1;
+            }
+            ph.outName = name;
+          });
+        }
+
+        function renderRow(photo) {
+          var els = photo.rowEls;
+          if (!els) return;
+          els.viewBtn.textContent = t("viewPhoto");
+          els.dlBtn.textContent = t("downloadDng");
+          els.viewBtn.disabled = photo.state === "loading";
+          els.dlBtn.disabled = photo.state !== "ok";
+          els.meta.textContent = photo.state === "ok" ? photoMeta(photo) : "";
+          if (photo.state === "ok") {
+            els.status.className = "status ok";
+            els.status.textContent = t("readyDownload", { name: photo.outName });
+          } else if (photo.state === "err") {
+            els.status.className = "status err";
+            var msg = photo.errKey ? t(photo.errKey, photo.errParams) : (photo.errMsg || t("unknownError"));
+            els.status.textContent = t("failed", { msg: msg });
+          } else {
+            els.status.className = "status busy";
+            els.status.textContent = t("loadingPhoto");
+          }
+          if (photo.thumbUrl) {
+            if (!els.img) {
+              var img = document.createElement("img");
+              img.className = "thumb";
+              els.img = img;
+              els.thumbBtn.innerHTML = "";
+              els.thumbBtn.appendChild(img);
+            }
+            if (els.img.src !== photo.thumbUrl) els.img.src = photo.thumbUrl;
+            els.img.alt = t("thumbAlt", { name: photo.file.name });
+          }
+        }
+
+        function renderBatch() {
+          var ok = okPhotos().length;
+          var fail = photos.filter(function (ph) { return ph.state === "err"; }).length;
+          if (photos.length) {
+            batchCount.textContent = fail
+              ? t("photosLoadedFail", { n: photos.length, fail: fail })
+              : t("photosLoaded", { n: photos.length });
+          } else {
+            batchCount.textContent = "";
+          }
+          zipBtn.textContent = zipBusy ? t("preparingZip")
+            : (ok ? t("zipBtnCount", { ok: ok }) : t("downloadZip"));
+          zipBtn.disabled = !ok || zipBusy;
+          viewerBtn.disabled = !photos.length;
+          menuViewer.disabled = !photos.length;
+        }
+
+        function buildRows() {
           resultsEl.innerHTML = "";
-          batchBar.classList.remove("show");
-          zipBtn.disabled = true;
-
-          var rows = files.map(function (file) {
+          photos.forEach(function (photo, index) {
             var li = document.createElement("li");
             li.className = "row";
-            var noThumb = document.createElement("div");
-            noThumb.className = "no-thumb";
-            noThumb.textContent = "TIFF";
+            var thumbBtn = document.createElement("button");
+            thumbBtn.type = "button";
+            thumbBtn.className = "thumb-btn";
+            var placeholder = document.createElement("div");
+            placeholder.className = "no-thumb";
+            placeholder.textContent = "TIFF";
+            thumbBtn.appendChild(placeholder);
+            thumbBtn.addEventListener("click", function () { openViewer(index, "large"); });
             var info = document.createElement("div");
             info.className = "info";
             var name = document.createElement("div");
             name.className = "name";
-            name.textContent = file.name;
+            name.textContent = photo.file.name;
             var meta = document.createElement("div");
             meta.className = "meta";
             var status = document.createElement("div");
             status.className = "status busy";
             info.appendChild(name); info.appendChild(meta); info.appendChild(status);
-            li.appendChild(noThumb); li.appendChild(info);
+            var btns = document.createElement("div");
+            btns.className = "row-btns";
+            var viewBtn = document.createElement("button");
+            viewBtn.type = "button";
+            viewBtn.addEventListener("click", function () { openViewer(index, "large"); });
+            var dlBtn = document.createElement("button");
+            dlBtn.type = "button";
+            dlBtn.addEventListener("click", function () { downloadPhoto(photo); });
+            btns.appendChild(viewBtn); btns.appendChild(dlBtn);
+            li.appendChild(thumbBtn); li.appendChild(info); li.appendChild(btns);
             resultsEl.appendChild(li);
-            var row = { file: file, li: li, thumbSlot: noThumb, meta: meta, status: status,
-                        state: "busy", outName: "", btn: null, img: null,
-                        errKey: null, errParams: null, errMsg: "" };
-            renderRow(row);
-            return row;
+            photo.rowEls = { li: li, thumbBtn: thumbBtn, meta: meta, status: status,
+                             viewBtn: viewBtn, dlBtn: dlBtn, img: null };
+            renderRow(photo);
           });
+        }
 
-          currentRows = rows;
-          var converted = [];
-          var usedNames = {};
-          function uniqueName(name) {
-            if (!usedNames[name]) { usedNames[name] = 1; return name; }
-            var n = ++usedNames[name];
-            return name.replace(/\.dng$/i, "-" + n + ".dng");
+        /* ---------- album （我的電腦 grid + large view) ---------- */
+
+        function buildGrid() {
+          viewerGrid.innerHTML = "";
+          photos.forEach(function (photo, index) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "grid-item";
+            btn.setAttribute("role", "option");
+            var placeholder = document.createElement("div");
+            placeholder.className = "grid-placeholder";
+            placeholder.textContent = t("loadingPhoto");
+            var label = document.createElement("span");
+            label.className = "grid-label";
+            label.textContent = photo.file.name;
+            btn.appendChild(placeholder); btn.appendChild(label);
+            btn.addEventListener("click", function () { openViewer(index, "large"); });
+            viewerGrid.appendChild(btn);
+            photo.gridBtn = btn;
+            photo.gridPlaceholder = placeholder;
+            photo.gridLabel = label;
+            photo.gridImg = null;
+            updateGridItem(photo);
+          });
+          updateGridSelection();
+        }
+
+        function updateGridItem(photo) {
+          if (!photo.gridBtn) return;
+          photo.gridLabel.textContent = photo.file.name;
+          photo.gridBtn.classList.toggle("is-error", photo.state === "err");
+          if (photo.thumbUrl) {
+            if (!photo.gridImg) {
+              var img = document.createElement("img");
+              img.className = "grid-thumb";
+              img.alt = "";
+              photo.gridImg = img;
+              photo.gridBtn.replaceChild(img, photo.gridPlaceholder);
+            }
+            if (photo.gridImg.src !== photo.thumbUrl) photo.gridImg.src = photo.thumbUrl;
+          } else if (photo.gridPlaceholder && photo.gridPlaceholder.parentNode === photo.gridBtn) {
+            photo.gridPlaceholder.textContent = photo.state === "err" ? "✕" : t("loadingPhoto");
           }
+        }
 
-          var repairOn = SETTINGS.isRepairOn();
+        function updateGridSelection() {
+          photos.forEach(function (photo, index) {
+            if (!photo.gridBtn) return;
+            var selected = index === viewerIndex;
+            photo.gridBtn.classList.toggle("selected", selected);
+            photo.gridBtn.setAttribute("aria-selected", String(selected));
+          });
+        }
+
+        function updateViewerChrome() {
+          var n = photos.length;
+          var photo = photos[viewerIndex];
+          var large = viewerMode === "large";
+          viewerGrid.hidden = large;
+          viewerStageWrap.hidden = !large;
+          viewerBack.hidden = !large;
+          viewerPrev.hidden = !large;
+          viewerNext.hidden = !large;
+          viewerCounter.hidden = !large;
+          viewerDownload.hidden = !large;
+          viewerZip.hidden = large;
+          viewerTitle.textContent = large && photo ? photo.file.name : t("viewerTitle");
+          viewerAddress.textContent = "C:\\DCS420\\" + t("photosFolder") +
+            (large && photo ? "\\" + photo.file.name : "");
+          viewerCounter.textContent = n ? (viewerIndex + 1) + " / " + n : "";
+          viewerPrev.disabled = n < 2;
+          viewerNext.disabled = n < 2;
+          viewerDownload.disabled = !photo || photo.state !== "ok";
+          viewerZip.disabled = !okPhotos().length || zipBusy;
+          viewerZip.textContent = zipBusy ? t("preparingZip") : t("downloadZipAll");
+          viewerRepair.checked = SETTINGS.isRepairOn();
+          var fail = photos.filter(function (ph) { return ph.state === "err"; }).length;
+          viewerStatus.textContent = large && photo
+            ? photo.file.name
+            : t("objectsCount", { n: n }) + (fail ? " · " + t("batchFailedOnly", { fail: fail }) : "");
+          viewerHint.textContent = large ? t("swipeHint") : t("gridHint");
+          updateGridSelection();
+        }
+
+        function renderViewer() {
+          updateViewerChrome();
+          if (viewerMode === "large") showLarge();
+        }
+
+        function openViewer(index, mode) {
+          if (!photos.length) return;
+          viewerIndex = Math.max(0, Math.min(photos.length - 1, index || 0));
+          viewerMode = mode === "large" ? "large" : "grid";
+          slideDir = 0;
+          viewerBackdrop.hidden = false;
+          renderViewer();
+          if (viewerMode === "grid") {
+            var btn = photos[viewerIndex] && photos[viewerIndex].gridBtn;
+            if (btn) btn.focus();
+          } else {
+            viewerDownload.focus();
+          }
+        }
+
+        function closeViewer() {
+          viewerBackdrop.hidden = true;
+        }
+
+        function showLarge() {
+          var photo = photos[viewerIndex];
+          if (!photo) return;
+          viewerExif.textContent = exifLine(photo);
+          viewerImg.alt = t("thumbAlt", { name: photo.file.name });
+          if (photo.state === "err") {
+            viewerImg.hidden = true;
+            viewerStageMsg.hidden = false;
+            var msg = photo.errKey ? t(photo.errKey, photo.errParams) : (photo.errMsg || t("unknownError"));
+            viewerStageMsg.textContent = t("failed", { msg: msg });
+            return;
+          }
+          if (photo.largeUrl) {
+            if (viewerImg.src !== photo.largeUrl) viewerImg.src = photo.largeUrl;
+            viewerImg.hidden = false;
+            viewerStageMsg.hidden = true;
+            if (slideDir) {
+              viewerImg.classList.remove("slide-next", "slide-prev");
+              void viewerImg.offsetWidth;
+              viewerImg.classList.add(slideDir > 0 ? "slide-next" : "slide-prev");
+              slideDir = 0;
+            }
+            return;
+          }
+          viewerImg.hidden = true;
+          viewerStageMsg.hidden = false;
+          viewerStageMsg.textContent = t("loadingPhoto");
+          if (!photo.buffer || photo.largeBusy) return;
+          photo.largeBusy = true;
+          setTimeout(function () {
+            photo.largeBusy = false;
+            if (!photo.buffer) return;
+            try {
+              var full = renderPreview(photo.buffer, { repairTopCast: SETTINGS.isRepairOn() });
+              photo.largeUrl = rgbDataUrl(full);
+            } catch (e) { /* stage keeps the loading message; grid still works */ }
+            if (!viewerBackdrop.hidden && viewerMode === "large" && photos[viewerIndex] === photo) {
+              updateViewerChrome();
+              showLarge();
+              preloadNeighbors();
+            }
+          }, 30);
+        }
+
+        function preloadNeighbors() {
+          if (photos.length < 2) return;
+          var order = [1, -1];
           var chain = Promise.resolve();
-          rows.forEach(function (row) {
+          order.forEach(function (d) {
             chain = chain.then(function () {
-              return row.file.arrayBuffer().then(function (buf) {
-                var res = convertToDng(buf, { repairTopCast: repairOn });
-                var outName = uniqueName(dngName(row.file.name, res.repaired));
-                var blob = new Blob([res.dng], { type: "image/x-adobe-dng" });
-                converted.push({ name: outName, data: res.dng, blob: blob, date: new Date(row.file.lastModified || Date.now()) });
-                if (res.preview) {
-                  var url = thumbDataUrl(res.preview);
-                  if (url) {
-                    var img = document.createElement("img");
-                    img.className = "thumb";
-                    row.img = img;
-                    img.src = url;
-                    row.li.replaceChild(img, row.thumbSlot);
-                  }
+              return new Promise(function (resolve) { setTimeout(resolve, 120); }).then(function () {
+                var idx = (viewerIndex + d + photos.length) % photos.length;
+                var photo = photos[idx];
+                if (photo && photo.state === "ok" && photo.buffer && !photo.largeUrl && !photo.largeBusy) {
+                  try {
+                    var full = renderPreview(photo.buffer, { repairTopCast: SETTINGS.isRepairOn() });
+                    photo.largeUrl = rgbDataUrl(full);
+                  } catch (e) { /* neighbour preload is best-effort */ }
                 }
-                row.meta.textContent = metaLine(res);
-                row.state = "ok";
-                row.outName = outName;
-                var btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "dl";
-                row.btn = btn;
-                btn.addEventListener("click", function () { download(blob, outName); });
-                row.li.appendChild(btn);
-                renderRow(row);
-              }).catch(function (err) {
-                row.state = "err";
-                row.errKey = err && err.i18nKey ? err.i18nKey : null;
-                row.errParams = err && err.i18nParams ? err.i18nParams : null;
-                row.errMsg = err && err.message ? err.message : "";
-                renderRow(row);
               });
             });
           });
+        }
 
+        function stepViewer(dir) {
+          if (photos.length < 2) return;
+          slideDir = dir;
+          viewerIndex = (viewerIndex + dir + photos.length) % photos.length;
+          renderViewer();
+        }
+
+        /* ---------- conversion on demand ---------- */
+
+        function ensureDng(photo) {
+          if (photo.blob && photo.dngData) return photo;
+          var res = convertToDng(photo.buffer, { repairTopCast: SETTINGS.isRepairOn() });
+          photo.repaired = res.repaired;
+          photo.dngData = res.dng;
+          photo.blob = new Blob([res.dng], { type: "image/x-adobe-dng" });
+          assignNames();
+          renderRow(photo);
+          return photo;
+        }
+
+        function downloadPhoto(photo) {
+          if (!photo || photo.state !== "ok" || !photo.buffer) return;
+          try {
+            ensureDng(photo);
+            download(photo.blob, photo.outName);
+            live.textContent = t("liveOne");
+          } catch (err) {
+            live.textContent = t("liveFail");
+          }
+        }
+
+        function downloadZipAll() {
+          var ok = okPhotos();
+          if (!ok.length || zipBusy) return;
+          zipBusy = true;
+          renderBatch();
+          updateViewerChrome();
+          var chain = Promise.resolve();
+          ok.forEach(function (photo) {
+            chain = chain.then(function () {
+              return new Promise(function (resolve) { setTimeout(resolve, 0); }).then(function () {
+                ensureDng(photo);
+              });
+            });
+          });
           chain.then(function () {
-            busy = false;
-            var okCount = converted.length;
-            var failCount = files.length - okCount;
-            if (files.length > 1 && okCount > 0) {
-              var zipData = makeZip(converted.map(function (c) {
-                return { name: c.name, data: c.data, date: c.date };
-              }));
-              currentZip = {
-                blob: new Blob([zipData], { type: "application/zip" }),
-                name: "DCS420-DNG.zip"
-              };
-              lastBatch = { total: files.length, ok: okCount, fail: failCount, zipSize: zipData.length };
-              renderBatch(true);
-              zipBtn.disabled = false;
-              batchBar.classList.add("show");
-              download(currentZip.blob, currentZip.name);
-            } else if (files.length === 1 && okCount === 1) {
-              lastBatch = { total: 1, ok: 1, fail: 0, zipSize: 0 };
-              renderBatch(true);
-              zipBtn.disabled = true;
-              batchBar.classList.add("show");
-              download(converted[0].blob, converted[0].name);
-            } else {
-              lastBatch = { total: files.length, ok: okCount, fail: failCount, zipSize: 0 };
-              renderBatch(true);
-              zipBtn.disabled = true;
-              batchBar.classList.add("show");
-            }
+            var zipData = makeZip(ok.map(function (photo) {
+              return { name: photo.outName, data: photo.dngData,
+                       date: new Date(photo.file.lastModified || Date.now()) };
+            }));
+            currentZip = { blob: new Blob([zipData], { type: "application/zip" }), name: "DCS420-DNG.zip" };
+            download(currentZip.blob, currentZip.name);
+            live.textContent = t("liveZip", { ok: ok.length });
+          }).catch(function () {
+            live.textContent = t("liveFail");
+          }).then(function () {
+            zipBusy = false;
+            renderBatch();
+            updateViewerChrome();
           });
         }
+
+        /* ---------- loading + thumbnails ---------- */
+
+        function decodeThumb(photo) {
+          var thumb = renderPreview(photo.buffer, {
+            repairTopCast: SETTINGS.isRepairOn(), maxWidth: 384
+          });
+          photo.width = thumb.rawWidth;
+          photo.height = thumb.rawHeight;
+          photo.exif = thumb.exif;
+          photo.dateTime = thumb.dateTime;
+          photo.orientation = thumb.orientation;
+          photo.repaired = thumb.repaired;
+          photo.thumbUrl = rgbDataUrl(thumb);
+          photo.state = "ok";
+          assignNames();
+          renderRow(photo);
+          updateGridItem(photo);
+          renderBatch();
+          if (!viewerBackdrop.hidden) {
+            updateViewerChrome();
+            if (viewerMode === "large" && photos[viewerIndex] === photo) showLarge();
+          }
+        }
+
+        function markError(photo, err) {
+          photo.state = "err";
+          photo.errKey = err && err.i18nKey ? err.i18nKey : null;
+          photo.errParams = err && err.i18nParams ? err.i18nParams : null;
+          photo.errMsg = err && err.message ? err.message : "";
+          renderRow(photo);
+          updateGridItem(photo);
+          renderBatch();
+          if (!viewerBackdrop.hidden) {
+            updateViewerChrome();
+            if (viewerMode === "large" && photos[viewerIndex] === photo) showLarge();
+          }
+        }
+
+        function yieldFrame() {
+          return new Promise(function (resolve) { setTimeout(resolve, 0); });
+        }
+
+        function handleFiles(fileList) {
+          var files = Array.prototype.slice.call(fileList || []);
+          if (!files.length) return;
+          var gen = ++loadGen;
+          thumbGen++;
+          revokeAll();
+          currentZip = null;
+          photos = files.map(function (file) {
+            return { file: file, state: "loading", buffer: null,
+                     thumbUrl: null, largeUrl: null, largeBusy: false,
+                     blob: null, dngData: null, outName: "", repaired: false,
+                     width: 0, height: 0, exif: null, dateTime: "", orientation: 1,
+                     errKey: null, errParams: null, errMsg: "",
+                     rowEls: null, gridBtn: null, gridImg: null,
+                     gridPlaceholder: null, gridLabel: null };
+          });
+          viewerIndex = 0;
+          assignNames();
+          buildRows();
+          buildGrid();
+          batchBar.classList.add("show");
+          renderBatch();
+          openViewer(0, files.length === 1 ? "large" : "grid");
+          live.textContent = t("liveViewer", { n: files.length });
+
+          var chain = Promise.resolve();
+          photos.forEach(function (photo) {
+            chain = chain.then(function () {
+              if (gen !== loadGen) return null;
+              return photo.file.arrayBuffer().then(function (buf) {
+                if (gen !== loadGen) return;
+                photo.buffer = buf;
+                decodeThumb(photo);
+              }).catch(function (err) {
+                if (gen === loadGen) markError(photo, err);
+              }).then(yieldFrame);
+            });
+          });
+          chain.then(function () {
+            if (gen !== loadGen) return;
+            renderBatch();
+            if (!viewerBackdrop.hidden) updateViewerChrome();
+          });
+        }
+
+        function refreshThumbs() {
+          var gen = ++thumbGen;
+          photos.forEach(function (photo) {
+            photo.blob = null;
+            photo.dngData = null;
+            photo.largeUrl = null;
+          });
+          assignNames();
+          photos.forEach(renderRow);
+          if (!viewerBackdrop.hidden) renderViewer();
+          var chain = Promise.resolve();
+          photos.forEach(function (photo) {
+            chain = chain.then(function () {
+              if (gen !== thumbGen || !photo.buffer || photo.state !== "ok") return null;
+              return yieldFrame().then(function () {
+                if (gen !== thumbGen) return;
+                try { decodeThumb(photo); } catch (err) { markError(photo, err); }
+              });
+            });
+          });
+        }
+
+        function clearAll() {
+          loadGen++;
+          thumbGen++;
+          revokeAll();
+          currentZip = null;
+          photos = [];
+          viewerIndex = 0;
+          closeViewer();
+          resultsEl.innerHTML = "";
+          viewerGrid.innerHTML = "";
+          batchBar.classList.remove("show");
+          live.textContent = "";
+          renderBatch();
+        }
+
+        /* ---------- wiring ---------- */
+
+        I18N.onChange(function () {
+          photos.forEach(function (photo) { renderRow(photo); updateGridItem(photo); });
+          renderBatch();
+          if (!viewerBackdrop.hidden) renderViewer();
+          else updateViewerChrome();
+        });
+        SETTINGS.onChange(function () {
+          viewerRepair.checked = SETTINGS.isRepairOn();
+          if (photos.length) refreshThumbs();
+        });
+        document.getElementById("langBtn").addEventListener("click", function () {
+          I18N.setLang(I18N.getLang() === "yue" ? "en" : "yue");
+        });
+        I18N.apply();
+        viewerRepair.checked = SETTINGS.isRepairOn();
+        renderBatch();
+        updateViewerChrome();
 
         picker.addEventListener("change", function () {
           handleFiles(picker.files);
@@ -1791,22 +2520,98 @@
         ["dragleave", "drop"].forEach(function (ev) {
           drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("dragging"); });
         });
-        drop.addEventListener("drop", function (e) {
-          if (e.dataTransfer) handleFiles(e.dataTransfer.files);
+        // Dropping anywhere on the page (album included) loads the stack,
+        // instead of the browser navigating away to the file.
+        window.addEventListener("dragover", function (e) { e.preventDefault(); });
+        window.addEventListener("drop", function (e) {
+          e.preventDefault();
+          drop.classList.remove("dragging");
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            handleFiles(e.dataTransfer.files);
+          }
         });
-        zipBtn.addEventListener("click", function () {
-          if (currentZip) download(currentZip.blob, currentZip.name);
+        zipBtn.addEventListener("click", downloadZipAll);
+        viewerZip.addEventListener("click", downloadZipAll);
+        viewerBtn.addEventListener("click", function () {
+          openViewer(viewerIndex, photos.length === 1 ? "large" : "grid");
         });
-        clearBtn.addEventListener("click", function () {
-          revokeAll();
-          currentZip = null;
-          currentRows = [];
-          lastBatch = null;
-          renderBatch(false);
-          resultsEl.innerHTML = "";
-          batchBar.classList.remove("show");
-          live.textContent = "";
+        menuViewer.addEventListener("click", function () {
+          openViewer(viewerIndex, photos.length === 1 ? "large" : "grid");
         });
+        document.getElementById("startViewer").addEventListener("click", function () {
+          var startMenu = document.getElementById("startMenu");
+          startMenu.hidden = true;
+          document.getElementById("startBtn").setAttribute("aria-expanded", "false");
+          if (photos.length) openViewer(viewerIndex, photos.length === 1 ? "large" : "grid");
+          else picker.click();
+        });
+        clearBtn.addEventListener("click", clearAll);
+
+        document.getElementById("viewerClose").addEventListener("click", closeViewer);
+        viewerBackdrop.addEventListener("click", function (e) {
+          if (e.target === viewerBackdrop) closeViewer();
+        });
+        viewerBack.addEventListener("click", function () {
+          viewerMode = "grid";
+          renderViewer();
+          var btn = photos[viewerIndex] && photos[viewerIndex].gridBtn;
+          if (btn) btn.focus();
+        });
+        viewerPrev.addEventListener("click", function () { stepViewer(-1); });
+        viewerNext.addEventListener("click", function () { stepViewer(1); });
+        viewerDownload.addEventListener("click", function () {
+          downloadPhoto(photos[viewerIndex]);
+        });
+        viewerRepair.addEventListener("change", function () {
+          SETTINGS.setRepairOn(viewerRepair.checked);
+        });
+
+        // Swipe left/right on the large photo: next / previous.
+        var swipeStart = null;
+        viewerStage.addEventListener("pointerdown", function (e) {
+          swipeStart = { x: e.clientX, y: e.clientY };
+        });
+        viewerStage.addEventListener("pointerup", function (e) {
+          if (!swipeStart) return;
+          var dx = e.clientX - swipeStart.x;
+          var dy = e.clientY - swipeStart.y;
+          swipeStart = null;
+          if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            stepViewer(dx < 0 ? 1 : -1);
+          }
+        });
+        viewerStage.addEventListener("pointercancel", function () { swipeStart = null; });
+
+        document.addEventListener("keydown", function (e) {
+          if (viewerBackdrop.hidden) return;
+          if (e.key === "Escape") {
+            if (viewerMode === "large" && photos.length > 1) {
+              viewerMode = "grid";
+              renderViewer();
+            } else {
+              closeViewer();
+            }
+          } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            var dir = e.key === "ArrowRight" ? 1 : -1;
+            if (viewerMode === "large") {
+              e.preventDefault();
+              stepViewer(dir);
+            } else if (photos.length) {
+              e.preventDefault();
+              viewerIndex = (viewerIndex + dir + photos.length) % photos.length;
+              updateGridSelection();
+              var btn = photos[viewerIndex].gridBtn;
+              if (btn) btn.focus();
+            }
+          } else if (e.key === "Home" && photos.length) {
+            viewerIndex = 0;
+            renderViewer();
+          } else if (e.key === "End" && photos.length) {
+            viewerIndex = photos.length - 1;
+            renderViewer();
+          }
+        });
+
       }
     </script>
   
@@ -1878,6 +2683,7 @@
           SETTINGS.setRepairOn(repairToggle.checked);
           setStatus(repairToggle.checked ? "repairOnStatus" : "repairOffStatus");
         });
+        SETTINGS.onChange(function (on) { repairToggle.checked = on; });
 
         function toggleStart(force) {
           var open = typeof force === "boolean" ? force : startMenu.hidden;
