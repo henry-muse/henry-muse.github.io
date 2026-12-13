@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>DCS420 轉 DNG</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f3f3f1;
+        --panel: #ffffff;
+        --panel-2: #ececea;
+        --ink: #1b1b19;
+        --muted: #62625c;
+        --line: #d8d8d2;
+        --accent: #b97e04;
+        --accent-ink: #ffffff;
+        --accent-soft: #fdf3d7;
+        --ok: #1e7d46;
+        --err: #b3261e;
+        --radius: 14px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141412;
+          --panel: #1e1e1c;
+          --panel-2: #262624;
+          --ink: #f0efe9;
+          --muted: #a3a29a;
+          --line: #353532;
+          --accent: #f2b705;
+          --accent-ink: #1b1602;
+          --accent-soft: #2c2610;
+          --ok: #4cc38a;
+          --err: #ff8a80;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "PingFang HK", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+        line-height: 1.55;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        -webkit-text-size-adjust: 100%;
+      }
+      main { max-width: 860px; margin: 0 auto; padding: 28px 18px 56px; }
+      h1 { font-size: clamp(26px, 6vw, 38px); line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.01em; font-weight: 800; }
+      h1 .arrow { color: var(--accent); }
+      .sub { color: var(--muted); margin: 0 0 26px; font-size: 16px; max-width: 38em; }
+
+      .drop {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 6px; text-align: center;
+        border: 2px dashed var(--line); border-radius: var(--radius);
+        background: var(--panel);
+        padding: 42px 20px; cursor: pointer; min-height: 190px;
+        transition: border-color .15s ease, background .15s ease;
+      }
+      .drop:hover, .drop:focus-visible { border-color: var(--accent); outline: none; }
+      .drop.dragging { border-color: var(--accent); background: var(--accent-soft); }
+      .drop svg { width: 44px; height: 44px; color: var(--accent); margin-bottom: 6px; }
+      .drop .big { font-size: 20px; font-weight: 700; }
+      .drop .small { color: var(--muted); font-size: 14px; }
+      .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+
+      .batch-bar {
+        display: none; align-items: center; gap: 12px; flex-wrap: wrap;
+        margin: 22px 0 4px;
+      }
+      .batch-bar.show { display: flex; }
+      .batch-bar .count { color: var(--muted); font-size: 14px; margin-right: auto; }
+      button {
+        font: inherit; cursor: pointer; border-radius: 10px;
+        min-height: 44px; padding: 10px 18px; font-weight: 700;
+        border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+      }
+      button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      button:disabled { opacity: .45; cursor: default; }
+      button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+      ul.results { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
+      li.row {
+        display: flex; gap: 14px; align-items: center;
+        background: var(--panel); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: 12px 14px;
+      }
+      li.row img.thumb {
+        width: 84px; height: 56px; object-fit: cover; border-radius: 8px;
+        background: var(--panel-2); flex: 0 0 auto; display: block;
+      }
+      li.row .no-thumb {
+        width: 84px; height: 56px; border-radius: 8px; flex: 0 0 auto;
+        background: var(--panel-2); color: var(--muted);
+        display: flex; align-items: center; justify-content: center; font-size: 12px;
+      }
+      li.row .info { min-width: 0; flex: 1 1 auto; }
+      li.row .name {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 14px; font-weight: 700; overflow-wrap: anywhere;
+      }
+      li.row .meta { color: var(--muted); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+      li.row .status { font-size: 13px; margin-top: 2px; }
+      li.row .status.ok { color: var(--ok); }
+      li.row .status.err { color: var(--err); }
+      li.row .status.busy { color: var(--muted); }
+      li.row button.dl { flex: 0 0 auto; padding: 8px 14px; min-height: 40px; }
+      @media (max-width: 520px) {
+        li.row { flex-wrap: wrap; }
+        li.row img.thumb, li.row .no-thumb { width: 72px; height: 48px; }
+        li.row button.dl { margin-left: auto; }
+      }
+
+      .notes { margin-top: 34px; color: var(--muted); font-size: 14px; display: grid; gap: 8px; }
+      .notes strong { color: var(--ink); }
+      .notes p { margin: 0; }
+      .sr-only {
+        position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+        overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>DCS420 TIFF <span class="arrow">→</span> DNG</h1>
+      <p class="sub">揀相機直出嘅 TIFF，轉返做 RAW（DNG）。揀一張就下載一張，揀多張就自動 zip 埋一份，唔使 set 任何嘢。</p>
+
+      <label class="drop" id="drop" tabindex="0">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
+          <circle cx="12" cy="14" r="3.6"/>
+        </svg>
+        <span class="big">揀 TIFF 相，或者拖入嚟</span>
+        <span class="small">可以一次揀多張 · 檔案只喺呢部機處理，唔會上載</span>
+        <input type="file" id="picker" accept=".tif,.tiff,image/tiff" multiple />
+      </label>
+
+      <div class="batch-bar" id="batchBar">
+        <span class="count" id="batchCount"></span>
+        <button type="button" id="zipBtn" class="primary">下載 ZIP</button>
+        <button type="button" id="clearBtn">清除</button>
+      </div>
+
+      <ul class="results" id="results"></ul>
+      <p class="sr-only" role="status" aria-live="polite" id="live"></p>
+
+      <section class="notes">
+        <p><strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。</p>
+        <p><strong>顏色：</strong>白平衡跟返相機本身嘅預覽，入到 Lightroom、Photoshop 或者 RawTherapee 之後再慢慢調，曝光都係。</p>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+
+      /* ============================================================
+         DCS420 TIFF -> DNG converter (client-side only, no deps)
+         - Parses the TIFF IFD/SubIFD chain, finds the largest
+           single-channel image (the Bayer mosaic, GRBG on DCS420).
+         - Wraps the mosaic bytes unchanged as CFA DNG, using the
+           file's own GrayResponseCurve (tag 291) as the DNG
+           LinearizationTable when present.
+         - EXIF is recovered from the ImageDescription text block.
+         - Multiple files are packed with a minimal store-method
+           ZIP writer below.
+         ============================================================ */
+
+      var TYPE_SIZES = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
+
+      function fail(msg) { var e = new Error(msg); e.isConvertError = true; return e; }
+
+      /* ---------- TIFF parsing ---------- */
+
+      function parseTiff(buffer) {
+        var view = new DataView(buffer);
+        var bytes = new Uint8Array(buffer);
+        if (buffer.byteLength < 8) throw fail("檔案太細，唔係 TIFF。");
+        var b0 = bytes[0], b1 = bytes[1], little;
+        if (b0 === 0x49 && b1 === 0x49) little = true;        // "II"
+        else if (b0 === 0x4d && b1 === 0x4d) little = false;  // "MM"
+        else throw fail("唔係 TIFF 檔案。");
+        var magic = view.getUint16(2, little);
+        if (magic === 43) throw fail("BigTIFF 暫時唔支援。");
+        if (magic !== 42) throw fail("唔係 TIFF 檔案。");
+
+        function readValues(type, count, valueFieldOffset) {
+          var size = (TYPE_SIZES[type] || 1) * count;
+          var off = size <= 4 ? valueFieldOffset : view.getUint32(valueFieldOffset, little);
+          if (off + size > buffer.byteLength) return null;
+          var i, out;
+          switch (type) {
+            case 1: case 6: case 7:
+              return bytes.slice(off, off + count);
+            case 2: {
+              var s = "";
+              for (i = 0; i < count; i++) {
+                var c = bytes[off + i];
+                if (c === 0) break;
+                s += String.fromCharCode(c);
+              }
+              return s;
+            }
+            case 3: out = []; for (i = 0; i < count; i++) out.push(view.getUint16(off + i * 2, little)); return out;
+            case 8: out = []; for (i = 0; i < count; i++) out.push(view.getInt16(off + i * 2, little)); return out;
+            case 4: out = []; for (i = 0; i < count; i++) out.push(view.getUint32(off + i * 4, little)); return out;
+            case 9: out = []; for (i = 0; i < count; i++) out.push(view.getInt32(off + i * 4, little)); return out;
+            case 5: out = []; for (i = 0; i < count; i++) out.push([view.getUint32(off + i * 8, little), view.getUint32(off + i * 8 + 4, little)]); return out;
+            case 10: out = []; for (i = 0; i < count; i++) out.push([view.getInt32(off + i * 8, little), view.getInt32(off + i * 8 + 4, little)]); return out;
+            case 11: out = []; for (i = 0; i < count; i++) out.push(view.getFloat32(off + i * 4, little)); return out;
+            case 12: out = []; for (i = 0; i < count; i++) out.push(view.getFloat64(off + i * 8, little)); return out;
+            default: return null;
+          }
+        }
+
+        function readIfd(offset) {
+          if (offset <= 0 || offset + 2 > buffer.byteLength) return null;
+          var n = view.getUint16(offset, little);
+          if (offset + 2 + n * 12 + 4 > buffer.byteLength) return null;
+          var tags = {};
+          for (var i = 0; i < n; i++) {
+            var p = offset + 2 + i * 12;
+            var tag = view.getUint16(p, little);
+            var type = view.getUint16(p + 2, little);
+            var count = view.getUint32(p + 4, little);
+            if (!TYPE_SIZES[type] || count > 10000000) continue;
+            var values = readValues(type, count, p + 8);
+            if (values !== null) tags[tag] = { type: type, count: count, values: values };
+          }
+          var next = view.getUint32(offset + 2 + n * 12, little);
+          return { offset: offset, tags: tags, next: next };
+        }
+
+        var ifds = [];
+        var seen = {};
+        function walk(offset, depth) {
+          var guard = 0;
+          while (offset && !seen[offset] && guard++ < 64) {
+            seen[offset] = true;
+            var ifd = readIfd(offset);
+            if (!ifd) break;
+            ifds.push(ifd);
+            var sub = ifd.tags[330];
+            if (sub && depth < 4 && Array.isArray(sub.values)) {
+              for (var i = 0; i < sub.values.length; i++) walk(sub.values[i], depth + 1);
+            }
+            offset = ifd.next;
+          }
+        }
+        walk(view.getUint32(4, little), 0);
+        if (!ifds.length) throw fail("讀唔到 TIFF 結構。");
+        return { view: view, bytes: bytes, little: little, ifds: ifds };
+      }
+
+      function tagNum(ifd, tag, fallback) {
+        var t = ifd.tags[tag];
+        if (t && Array.isArray(t.values) && t.values.length && typeof t.values[0] === "number") return t.values[0];
+        if (t && t.values instanceof Uint8Array && t.values.length) return t.values[0];
+        return fallback;
+      }
+      function tagNums(ifd, tag) {
+        var t = ifd.tags[tag];
+        if (!t) return null;
+        if (Array.isArray(t.values)) return t.values.slice();
+        if (t.values instanceof Uint8Array) return Array.prototype.slice.call(t.values);
+        return null;
+      }
+      function tagStr(ifd, tag) {
+        var t = ifd.tags[tag];
+        if (t && typeof t.values === "string") return t.values.replace(/[\s\u0000]+$/g, "").replace(/^\s+/g, "");
+        return "";
+      }
+
+      function imageInfo(ifd) {
+        var w = tagNum(ifd, 256, 0), h = tagNum(ifd, 257, 0);
+        if (!w || !h) return null;
+        return {
+          ifd: ifd, width: w, height: h,
+          bits: tagNum(ifd, 258, 8),
+          compression: tagNum(ifd, 259, 1),
+          photometric: tagNum(ifd, 262, 1),
+          samples: tagNum(ifd, 277, 1),
+          planar: tagNum(ifd, 284, 1),
+          stripOffsets: tagNums(ifd, 273),
+          stripCounts: tagNums(ifd, 279),
+          tileOffsets: tagNums(ifd, 324)
+        };
+      }
+
+      function readStrips(tiff, img, expectedBytes) {
+        if (!img.stripOffsets || !img.stripOffsets.length) {
+          if (img.tileOffsets) throw fail("呢個 TIFF 用 tile 儲存，暫時唔支援。");
+          throw fail("搵唔到影像數據。");
+        }
+        var parts = [], total = 0, i;
+        for (i = 0; i < img.stripOffsets.length; i++) {
+          var off = img.stripOffsets[i];
+          var cnt = img.stripCounts && img.stripCounts[i] != null
+            ? img.stripCounts[i]
+            : Math.max(0, tiff.bytes.length - off);
+          if (off < 0 || off >= tiff.bytes.length) throw fail("影像數據位置唔正確，檔案可能損壞。");
+          cnt = Math.min(cnt, tiff.bytes.length - off);
+          parts.push(tiff.bytes.subarray(off, off + cnt));
+          total += cnt;
+        }
+        if (total < expectedBytes) throw fail("影像數據唔完整，檔案可能損壞。");
+        var out = new Uint8Array(expectedBytes), pos = 0;
+        for (i = 0; i < parts.length && pos < expectedBytes; i++) {
+          var take = Math.min(parts[i].length, expectedBytes - pos);
+          out.set(parts[i].subarray(0, take), pos);
+          pos += take;
+        }
+        return out;
+      }
+
+      /* ---------- ImageDescription (EXIF text block) ---------- */
+
+      function parseDescription(desc) {
+        var out = {};
+        if (!desc) return out;
+        function grab(re) { var m = desc.match(re); return m ? m[1].trim() : null; }
+        var iso = grab(/ISO:\s*([0-9]+)/i);
+        if (iso) out.iso = parseInt(iso, 10);
+        var ap = grab(/Aperture:\s*F?\s*([0-9]*\.?[0-9]+)/i);
+        if (ap) out.fNumber = parseFloat(ap);
+        var sh = grab(/Shutter:\s*([0-9./"]+)\s*(?:"|sec|s)?/i);
+        if (sh) {
+          if (sh.indexOf("/") >= 0) {
+            var f = sh.split("/"); out.exposureTime = parseFloat(f[0]) / parseFloat(f[1]);
+          } else {
+            var v = parseFloat(sh);
+            var quoted = /Shutter:\s*[0-9.]+\s*"/i.test(desc);
+            if (v > 0) out.exposureTime = (quoted || v < 2) ? v : 1 / v;
+          }
+        }
+        var lens = grab(/Lens\s*\(mm\):\s*([0-9]*\.?[0-9]+)/i);
+        if (lens) out.focalLength = parseFloat(lens);
+        var exp = grab(/Exposure:\s*([A-Za-z]+)/i);
+        if (exp) out.exposureModeText = exp.toUpperCase();
+        var comp = grab(/Exp\s*Comp:\s*([+-]?[0-9]*\.?[0-9]+)/i);
+        if (comp) out.exposureBias = parseFloat(comp);
+        var meter = grab(/Meter\s*area:\s*([A-Za-z]+)/i);
+        if (meter) out.meteringText = meter;
+        var dist = grab(/Distance:\s*([0-9]*\.?[0-9]+)\s*m/i);
+        if (dist) out.distance = parseFloat(dist);
+        return out;
+      }
+
+      function formatShutter(t) {
+        if (!t || !(t > 0)) return "";
+        if (t >= 1) return (Math.round(t * 10) / 10) + "s";
+        return "1/" + Math.round(1 / t) + "s";
+      }
+
+      /* ---------- DNG writing ---------- */
+
+      function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var r = a % b; a = b; b = r; } return a || 1; }
+      function rational(x, denom) {
+        denom = denom || 10000;
+        var n = Math.round(x * denom), g = gcd(n, denom);
+        return [n / g, denom / g];
+      }
+      function srational(x) { return rational(x, 1000); }
+
+      // Entry: {tag, type, values} — values: number[] | [num,den][] | string | Uint8Array
+      function entryData(entry) {
+        var type = entry.type, v = entry.values, i, buf, dv;
+        if (type === 2) {
+          var s = String(v);
+          buf = new Uint8Array(s.length + 1);
+          for (i = 0; i < s.length; i++) buf[i] = s.charCodeAt(i) & 0x7f;
+          return buf;
+        }
+        if (type === 1 || type === 7) {
+          return v instanceof Uint8Array ? v : new Uint8Array(v);
+        }
+        var count = v.length;
+        buf = new Uint8Array(TYPE_SIZES[type] * count);
+        dv = new DataView(buf.buffer);
+        for (i = 0; i < count; i++) {
+          if (type === 3) dv.setUint16(i * 2, v[i], true);
+          else if (type === 4) dv.setUint32(i * 4, v[i] >>> 0, true);
+          else if (type === 5) { dv.setUint32(i * 8, v[i][0] >>> 0, true); dv.setUint32(i * 8 + 4, v[i][1] >>> 0, true); }
+          else if (type === 10) { dv.setInt32(i * 8, v[i][0], true); dv.setInt32(i * 8 + 4, v[i][1], true); }
+        }
+        return buf;
+      }
+      function entryCount(entry) {
+        if (entry.type === 2) return String(entry.values).length + 1;
+        return entry.values.length;
+      }
+
+      // Lay out IFD segments + data blobs into one little-endian TIFF/DNG.
+      function buildDng(segments, blobs) {
+        // segments: [{entries:[...]}] ; blobs: [{data:Uint8Array}]
+        // Entry values may be functions receiving resolved offsets:
+        //   {blob: index} -> blob offset, {segment: index} -> segment offset.
+        var i, j;
+        function resolveValue(v, offsets) {
+          if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Uint8Array)) {
+            if (v.blob != null) return [offsets.blobs[v.blob]];
+            if (v.segment != null) return [offsets.segments[v.segment]];
+          }
+          return v;
+        }
+        // Sizes do not depend on resolved offset values (always LONG).
+        var segSizes = segments.map(function (seg) {
+          seg.entries.sort(function (a, b) { return a.tag - b.tag; });
+          var ext = 0;
+          seg.entries.forEach(function (e) {
+            var probe = { tag: e.tag, type: e.type, values: resolveValue(e.values, { blobs: [0], segments: [0] }) };
+            var len = entryData(probe).length;
+            if (len > 4) ext += len + (len % 2);
+          });
+          return 2 + seg.entries.length * 12 + 4 + ext;
+        });
+        var offsets = { segments: [], blobs: [] };
+        var cursor = 8;
+        segments.forEach(function (seg, idx) {
+          if (cursor % 2) cursor++;
+          offsets.segments[idx] = cursor;
+          cursor += segSizes[idx];
+        });
+        blobs.forEach(function (blob, idx) {
+          if (cursor % 2) cursor++;
+          offsets.blobs[idx] = cursor;
+          cursor += blob.data.length;
+        });
+        var out = new Uint8Array(cursor);
+        var dv = new DataView(out.buffer);
+        out[0] = 0x49; out[1] = 0x49;               // "II"
+        dv.setUint16(2, 42, true);
+        dv.setUint32(4, offsets.segments[0], true);
+
+        segments.forEach(function (seg, idx) {
+          var base = offsets.segments[idx];
+          dv.setUint16(base, seg.entries.length, true);
+          var extCursor = base + 2 + seg.entries.length * 12 + 4;
+          seg.entries.forEach(function (e, k) {
+            var p = base + 2 + k * 12;
+            var resolved = { tag: e.tag, type: e.type, values: resolveValue(e.values, offsets) };
+            var data = entryData(resolved);
+            dv.setUint16(p, e.tag, true);
+            dv.setUint16(p + 2, e.type, true);
+            dv.setUint32(p + 4, entryCount(resolved), true);
+            if (data.length <= 4) {
+              out.set(data, p + 8);
+            } else {
+              if (extCursor % 2) extCursor++;
+              dv.setUint32(p + 8, extCursor, true);
+              out.set(data, extCursor);
+              extCursor += data.length;
+            }
+          });
+          dv.setUint32(base + 2 + seg.entries.length * 12, 0, true); // next IFD
+        });
+        blobs.forEach(function (blob, idx) { out.set(blob.data, offsets.blobs[idx]); });
+        return out;
+      }
+
+      // XYZ (D65) -> linear sRGB, used as the camera colour matrix.
+      // The DCS420 has no published calibration matrix; treating the
+      // camera RGB as sRGB primaries keeps "As Shot" neutral (1,1,1)
+      // consistent with the camera's own preview.
+      var COLOR_MATRIX = [
+        3.2406, -1.5372, -0.4986,
+        -0.9689, 1.8758, 0.0415,
+        0.0557, -0.2040, 1.0570
+      ];
+
+      function convertToDng(buffer) {
+        var tiff = parseTiff(buffer);
+        var images = [];
+        tiff.ifds.forEach(function (ifd) {
+          var img = imageInfo(ifd);
+          if (img) images.push(img);
+        });
+        if (!images.length) throw fail("搵唔到影像。");
+
+        var rawCandidates = images.filter(function (im) {
+          return im.samples === 1 && (im.bits === 8 || im.bits === 16);
+        }).sort(function (a, b) { return b.width * b.height - a.width * a.height; });
+        if (!rawCandidates.length) throw fail("搵唔到 Bayer 原始數據，呢個可能唔係 DCS420 直出 TIFF。");
+        var raw = rawCandidates[0];
+        if (raw.compression !== 1) throw fail("影像有壓縮（compression " + raw.compression + "），暫時唔支援。");
+
+        var mosaicBytes = raw.width * raw.height * (raw.bits / 8);
+        var mosaic = readStrips(tiff, raw, mosaicBytes);
+
+        // Largest RGB image smaller than the raw becomes the preview.
+        var preview = null, previewData = null;
+        var rgbCandidates = images.filter(function (im) {
+          return im.samples === 3 && im.bits === 8 && im.compression === 1 &&
+            im.width * im.height < raw.width * raw.height;
+        }).sort(function (a, b) { return b.width * b.height - a.width * a.height; });
+        if (rgbCandidates.length) {
+          var cand = rgbCandidates[0];
+          try {
+            var planeBytes = cand.width * cand.height;
+            if (cand.planar === 2) {
+              var planar = readStrips(tiff, cand, planeBytes * 3);
+              previewData = new Uint8Array(planeBytes * 3);
+              for (var i = 0; i < planeBytes; i++) {
+                previewData[i * 3] = planar[i];
+                previewData[i * 3 + 1] = planar[planeBytes + i];
+                previewData[i * 3 + 2] = planar[planeBytes * 2 + i];
+              }
+            } else {
+              previewData = readStrips(tiff, cand, planeBytes * 3);
+            }
+            preview = cand;
+          } catch (e) { preview = null; previewData = null; }
+        }
+
+        var root = tiff.ifds[0];
+        var make = tagStr(root, 271) || "KODAK";
+        var modelRaw = tagStr(root, 272);
+        var model = (modelRaw.split(/\s{2,}/)[0] || "DCS420B").trim();
+        var desc = tagStr(root, 270);
+        var dateTime = tagStr(root, 306);
+        var serial = tagStr(root, 33405);
+        var orientation = tagNum(root, 274, tagNum(raw.ifd, 274, 1));
+        if ([1, 3, 6, 8].indexOf(orientation) < 0) orientation = 1;
+        var xRes = tagNums(raw.ifd, 282) || tagNums(root, 282);
+        var yRes = tagNums(raw.ifd, 283) || tagNums(root, 283);
+        var exif = parseDescription(desc);
+
+        // Linearization curve (tag 291) -> DNG LinearizationTable.
+        var curve = tagNums(root, 291);
+        var useCurve = false, whiteLevel, blackLevel;
+        if (raw.bits === 8 && curve && curve.length >= 256) {
+          curve = curve.slice(0, 256);
+          var mono = true;
+          for (var ci = 1; ci < 256; ci++) if (curve[ci] < curve[ci - 1]) mono = false;
+          if (mono && curve[255] > curve[0]) useCurve = true;
+        }
+        if (useCurve) {
+          blackLevel = 0;                    // in linearized space
+          whiteLevel = curve[255];
+        } else if (raw.bits === 8) {
+          var minSample = tagNum(root, 280, null);
+          blackLevel = (minSample != null && minSample < 128) ? minSample : 0;
+          whiteLevel = tagNum(root, 281, 255);
+        } else {
+          blackLevel = tagNum(root, 280, 0);
+          whiteLevel = tagNum(root, 281, 65535);
+        }
+
+        var blobs = [{ data: mosaic }];
+        var previewBlobIndex = -1;
+        if (preview && previewData) { previewBlobIndex = blobs.length; blobs.push({ data: previewData }); }
+
+        var cleanDesc = desc.replace(/\r/g, "\n").replace(/\n{3,}/g, "\n").replace(/\s+$/g, "");
+        var ifd0 = [
+          { tag: 254, type: 4, values: [0] },                       // NewSubfileType: main
+          { tag: 256, type: 4, values: [raw.width] },
+          { tag: 257, type: 4, values: [raw.height] },
+          { tag: 258, type: 3, values: [raw.bits] },
+          { tag: 259, type: 3, values: [1] },                       // Compression: none
+          { tag: 262, type: 3, values: [32803] },                   // Photometric: CFA
+          { tag: 271, type: 2, values: make },
+          { tag: 272, type: 2, values: model },
+          { tag: 273, type: 4, values: { blob: 0 } },              // StripOffsets
+          { tag: 274, type: 3, values: [orientation] },
+          { tag: 277, type: 3, values: [1] },                       // SamplesPerPixel
+          { tag: 278, type: 4, values: [raw.height] },              // RowsPerStrip
+          { tag: 279, type: 4, values: [mosaic.length] },           // StripByteCounts
+          { tag: 284, type: 3, values: [1] },                       // PlanarConfiguration
+          { tag: 296, type: 3, values: [2] },                       // ResolutionUnit: inch
+          { tag: 305, type: 2, values: "DCS420 to DNG" },
+          { tag: 33421, type: 3, values: [2, 2] },                  // CFARepeatPatternDim
+          { tag: 33422, type: 1, values: [1, 0, 2, 1] },            // CFAPattern: GRBG
+          { tag: 34665, type: 4, values: { segment: 1 } },          // ExifIFD
+          { tag: 50706, type: 1, values: [1, 4, 0, 0] },            // DNGVersion
+          { tag: 50707, type: 1, values: [1, 1, 0, 0] },            // DNGBackwardVersion
+          { tag: 50708, type: 2, values: "Kodak " + model },        // UniqueCameraModel
+          { tag: 50710, type: 1, values: [0, 1, 2] },               // CFAPlaneColor
+          { tag: 50711, type: 3, values: [1] },                     // CFALayout
+          { tag: 50714, type: 5, values: [rational(blackLevel, 1)] }, // BlackLevel
+          { tag: 50717, type: 4, values: [whiteLevel] },            // WhiteLevel
+          { tag: 50718, type: 5, values: [[1, 1], [1, 1]] },       // DefaultScale
+          { tag: 50719, type: 5, values: [[0, 1], [0, 1]] },       // DefaultCropOrigin
+          { tag: 50720, type: 5, values: [rational(raw.width, 1), rational(raw.height, 1)] },
+          { tag: 50721, type: 10, values: COLOR_MATRIX.map(srational) }, // ColorMatrix1
+          { tag: 50728, type: 5, values: [[1, 1], [1, 1], [1, 1]] },    // AsShotNeutral
+          { tag: 50730, type: 10, values: [[0, 1]] },               // BaselineExposure
+          { tag: 50778, type: 3, values: [21] }                     // CalibrationIlluminant1: D65
+        ];
+        if (cleanDesc) ifd0.push({ tag: 270, type: 2, values: cleanDesc });
+        if (dateTime) ifd0.push({ tag: 306, type: 2, values: dateTime });
+        if (xRes && xRes.length && Array.isArray(xRes[0])) ifd0.push({ tag: 282, type: 5, values: [xRes[0]] });
+        else ifd0.push({ tag: 282, type: 5, values: [[100, 1]] });
+        if (yRes && yRes.length && Array.isArray(yRes[0])) ifd0.push({ tag: 283, type: 5, values: [yRes[0]] });
+        else ifd0.push({ tag: 283, type: 5, values: [[100, 1]] });
+        if (useCurve) ifd0.push({ tag: 50712, type: 3, values: curve }); // LinearizationTable
+        if (serial) ifd0.push({ tag: 50735, type: 2, values: serial });  // CameraSerialNumber
+        if (preview && previewData) ifd0.push({ tag: 330, type: 4, values: { segment: 2 } }); // SubIFDs
+
+        var exifIfd = [
+          { tag: 40962, type: 4, values: [raw.width] },             // PixelXDimension
+          { tag: 40963, type: 4, values: [raw.height] }             // PixelYDimension
+        ];
+        if (exif.exposureTime) {
+          var t = exif.exposureTime;
+          var tRational = t < 1 && Math.abs(1 / Math.round(1 / t) - t) < 1e-9
+            ? [1, Math.round(1 / t)] : rational(t, 100000);
+          exifIfd.push({ tag: 33434, type: 5, values: [tRational] });
+          exifIfd.push({ tag: 37377, type: 10, values: [srational(Math.log2(1 / exif.exposureTime))] });
+        }
+        if (exif.fNumber) {
+          exifIfd.push({ tag: 33437, type: 5, values: [rational(exif.fNumber, 100)] });
+          exifIfd.push({ tag: 37378, type: 10, values: [srational(2 * Math.log2(exif.fNumber))] });
+        }
+        if (exif.iso) exifIfd.push({ tag: 34855, type: 3, values: [exif.iso] });
+        if (dateTime) {
+          exifIfd.push({ tag: 36867, type: 2, values: dateTime });  // DateTimeOriginal
+          exifIfd.push({ tag: 36868, type: 2, values: dateTime });  // DateTimeDigitized
+        }
+        if (exif.exposureBias != null) exifIfd.push({ tag: 37380, type: 10, values: [srational(exif.exposureBias)] });
+        if (exif.meteringText) {
+          var meterMap = { spot: 3, center: 2, average: 1, matrix: 5, pattern: 5, partial: 6 };
+          var mm = meterMap[exif.meteringText.toLowerCase()];
+          if (mm) exifIfd.push({ tag: 37383, type: 3, values: [mm] });
+        }
+        if (exif.focalLength) exifIfd.push({ tag: 37386, type: 5, values: [rational(exif.focalLength, 10)] });
+        if (exif.distance) exifIfd.push({ tag: 37382, type: 5, values: [rational(exif.distance, 100)] });
+        if (exif.exposureModeText) {
+          exifIfd.push({ tag: 41986, type: 3, values: [exif.exposureModeText === "M" ? 1 : 0] });
+        }
+        if (serial) exifIfd.push({ tag: 42033, type: 2, values: serial }); // BodySerialNumber
+
+        var segments = [{ entries: ifd0 }, { entries: exifIfd }];
+        if (preview && previewData) {
+          segments.push({ entries: [
+            { tag: 254, type: 4, values: [1] },                     // NewSubfileType: preview
+            { tag: 256, type: 4, values: [preview.width] },
+            { tag: 257, type: 4, values: [preview.height] },
+            { tag: 258, type: 3, values: [8, 8, 8] },
+            { tag: 259, type: 3, values: [1] },
+            { tag: 262, type: 3, values: [2] },                     // RGB
+            { tag: 273, type: 4, values: { blob: previewBlobIndex } },
+            { tag: 277, type: 3, values: [3] },
+            { tag: 278, type: 4, values: [preview.height] },
+            { tag: 279, type: 4, values: [previewData.length] },
+            { tag: 284, type: 3, values: [1] }
+          ]});
+        }
+
+        var dng = buildDng(segments, blobs);
+        return {
+          dng: dng,
+          width: raw.width, height: raw.height, bits: raw.bits,
+          usedCurve: useCurve, blackLevel: blackLevel, whiteLevel: whiteLevel,
+          exif: exif, dateTime: dateTime, model: model,
+          preview: preview ? { width: preview.width, height: preview.height, rgb: previewData } : null
+        };
+      }
+
+      /* ---------- ZIP writer (store method) ---------- */
+
+      var CRC_TABLE = null;
+      function crc32(data) {
+        if (!CRC_TABLE) {
+          CRC_TABLE = new Int32Array(256);
+          for (var n = 0; n < 256; n++) {
+            var c = n;
+            for (var k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+            CRC_TABLE[n] = c;
+          }
+        }
+        var crc = -1;
+        for (var i = 0; i < data.length; i++) crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ data[i]) & 0xff];
+        return (crc ^ -1) >>> 0;
+      }
+
+      function makeZip(files) {
+        // files: [{name, data:Uint8Array, date:Date}]
+        var encoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+        function nameBytes(name) {
+          if (encoder) return encoder.encode(name);
+          var out = new Uint8Array(name.length);
+          for (var i = 0; i < name.length; i++) out[i] = name.charCodeAt(i) & 0xff;
+          return out;
+        }
+        var chunks = [], central = [], offset = 0;
+        files.forEach(function (f) {
+          var name = nameBytes(f.name);
+          var crc = crc32(f.data);
+          var d = f.date instanceof Date && !isNaN(f.date) ? f.date : new Date();
+          var dosTime = ((d.getHours() & 31) << 11) | ((d.getMinutes() & 63) << 5) | ((Math.floor(d.getSeconds() / 2)) & 31);
+          var dosDate = (((Math.max(1980, d.getFullYear()) - 1980) & 127) << 9) |
+            (((d.getMonth() + 1) & 15) << 5) | (d.getDate() & 31);
+          var local = new Uint8Array(30);
+          var lv = new DataView(local.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);          // version needed
+          lv.setUint16(6, 0x0800, true);      // UTF-8 filename flag
+          lv.setUint16(8, 0, true);           // store
+          lv.setUint16(10, dosTime, true);
+          lv.setUint16(12, dosDate, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, f.data.length, true);
+          lv.setUint32(22, f.data.length, true);
+          lv.setUint16(26, name.length, true);
+          lv.setUint16(28, 0, true);
+          chunks.push(local, name, f.data);
+
+          var cen = new Uint8Array(46);
+          var cv = new DataView(cen.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, dosTime, true);
+          cv.setUint16(14, dosDate, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, f.data.length, true);
+          cv.setUint32(24, f.data.length, true);
+          cv.setUint16(28, name.length, true);
+          cv.setUint32(42, offset, true);
+          central.push(cen, name);
+          offset += 30 + name.length + f.data.length;
+        });
+        var centralSize = central.reduce(function (s, c) { return s + c.length; }, 0);
+        var end = new Uint8Array(22);
+        var ev = new DataView(end.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(8, files.length, true);
+        ev.setUint16(10, files.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        var all = chunks.concat(central, [end]);
+        var total = all.reduce(function (s, c) { return s + c.length; }, 0);
+        var out = new Uint8Array(total), pos = 0;
+        all.forEach(function (c) { out.set(c, pos); pos += c.length; });
+        return out;
+      }
+
+      function dngName(fileName) {
+        var base = String(fileName || "photo").replace(/\.[^.]*$/, "");
+        return (base || "photo") + ".dng";
+      }
+
+      // Exposed for verification harnesses; harmless in the page.
+      var api = { convertToDng: convertToDng, makeZip: makeZip, crc32: crc32, dngName: dngName, parseDescription: parseDescription };
+      if (typeof globalThis !== "undefined") globalThis.DCS420 = api;
+
+      /* ---------- UI ---------- */
+
+      if (typeof document !== "undefined") {
+        var drop = document.getElementById("drop");
+        var picker = document.getElementById("picker");
+        var resultsEl = document.getElementById("results");
+        var batchBar = document.getElementById("batchBar");
+        var batchCount = document.getElementById("batchCount");
+        var zipBtn = document.getElementById("zipBtn");
+        var clearBtn = document.getElementById("clearBtn");
+        var live = document.getElementById("live");
+        var objectUrls = [];
+        var currentZip = null; // {blob, name}
+
+        function trackUrl(url) { objectUrls.push(url); return url; }
+        function revokeAll() {
+          objectUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+          objectUrls = [];
+        }
+        function download(blob, name) {
+          var url = trackUrl(URL.createObjectURL(blob));
+          var a = document.createElement("a");
+          a.href = url; a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+        function fmtSize(n) {
+          if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + " MB";
+          if (n >= 1024) return Math.round(n / 1024) + " KB";
+          return n + " B";
+        }
+        function thumbDataUrl(preview) {
+          try {
+            var canvas = document.createElement("canvas");
+            canvas.width = preview.width; canvas.height = preview.height;
+            var ctx = canvas.getContext("2d");
+            var img = ctx.createImageData(preview.width, preview.height);
+            for (var i = 0, p = preview.width * preview.height; i < p; i++) {
+              img.data[i * 4] = preview.rgb[i * 3];
+              img.data[i * 4 + 1] = preview.rgb[i * 3 + 1];
+              img.data[i * 4 + 2] = preview.rgb[i * 3 + 2];
+              img.data[i * 4 + 3] = 255;
+            }
+            ctx.putImageData(img, 0, 0);
+            return canvas.toDataURL("image/png");
+          } catch (e) { return null; }
+        }
+
+        function metaLine(res) {
+          var parts = [res.width + "×" + res.height];
+          var e = res.exif || {};
+          if (e.iso) parts.push("ISO " + e.iso);
+          if (e.fNumber) parts.push("F" + e.fNumber);
+          if (e.exposureTime) parts.push(formatShutter(e.exposureTime));
+          if (e.focalLength) parts.push(e.focalLength + "mm");
+          parts.push(fmtSize(res.dng.length));
+          return parts.join(" · ");
+        }
+
+        var busy = false;
+        function handleFiles(fileList) {
+          var files = Array.prototype.slice.call(fileList || []);
+          if (!files.length || busy) return;
+          busy = true;
+          revokeAll();
+          currentZip = null;
+          resultsEl.innerHTML = "";
+          batchBar.classList.remove("show");
+          zipBtn.disabled = true;
+
+          var rows = files.map(function (file) {
+            var li = document.createElement("li");
+            li.className = "row";
+            var noThumb = document.createElement("div");
+            noThumb.className = "no-thumb";
+            noThumb.textContent = "TIFF";
+            var info = document.createElement("div");
+            info.className = "info";
+            var name = document.createElement("div");
+            name.className = "name";
+            name.textContent = file.name;
+            var meta = document.createElement("div");
+            meta.className = "meta";
+            var status = document.createElement("div");
+            status.className = "status busy";
+            status.textContent = "轉換中…";
+            info.appendChild(name); info.appendChild(meta); info.appendChild(status);
+            li.appendChild(noThumb); li.appendChild(info);
+            resultsEl.appendChild(li);
+            return { file: file, li: li, thumbSlot: noThumb, meta: meta, status: status };
+          });
+
+          var converted = [];
+          var usedNames = {};
+          function uniqueName(name) {
+            if (!usedNames[name]) { usedNames[name] = 1; return name; }
+            var n = ++usedNames[name];
+            return name.replace(/\.dng$/i, "-" + n + ".dng");
+          }
+
+          var chain = Promise.resolve();
+          rows.forEach(function (row) {
+            chain = chain.then(function () {
+              return row.file.arrayBuffer().then(function (buf) {
+                var res = convertToDng(buf);
+                var outName = uniqueName(dngName(row.file.name));
+                var blob = new Blob([res.dng], { type: "image/x-adobe-dng" });
+                converted.push({ name: outName, data: res.dng, blob: blob, date: new Date(row.file.lastModified || Date.now()) });
+                if (res.preview) {
+                  var url = thumbDataUrl(res.preview);
+                  if (url) {
+                    var img = document.createElement("img");
+                    img.className = "thumb";
+                    img.alt = row.file.name + " 縮圖";
+                    img.src = url;
+                    row.li.replaceChild(img, row.thumbSlot);
+                  }
+                }
+                row.meta.textContent = metaLine(res);
+                row.status.className = "status ok";
+                row.status.textContent = "完成 → " + outName;
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "dl";
+                btn.textContent = "下載 DNG";
+                btn.addEventListener("click", function () { download(blob, outName); });
+                row.li.appendChild(btn);
+              }).catch(function (err) {
+                row.status.className = "status err";
+                row.status.textContent = "失敗：" + (err && err.message ? err.message : "唔知咩事，試下再揀過。");
+              });
+            });
+          });
+
+          chain.then(function () {
+            busy = false;
+            var okCount = converted.length;
+            var failCount = files.length - okCount;
+            if (files.length > 1 && okCount > 0) {
+              var zipData = makeZip(converted.map(function (c) {
+                return { name: c.name, data: c.data, date: c.date };
+              }));
+              currentZip = {
+                blob: new Blob([zipData], { type: "application/zip" }),
+                name: "DCS420-DNG.zip"
+              };
+              batchCount.textContent = okCount + " 張完成" + (failCount ? "，" + failCount + " 張失敗" : "") +
+                " · ZIP " + fmtSize(zipData.length);
+              zipBtn.textContent = "下載 ZIP（" + okCount + " 張）";
+              zipBtn.disabled = false;
+              batchBar.classList.add("show");
+              download(currentZip.blob, currentZip.name);
+              live.textContent = okCount + " 張相轉換完成，ZIP 已經開始下載。";
+            } else if (files.length === 1 && okCount === 1) {
+              batchCount.textContent = "1 張完成";
+              zipBtn.disabled = true;
+              batchBar.classList.add("show");
+              download(converted[0].blob, converted[0].name);
+              live.textContent = "轉換完成，DNG 已經開始下載。";
+            } else {
+              batchCount.textContent = failCount + " 張失敗";
+              zipBtn.disabled = true;
+              batchBar.classList.add("show");
+              live.textContent = "轉換失敗，睇下上面嘅原因。";
+            }
+          });
+        }
+
+        picker.addEventListener("change", function () {
+          handleFiles(picker.files);
+          picker.value = "";
+        });
+        drop.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); picker.click(); }
+        });
+        ["dragenter", "dragover"].forEach(function (ev) {
+          drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("dragging"); });
+        });
+        ["dragleave", "drop"].forEach(function (ev) {
+          drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("dragging"); });
+        });
+        drop.addEventListener("drop", function (e) {
+          if (e.dataTransfer) handleFiles(e.dataTransfer.files);
+        });
+        zipBtn.addEventListener("click", function () {
+          if (currentZip) download(currentZip.blob, currentZip.name);
+        });
+        clearBtn.addEventListener("click", function () {
+          revokeAll();
+          currentZip = null;
+          resultsEl.innerHTML = "";
+          batchBar.classList.remove("show");
+          live.textContent = "";
+        });
+      }
+    </script>
+  </body>
+</html>

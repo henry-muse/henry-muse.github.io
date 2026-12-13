@@ -28,6 +28,7 @@
 - **Autotune** — 獨立網頁 https://henry-muse.github.io/autotune/，卡拉 OK 式 autotune：上傳一首歌，用相位相減抽走中間人聲（剩返啲當和音），播伴奏跟住唱錄音，修音之後再 P 返落首歌。可以出 WAV 或者 FLAC。實時模式用耳機即唱即修音。Key 可以自動偵測或者自己揀。
 - **放屁車** — Android 遊戲，介紹頁喺 https://henry-muse.github.io/fart-car/。Touch screen 俯視 New Rally-X 玩法：每關隨機迷宮，藍車食 6 支黃旗，後面三架紅車追，虛擬方向掣轉向，仲有粒「放屁」掣放煙燻暈敵車。設定有彩虹邊框同 8-bit 音樂開關。喺介紹頁下載 APK（約 713KB，唔使任何權限）。
 - **gdconv** — 獨立網頁 https://henry-muse.github.io/gdconv/，一個研究工具，用公式將 .nes 檔案轉做舊式磁碟格式（唔跟固定 template），包括幾個有 protect 嘅 mapper（1、4、16、23、25、87）嘅自動 patch／trainer 轉換，證明唔到安全嘅遊戲會拒絕，唔亂估。入面有格式說明，仲有試機回報功能，記低邊啲轉換喺真機玩到；自訂註解會寫入 CSV 記錄。全部喺瀏覽器本地運行，檔案由你自己提供，唔會上傳或者儲存。
+- **DCS420 TIFF 轉 DNG** — 獨立網頁 https://henry-muse.github.io/dcs420/，將 Kodak DCS420 相機直出 TIFF 轉做 CFA DNG（GRBG Bayer 馬賽克原封不動保留，相機線性化曲線、EXIF 同縮圖跟埋）。揀一張下載一張 DNG，揀多張自動 zip 埋一份下載。冇任何設定，全部喺瀏覽器本地運行，檔案唔會上傳。由 VintageGadgetHK 呈獻。
 
 ## 授權
 
