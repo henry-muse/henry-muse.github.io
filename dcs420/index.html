@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
-    <title>DCS420 轉 DNG v1.4</title>
+    <title>DCS420 轉 DNG v1.5</title>
     <style>
       :root {
         color-scheme: light;
@@ -117,6 +117,11 @@
       }
       .menubar button:hover { box-shadow: inset -1px -1px var(--shadow), inset 1px 1px var(--hilight); }
       .menubar u { text-decoration: underline; }
+      .menubar .lang-toggle {
+        margin-left: auto; font-weight: 700; padding: 2px 10px;
+        background: var(--face); box-shadow: var(--raised);
+      }
+      .menubar .lang-toggle:hover { box-shadow: var(--raised); }
 
       .window-body { padding: 12px 14px 14px; }
       .window-body[hidden] { display: none; }
@@ -394,45 +399,46 @@
     <div class="desktop-icons" aria-hidden="true">
       <figure>
         <svg viewBox="0 0 32 32"><rect x="3" y="4" width="26" height="20" fill="#c0c0c0" stroke="#000"/><rect x="6" y="7" width="20" height="14" fill="#3d94e6"/><rect x="12" y="24" width="8" height="3" fill="#c0c0c0" stroke="#000"/><rect x="8" y="27" width="16" height="2" fill="#c0c0c0" stroke="#000"/></svg>
-        <figcaption>我的電腦</figcaption>
+        <figcaption data-i18n="myComputer">我的電腦</figcaption>
       </figure>
       <figure>
         <svg viewBox="0 0 32 32"><path d="M6 10h20l-2 18H8z" fill="#e8e8e8" stroke="#000"/><rect x="4" y="7" width="24" height="3" fill="#c0c0c0" stroke="#000"/><path d="M12 14v10M16 14v10M20 14v10" stroke="#808080"/></svg>
-        <figcaption>資源回收筒</figcaption>
+        <figcaption data-i18n="recycleBin">資源回收筒</figcaption>
       </figure>
     </div>
 
     <main class="window" id="win">
       <div class="titlebar">
         <svg class="ticon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="4" width="14" height="10" fill="#c0c0c0" stroke="#000"/><rect x="5" y="2" width="6" height="3" fill="#c0c0c0" stroke="#000"/><circle cx="8" cy="9" r="3" fill="#000080" stroke="#fff"/></svg>
-        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.4</span></span>
+        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.5</span></span>
         <span class="win-btns">
-          <button type="button" id="minBtn" aria-label="最小化">_</button>
-          <button type="button" id="maxBtn" aria-label="最大化">□</button>
-          <button type="button" id="closeBtn" aria-label="清除結果">✕</button>
+          <button type="button" id="minBtn" data-i18n-aria="minimize" aria-label="最小化">_</button>
+          <button type="button" id="maxBtn" data-i18n-aria="maximize" aria-label="最大化">□</button>
+          <button type="button" id="closeBtn" data-i18n-aria="clearResults" aria-label="清除結果">✕</button>
         </span>
       </div>
-      <nav class="menubar" aria-label="選單">
-        <button type="button" id="menuFile">檔案(<u>F</u>)</button>
-        <button type="button" id="menuHelp">說明(<u>H</u>)</button>
-        <button type="button" id="menuAbout">關於(<u>A</u>)</button>
+      <nav class="menubar" data-i18n-aria="menuLabel" aria-label="選單">
+        <button type="button" id="menuFile" data-i18n-html="menuFile">檔案(<u>F</u>)</button>
+        <button type="button" id="menuHelp" data-i18n-html="menuHelp">說明(<u>H</u>)</button>
+        <button type="button" id="menuAbout" data-i18n-html="menuAbout">關於(<u>A</u>)</button>
+        <button type="button" id="langBtn" class="lang-toggle">EN</button>
       </nav>
 
       <div class="window-body" id="winBody">
         <h1>DCS420 TIFF → DNG</h1>
-        <p class="sub">揀相機直出嘅 TIFF，轉返做 RAW（DNG）。揀一張就下載一張，揀多張就自動 zip 埋一份，唔使 set 任何嘢。</p>
+        <p class="sub" data-i18n="sub">揀相機直出嘅 TIFF，轉返做 RAW（DNG）。揀一張就下載一張，揀多張就自動 zip 埋一份，唔使 set 任何嘢。</p>
 
         <label class="drop" id="drop" tabindex="0">
           <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="19" fill="#c0c0c0" stroke="#000"/><rect x="10" y="4" width="12" height="5" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="17" r="6" fill="#fff" stroke="#000"/><circle cx="16" cy="17" r="3.4" fill="#000080"/><rect x="24" y="11" width="4" height="3" fill="#ff0000" stroke="#000"/></svg>
-          <span class="big">揀 TIFF 相，或者拖入嚟</span>
-          <span class="small">可以一次揀多張 · 檔案只喺呢部機處理，唔會上載</span>
+          <span class="big" data-i18n="dropBig">揀 TIFF 相，或者拖入嚟</span>
+          <span class="small" data-i18n="dropSmall">可以一次揀多張 · 檔案只喺呢部機處理，唔會上載</span>
           <input type="file" id="picker" accept=".tif,.tiff,image/tiff" multiple />
         </label>
 
         <div class="batch-bar" id="batchBar">
           <span class="count" id="batchCount"></span>
           <button type="button" id="zipBtn" class="primary">下載 ZIP</button>
-          <button type="button" id="clearBtn">清除</button>
+          <button type="button" id="clearBtn" data-i18n="clear">清除</button>
         </div>
 
         <ul class="results" id="results"></ul>
@@ -443,27 +449,27 @@
       <div class="statusbar" aria-hidden="true">
         <span class="field grow" id="statusMsg">就緒</span>
         <span class="field">GRBG</span>
-        <span class="field ver-field">v1.4</span>
+        <span class="field ver-field">v1.5</span>
       </div>
     </main>
 
     <div class="dialog-backdrop" id="helpBackdrop" hidden>
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
         <div class="titlebar">
-          <span class="ttitle" id="helpTitle">說明</span>
-          <span class="win-btns"><button type="button" data-close aria-label="關閉說明">✕</button></span>
+          <span class="ttitle" id="helpTitle" data-i18n="helpTitle">說明</span>
+          <span class="win-btns"><button type="button" data-close data-i18n-aria="closeHelp" aria-label="關閉說明">✕</button></span>
         </div>
         <div class="dialog-body">
-          <p><strong>點用</strong></p>
+          <p><strong data-i18n="howTitle">點用</strong></p>
           <ol>
-            <li>撳「揀 TIFF 相」，或者將相機直出嘅 TIFF 拖入白色格入面。可以一次揀多張。</li>
-            <li>揀一張：轉完自動下載一張 DNG。揀多張：全部轉完自動 zip 埋一份下載，每張亦可以逐張撳「下載 DNG」。</li>
-            <li>用 Lightroom、Photoshop、RawTherapee 或者 Apple 相片開 DNG，色溫、色調同曝光再慢慢調。</li>
+            <li data-i18n="step1">撳「揀 TIFF 相」，或者將相機直出嘅 TIFF 拖入白色格入面。可以一次揀多張。</li>
+            <li data-i18n="step2">揀一張：轉完自動下載一張 DNG。揀多張：全部轉完自動 zip 埋一份下載，每張亦可以逐張撳「下載 DNG」。</li>
+            <li data-i18n="step3">用 Lightroom、Photoshop、RawTherapee 或者 Apple 相片開 DNG，色溫、色調同曝光再慢慢調。</li>
           </ol>
-          <p><strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。</p>
-          <p><strong>顏色：</strong>相機檔案本身冇記錄白平衡，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。</p>
-          <p>檔案只喺呢部機嘅瀏覽器入面處理，唔會上載去任何地方。</p>
-          <div class="dialog-btns"><button type="button" class="primary" data-close>確定</button></div>
+          <p data-i18n-html="howConvert"><strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。</p>
+          <p data-i18n-html="colorNote"><strong>顏色：</strong>相機檔案本身冇記錄白平衡，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。</p>
+          <p data-i18n="privacyNote">檔案只喺呢部機嘅瀏覽器入面處理，唔會上載去任何地方。</p>
+          <div class="dialog-btns"><button type="button" class="primary" data-close data-i18n="ok">確定</button></div>
         </div>
       </div>
     </div>
@@ -471,47 +477,210 @@
     <div class="dialog-backdrop" id="aboutBackdrop" hidden>
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
         <div class="titlebar">
-          <span class="ttitle" id="aboutTitle">關於 DCS420 轉 DNG</span>
-          <span class="win-btns"><button type="button" data-close aria-label="關閉關於">✕</button></span>
+          <span class="ttitle" id="aboutTitle" data-i18n="aboutTitle">關於 DCS420 轉 DNG</span>
+          <span class="win-btns"><button type="button" data-close data-i18n-aria="closeAbout" aria-label="關閉關於">✕</button></span>
         </div>
         <div class="dialog-body">
           <div class="about-head">
             <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="19" fill="#c0c0c0" stroke="#000"/><rect x="10" y="4" width="12" height="5" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="17" r="6" fill="#fff" stroke="#000"/><circle cx="16" cy="17" r="3.4" fill="#000080"/><rect x="24" y="11" width="4" height="3" fill="#ff0000" stroke="#000"/></svg>
             <div>
               <div class="about-name">DCS420 TIFF → DNG</div>
-              <div class="about-ver">版本 v1.4</div>
+              <div class="about-ver" data-i18n="aboutVer">版本 v1.5</div>
             </div>
           </div>
-          <p>將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。</p>
-          <p>揀一張下載一張 DNG，揀多張自動 zip 埋一份，冇任何設定要調。檔案只喺本機瀏覽器處理。</p>
+          <p data-i18n="aboutP1">將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。</p>
+          <p data-i18n="aboutP2">揀一張下載一張 DNG，揀多張自動 zip 埋一份，冇任何設定要調。檔案只喺本機瀏覽器處理。</p>
           <hr class="sep" />
-          <p>製作：VintageGadgetHK<br />© 2026 VintageGadgetHK</p>
-          <div class="dialog-btns"><button type="button" class="primary" data-close>確定</button></div>
+          <p data-i18n-html="credit">製作：VintageGadgetHK<br />© 2026 VintageGadgetHK</p>
+          <div class="dialog-btns"><button type="button" class="primary" data-close data-i18n="ok">確定</button></div>
         </div>
       </div>
     </div>
 
     <div class="start-menu" id="startMenu" hidden>
-      <div class="side">DCS420 轉 DNG</div>
+      <div class="side" data-i18n="startSide">DCS420 轉 DNG</div>
       <div class="items">
-        <button type="button" id="startPick">揀 TIFF 相…</button>
-        <button type="button" id="startHelp">說明</button>
+        <button type="button" id="startPick" data-i18n="startPick">揀 TIFF 相…</button>
+        <button type="button" id="startHelp" data-i18n="helpTitle">說明</button>
         <hr />
-        <button type="button" id="startAbout">關於 v1.4…</button>
+        <button type="button" id="startAbout" data-i18n="startAbout">關於 v1.5…</button>
       </div>
     </div>
 
     <footer class="taskbar">
       <button type="button" class="start-btn" id="startBtn" aria-expanded="false" aria-controls="startMenu">
         <span class="flag" aria-hidden="true"><i style="background:#f65314"></i><i style="background:#7fba00"></i><i style="background:#00a1f1"></i><i style="background:#ffbb00"></i></span>
-        開始
+        <span data-i18n="start">開始</span>
       </button>
-      <button type="button" class="task-btn" id="taskBtn">DCS420 轉 DNG v1.4</button>
+      <button type="button" class="task-btn" id="taskBtn" data-i18n="taskTitle">DCS420 轉 DNG v1.5</button>
       <span class="tray" id="clock">--:--</span>
     </footer>
 
     <script>
       "use strict";
+
+      /* ---------- language: browser setting, toggle remembers ----------
+         zh-HK / zh-TW / zh-Hant / Cantonese (yue) browsers get the
+         Cantonese Traditional Chinese UI; everyone else gets English.
+         The EN/廣東話 button in the menu bar overrides and is remembered. */
+      var I18N = (function () {
+        var STRINGS = {
+          yue: {
+            docTitle: "DCS420 轉 DNG v1.5",
+            myComputer: "我的電腦", recycleBin: "資源回收筒",
+            minimize: "最小化", maximize: "最大化", clearResults: "清除結果",
+            menuLabel: "選單",
+            menuFile: "檔案(<u>F</u>)", menuHelp: "說明(<u>H</u>)", menuAbout: "關於(<u>A</u>)",
+            langToggleLabel: "Switch to English",
+            sub: "揀相機直出嘅 TIFF，轉返做 RAW（DNG）。揀一張就下載一張，揀多張就自動 zip 埋一份，唔使 set 任何嘢。",
+            dropBig: "揀 TIFF 相，或者拖入嚟",
+            dropSmall: "可以一次揀多張 · 檔案只喺呢部機處理，唔會上載",
+            downloadZip: "下載 ZIP", clear: "清除",
+            ready: "就緒", minimized: "已最小化，撳工作列還原",
+            helpTitle: "說明", closeHelp: "關閉說明", howTitle: "點用",
+            step1: "撳「揀 TIFF 相」，或者將相機直出嘅 TIFF 拖入白色格入面。可以一次揀多張。",
+            step2: "揀一張：轉完自動下載一張 DNG。揀多張：全部轉完自動 zip 埋一份下載，每張亦可以逐張撳「下載 DNG」。",
+            step3: "用 Lightroom、Photoshop、RawTherapee 或者 Apple 相片開 DNG，色溫、色調同曝光再慢慢調。",
+            howConvert: "<strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。",
+            colorNote: "<strong>顏色：</strong>相機檔案本身冇記錄白平衡，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。",
+            privacyNote: "檔案只喺呢部機嘅瀏覽器入面處理，唔會上載去任何地方。",
+            ok: "確定",
+            aboutTitle: "關於 DCS420 轉 DNG", closeAbout: "關閉關於",
+            aboutVer: "版本 v1.5",
+            aboutP1: "將 Kodak DCS420 直出嘅專用 TIFF 轉返做 RAW（DNG）：GRBG 馬賽克原封不動，EXIF 同縮圖跟埋，唔使再開部舊機用舊軟件慢慢轉。",
+            aboutP2: "揀一張下載一張 DNG，揀多張自動 zip 埋一份，冇任何設定要調。檔案只喺本機瀏覽器處理。",
+            credit: "製作：VintageGadgetHK<br />© 2026 VintageGadgetHK",
+            startSide: "DCS420 轉 DNG", startPick: "揀 TIFF 相…", startAbout: "關於 v1.5…",
+            start: "開始", taskTitle: "DCS420 轉 DNG v1.5", aboutStatus: "DCS420 轉 DNG v1.5",
+            am: "上午", pm: "下午",
+            converting: "轉換中…", doneTo: "完成 → {name}", downloadDng: "下載 DNG",
+            failed: "失敗：{msg}", unknownError: "唔知咩事，試下再揀過。",
+            thumbAlt: "{name} 縮圖",
+            batchDone: "{ok} 張完成", batchDoneFail: "{ok} 張完成，{fail} 張失敗",
+            batchFailedOnly: "{fail} 張失敗",
+            zipBtnCount: "下載 ZIP（{ok} 張）",
+            liveZip: "{ok} 張相轉換完成，ZIP 已經開始下載。",
+            liveOne: "轉換完成，DNG 已經開始下載。",
+            liveFail: "轉換失敗，睇下上面嘅原因。",
+            errTooSmall: "檔案太細，唔係 TIFF。",
+            errNotTiff: "唔係 TIFF 檔案。",
+            errBigTiff: "BigTIFF 暫時唔支援。",
+            errNoStructure: "讀唔到 TIFF 結構。",
+            errTile: "呢個 TIFF 用 tile 儲存，暫時唔支援。",
+            errNoImageData: "搵唔到影像數據。",
+            errBadOffset: "影像數據位置唔正確，檔案可能損壞。",
+            errIncomplete: "影像數據唔完整，檔案可能損壞。",
+            errNoImage: "搵唔到影像。",
+            errNoBayer: "搵唔到 Bayer 原始數據，呢個可能唔係 DCS420 直出 TIFF。",
+            errCompressed: "影像有壓縮（compression {code}），暫時唔支援。"
+          },
+          en: {
+            docTitle: "DCS420 to DNG v1.5",
+            myComputer: "My Computer", recycleBin: "Recycle Bin",
+            minimize: "Minimize", maximize: "Maximize", clearResults: "Clear results",
+            menuLabel: "Menu",
+            menuFile: "File(<u>F</u>)", menuHelp: "Help(<u>H</u>)", menuAbout: "About(<u>A</u>)",
+            langToggleLabel: "切換做廣東話",
+            sub: "Pick the TIFF files straight from the camera and turn them back into RAW (DNG). One photo downloads as one DNG; several are zipped into a single file. Nothing to set.",
+            dropBig: "Choose TIFF photos, or drop them here",
+            dropSmall: "You can pick several at once · Files are processed on this device only, never uploaded",
+            downloadZip: "Download ZIP", clear: "Clear",
+            ready: "Ready", minimized: "Minimized — click the taskbar to restore",
+            helpTitle: "Help", closeHelp: "Close Help", howTitle: "How to use",
+            step1: "Click “Choose TIFF photos”, or drag camera TIFFs into the white box. You can pick several at once.",
+            step2: "One photo: a DNG downloads automatically when it is done. Several: everything is zipped into one download, and each photo can also be downloaded on its own with “Download DNG”.",
+            step3: "Open the DNG in Lightroom, Photoshop, RawTherapee or Apple Photos, then fine-tune white balance, tint and exposure.",
+            howConvert: "<strong>How it works:</strong> The Bayer mosaic (GRBG) inside the TIFF is wrapped into the DNG untouched and linearized with the file's own curve, with ISO, aperture, shutter speed, focal length and capture time written to EXIF. Not one byte of the original data is changed.",
+            colorNote: "<strong>Colour:</strong> The camera files record no white balance, so conversion writes a calibrated white balance and colour matrix (about 5000K indoor light) — no more green cast when you open the file.",
+            privacyNote: "Files are processed only in this device's browser and are never uploaded anywhere.",
+            ok: "OK",
+            aboutTitle: "About DCS420 to DNG", closeAbout: "Close About",
+            aboutVer: "Version v1.5",
+            aboutP1: "Turns the Kodak DCS420's proprietary straight-out-of-camera TIFF back into RAW (DNG): the GRBG mosaic untouched, EXIF and thumbnail carried over — no need to boot the old machine and slowly convert with the old software.",
+            aboutP2: "One photo downloads as one DNG; several are automatically zipped into one file. No settings to adjust. Files are processed only in your local browser.",
+            credit: "Made by VintageGadgetHK<br />© 2026 VintageGadgetHK",
+            startSide: "DCS420 to DNG", startPick: "Choose TIFF photos…", startAbout: "About v1.5…",
+            start: "Start", taskTitle: "DCS420 to DNG v1.5", aboutStatus: "DCS420 to DNG v1.5",
+            am: "AM", pm: "PM",
+            converting: "Converting…", doneTo: "Done → {name}", downloadDng: "Download DNG",
+            failed: "Failed: {msg}", unknownError: "Something went wrong — try picking the file again.",
+            thumbAlt: "{name} thumbnail",
+            batchDone: "{ok} done", batchDoneFail: "{ok} done, {fail} failed",
+            batchFailedOnly: "{fail} failed",
+            zipBtnCount: "Download ZIP ({ok})",
+            liveZip: "{ok} photos converted — the ZIP download has started.",
+            liveOne: "Conversion complete — the DNG download has started.",
+            liveFail: "Conversion failed — see the reason above.",
+            errTooSmall: "File is too small to be a TIFF.",
+            errNotTiff: "Not a TIFF file.",
+            errBigTiff: "BigTIFF is not supported yet.",
+            errNoStructure: "Could not read the TIFF structure.",
+            errTile: "This TIFF stores its image in tiles, which is not supported yet.",
+            errNoImageData: "Could not find the image data.",
+            errBadOffset: "Image data offset is invalid — the file may be damaged.",
+            errIncomplete: "Image data is incomplete — the file may be damaged.",
+            errNoImage: "Could not find an image.",
+            errNoBayer: "Could not find Bayer raw data — this may not be a DCS420 straight-out-of-camera TIFF.",
+            errCompressed: "The image is compressed (compression {code}), which is not supported yet."
+          }
+        };
+        function detect() {
+          try {
+            var saved = localStorage.getItem("dcs420-lang");
+            if (saved === "yue" || saved === "en") return saved;
+          } catch (e) { /* storage unavailable: fall through to detection */ }
+          var nav = "";
+          if (typeof navigator !== "undefined") {
+            nav = navigator.language || (navigator.languages && navigator.languages[0]) || "";
+          }
+          return /^(yue|zh-(hk|tw|mo|hant))/i.test(nav) ? "yue" : "en";
+        }
+        var lang = detect();
+        var listeners = [];
+        function t(key, params) {
+          var str = (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || key;
+          if (params) {
+            Object.keys(params).forEach(function (k) {
+              str = str.split("{" + k + "}").join(String(params[k]));
+            });
+          }
+          return str;
+        }
+        function apply() {
+          if (typeof document === "undefined") return;
+          document.documentElement.lang = lang === "yue" ? "zh-Hant-HK" : "en";
+          document.title = t("docTitle");
+          document.querySelectorAll("[data-i18n]").forEach(function (el) {
+            el.textContent = t(el.getAttribute("data-i18n"));
+          });
+          document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
+            el.innerHTML = t(el.getAttribute("data-i18n-html"));
+          });
+          document.querySelectorAll("[data-i18n-aria]").forEach(function (el) {
+            el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria")));
+          });
+          var btn = document.getElementById("langBtn");
+          if (btn) {
+            btn.textContent = lang === "yue" ? "EN" : "廣東話";
+            btn.setAttribute("aria-label", t("langToggleLabel"));
+            btn.title = t("langToggleLabel");
+          }
+        }
+        function setLang(next) {
+          if (next !== "yue" && next !== "en") return;
+          lang = next;
+          try { localStorage.setItem("dcs420-lang", lang); } catch (e) { /* keep for this visit only */ }
+          apply();
+          listeners.forEach(function (fn) { fn(lang); });
+        }
+        return {
+          t: t, apply: apply, setLang: setLang,
+          getLang: function () { return lang; },
+          onChange: function (fn) { listeners.push(fn); }
+        };
+      })();
+      if (typeof globalThis !== "undefined") globalThis.DCS420_I18N = I18N;
+      function t(key, params) { return I18N.t(key, params); }
 
       /* ============================================================
          DCS420 TIFF -> DNG converter (client-side only, no deps)
@@ -527,21 +696,21 @@
 
       var TYPE_SIZES = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
 
-      function fail(msg) { var e = new Error(msg); e.isConvertError = true; return e; }
+      function fail(key, params) { var e = new Error(t(key, params)); e.isConvertError = true; e.i18nKey = key; e.i18nParams = params; return e; }
 
       /* ---------- TIFF parsing ---------- */
 
       function parseTiff(buffer) {
         var view = new DataView(buffer);
         var bytes = new Uint8Array(buffer);
-        if (buffer.byteLength < 8) throw fail("檔案太細，唔係 TIFF。");
+        if (buffer.byteLength < 8) throw fail("errTooSmall");
         var b0 = bytes[0], b1 = bytes[1], little;
         if (b0 === 0x49 && b1 === 0x49) little = true;        // "II"
         else if (b0 === 0x4d && b1 === 0x4d) little = false;  // "MM"
-        else throw fail("唔係 TIFF 檔案。");
+        else throw fail("errNotTiff");
         var magic = view.getUint16(2, little);
-        if (magic === 43) throw fail("BigTIFF 暫時唔支援。");
-        if (magic !== 42) throw fail("唔係 TIFF 檔案。");
+        if (magic === 43) throw fail("errBigTiff");
+        if (magic !== 42) throw fail("errNotTiff");
 
         function readValues(type, count, valueFieldOffset) {
           var size = (TYPE_SIZES[type] || 1) * count;
@@ -607,7 +776,7 @@
           }
         }
         walk(view.getUint32(4, little), 0);
-        if (!ifds.length) throw fail("讀唔到 TIFF 結構。");
+        if (!ifds.length) throw fail("errNoStructure");
         return { view: view, bytes: bytes, little: little, ifds: ifds };
       }
 
@@ -648,8 +817,8 @@
 
       function readStrips(tiff, img, expectedBytes) {
         if (!img.stripOffsets || !img.stripOffsets.length) {
-          if (img.tileOffsets) throw fail("呢個 TIFF 用 tile 儲存，暫時唔支援。");
-          throw fail("搵唔到影像數據。");
+          if (img.tileOffsets) throw fail("errTile");
+          throw fail("errNoImageData");
         }
         var parts = [], total = 0, i;
         for (i = 0; i < img.stripOffsets.length; i++) {
@@ -657,12 +826,12 @@
           var cnt = img.stripCounts && img.stripCounts[i] != null
             ? img.stripCounts[i]
             : Math.max(0, tiff.bytes.length - off);
-          if (off < 0 || off >= tiff.bytes.length) throw fail("影像數據位置唔正確，檔案可能損壞。");
+          if (off < 0 || off >= tiff.bytes.length) throw fail("errBadOffset");
           cnt = Math.min(cnt, tiff.bytes.length - off);
           parts.push(tiff.bytes.subarray(off, off + cnt));
           total += cnt;
         }
-        if (total < expectedBytes) throw fail("影像數據唔完整，檔案可能損壞。");
+        if (total < expectedBytes) throw fail("errIncomplete");
         var out = new Uint8Array(expectedBytes), pos = 0;
         for (i = 0; i < parts.length && pos < expectedBytes; i++) {
           var take = Math.min(parts[i].length, expectedBytes - pos);
@@ -858,14 +1027,14 @@
           var img = imageInfo(ifd);
           if (img) images.push(img);
         });
-        if (!images.length) throw fail("搵唔到影像。");
+        if (!images.length) throw fail("errNoImage");
 
         var rawCandidates = images.filter(function (im) {
           return im.samples === 1 && (im.bits === 8 || im.bits === 16);
         }).sort(function (a, b) { return b.width * b.height - a.width * a.height; });
-        if (!rawCandidates.length) throw fail("搵唔到 Bayer 原始數據，呢個可能唔係 DCS420 直出 TIFF。");
+        if (!rawCandidates.length) throw fail("errNoBayer");
         var raw = rawCandidates[0];
-        if (raw.compression !== 1) throw fail("影像有壓縮（compression " + raw.compression + "），暫時唔支援。");
+        if (raw.compression !== 1) throw fail("errCompressed", { code: raw.compression });
 
         var mosaicBytes = raw.width * raw.height * (raw.bits / 8);
         var mosaic = readStrips(tiff, raw, mosaicBytes);
@@ -972,7 +1141,7 @@
           { tag: 279, type: 4, values: [mosaic.length] },           // StripByteCounts
           { tag: 284, type: 3, values: [1] },                       // PlanarConfiguration
           { tag: 296, type: 3, values: [2] },                       // ResolutionUnit: inch
-          { tag: 305, type: 2, values: "DCS420 to DNG v1.4" },
+          { tag: 305, type: 2, values: "DCS420 to DNG v1.5" },
           { tag: 33421, type: 3, values: [2, 2] },                  // CFARepeatPatternDim
           { tag: 33422, type: 1, values: [1, 0, 2, 1] },            // CFAPattern: GRBG
           { tag: 34665, type: 4, values: { segment: 1 } },          // ExifIFD
@@ -1216,6 +1385,50 @@
           return parts.join(" · ");
         }
 
+        var currentRows = [];
+        var lastBatch = null; // {total, ok, fail, zipSize}
+        function renderRow(row) {
+          if (row.state === "ok") {
+            row.status.className = "status ok";
+            row.status.textContent = t("doneTo", { name: row.outName });
+            if (row.btn) row.btn.textContent = t("downloadDng");
+            if (row.img) row.img.alt = t("thumbAlt", { name: row.file.name });
+          } else if (row.state === "err") {
+            row.status.className = "status err";
+            var msg = row.errKey ? t(row.errKey, row.errParams) : (row.errMsg || t("unknownError"));
+            row.status.textContent = t("failed", { msg: msg });
+          } else {
+            row.status.className = "status busy";
+            row.status.textContent = t("converting");
+          }
+        }
+        function renderBatch(announce) {
+          if (!lastBatch) { zipBtn.textContent = t("downloadZip"); return; }
+          var b = lastBatch;
+          if (b.total > 1 && b.ok > 0) {
+            batchCount.textContent = (b.fail
+              ? t("batchDoneFail", { ok: b.ok, fail: b.fail })
+              : t("batchDone", { ok: b.ok })) + " · ZIP " + fmtSize(b.zipSize);
+            zipBtn.textContent = t("zipBtnCount", { ok: b.ok });
+            if (announce) live.textContent = t("liveZip", { ok: b.ok });
+          } else if (b.total === 1 && b.ok === 1) {
+            batchCount.textContent = t("batchDone", { ok: 1 });
+            if (announce) live.textContent = t("liveOne");
+          } else {
+            batchCount.textContent = t("batchFailedOnly", { fail: b.fail });
+            if (announce) live.textContent = t("liveFail");
+          }
+        }
+        I18N.onChange(function () {
+          currentRows.forEach(renderRow);
+          renderBatch(false);
+        });
+        document.getElementById("langBtn").addEventListener("click", function () {
+          I18N.setLang(I18N.getLang() === "yue" ? "en" : "yue");
+        });
+        I18N.apply();
+        renderBatch(false);
+
         var busy = false;
         function handleFiles(fileList) {
           var files = Array.prototype.slice.call(fileList || []);
@@ -1223,6 +1436,9 @@
           busy = true;
           revokeAll();
           currentZip = null;
+          currentRows = [];
+          lastBatch = null;
+          renderBatch(false);
           resultsEl.innerHTML = "";
           batchBar.classList.remove("show");
           zipBtn.disabled = true;
@@ -1242,13 +1458,17 @@
             meta.className = "meta";
             var status = document.createElement("div");
             status.className = "status busy";
-            status.textContent = "轉換中…";
             info.appendChild(name); info.appendChild(meta); info.appendChild(status);
             li.appendChild(noThumb); li.appendChild(info);
             resultsEl.appendChild(li);
-            return { file: file, li: li, thumbSlot: noThumb, meta: meta, status: status };
+            var row = { file: file, li: li, thumbSlot: noThumb, meta: meta, status: status,
+                        state: "busy", outName: "", btn: null, img: null,
+                        errKey: null, errParams: null, errMsg: "" };
+            renderRow(row);
+            return row;
           });
 
+          currentRows = rows;
           var converted = [];
           var usedNames = {};
           function uniqueName(name) {
@@ -1270,23 +1490,27 @@
                   if (url) {
                     var img = document.createElement("img");
                     img.className = "thumb";
-                    img.alt = row.file.name + " 縮圖";
+                    row.img = img;
                     img.src = url;
                     row.li.replaceChild(img, row.thumbSlot);
                   }
                 }
                 row.meta.textContent = metaLine(res);
-                row.status.className = "status ok";
-                row.status.textContent = "完成 → " + outName;
+                row.state = "ok";
+                row.outName = outName;
                 var btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "dl";
-                btn.textContent = "下載 DNG";
+                row.btn = btn;
                 btn.addEventListener("click", function () { download(blob, outName); });
                 row.li.appendChild(btn);
+                renderRow(row);
               }).catch(function (err) {
-                row.status.className = "status err";
-                row.status.textContent = "失敗：" + (err && err.message ? err.message : "唔知咩事，試下再揀過。");
+                row.state = "err";
+                row.errKey = err && err.i18nKey ? err.i18nKey : null;
+                row.errParams = err && err.i18nParams ? err.i18nParams : null;
+                row.errMsg = err && err.message ? err.message : "";
+                renderRow(row);
               });
             });
           });
@@ -1303,24 +1527,22 @@
                 blob: new Blob([zipData], { type: "application/zip" }),
                 name: "DCS420-DNG.zip"
               };
-              batchCount.textContent = okCount + " 張完成" + (failCount ? "，" + failCount + " 張失敗" : "") +
-                " · ZIP " + fmtSize(zipData.length);
-              zipBtn.textContent = "下載 ZIP（" + okCount + " 張）";
+              lastBatch = { total: files.length, ok: okCount, fail: failCount, zipSize: zipData.length };
+              renderBatch(true);
               zipBtn.disabled = false;
               batchBar.classList.add("show");
               download(currentZip.blob, currentZip.name);
-              live.textContent = okCount + " 張相轉換完成，ZIP 已經開始下載。";
             } else if (files.length === 1 && okCount === 1) {
-              batchCount.textContent = "1 張完成";
+              lastBatch = { total: 1, ok: 1, fail: 0, zipSize: 0 };
+              renderBatch(true);
               zipBtn.disabled = true;
               batchBar.classList.add("show");
               download(converted[0].blob, converted[0].name);
-              live.textContent = "轉換完成，DNG 已經開始下載。";
             } else {
-              batchCount.textContent = failCount + " 張失敗";
+              lastBatch = { total: files.length, ok: okCount, fail: failCount, zipSize: 0 };
+              renderBatch(true);
               zipBtn.disabled = true;
               batchBar.classList.add("show");
-              live.textContent = "轉換失敗，睇下上面嘅原因。";
             }
           });
         }
@@ -1347,6 +1569,9 @@
         clearBtn.addEventListener("click", function () {
           revokeAll();
           currentZip = null;
+          currentRows = [];
+          lastBatch = null;
+          renderBatch(false);
           resultsEl.innerHTML = "";
           batchBar.classList.remove("show");
           live.textContent = "";
@@ -1363,16 +1588,18 @@
         var picker = document.getElementById("picker");
         var startMenu = document.getElementById("startMenu");
         var startBtn = document.getElementById("startBtn");
-        function setStatus(t) { statusMsg.textContent = t; }
+        var I18N = globalThis.DCS420_I18N;
+        var statusKey = "ready";
+        function setStatus(key) { statusKey = key; statusMsg.textContent = I18N.t(key); }
         function showWindow() { winBody.hidden = false; win.scrollIntoView({ block: "start" }); }
 
         document.getElementById("minBtn").addEventListener("click", function () {
           winBody.hidden = !winBody.hidden;
-          setStatus(winBody.hidden ? "已最小化，撳工作列還原" : "就緒");
+          setStatus(winBody.hidden ? "minimized" : "ready");
         });
         document.getElementById("taskBtn").addEventListener("click", function () {
-          if (winBody.hidden) { showWindow(); setStatus("就緒"); }
-          else { winBody.hidden = true; setStatus("已最小化，撳工作列還原"); }
+          if (winBody.hidden) { showWindow(); setStatus("ready"); }
+          else { winBody.hidden = true; setStatus("minimized"); }
         });
         document.getElementById("maxBtn").addEventListener("click", function () {
           win.classList.toggle("maximized");
@@ -1380,7 +1607,7 @@
         });
         document.getElementById("closeBtn").addEventListener("click", function () {
           document.getElementById("clearBtn").click();
-          setStatus("就緒");
+          setStatus("ready");
         });
         document.getElementById("menuFile").addEventListener("click", function () { picker.click(); });
 
@@ -1405,8 +1632,8 @@
             if (e.target === backdrop || e.target.closest("[data-close]")) closeDialogs();
           });
         });
-        function goHelp() { showWindow(); setStatus("說明"); openDialog(helpBackdrop); }
-        function goAbout() { showWindow(); setStatus("DCS420 轉 DNG v1.4"); openDialog(aboutBackdrop); }
+        function goHelp() { showWindow(); setStatus("helpTitle"); openDialog(helpBackdrop); }
+        function goAbout() { showWindow(); setStatus("aboutStatus"); openDialog(aboutBackdrop); }
         document.getElementById("menuHelp").addEventListener("click", goHelp);
         document.getElementById("menuAbout").addEventListener("click", goAbout);
 
@@ -1432,10 +1659,12 @@
         function tick() {
           var d = new Date();
           var h = d.getHours(), m = d.getMinutes();
-          var ap = h < 12 ? "上午" : "下午";
+          var ap = h < 12 ? I18N.t("am") : I18N.t("pm");
           var h12 = h % 12 === 0 ? 12 : h % 12;
           clock.textContent = ap + " " + h12 + ":" + (m < 10 ? "0" : "") + m;
         }
+        I18N.onChange(function () { setStatus(statusKey); tick(); });
+        setStatus("ready");
         tick();
         setInterval(tick, 20000);
       })();
