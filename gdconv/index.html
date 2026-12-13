@@ -175,6 +175,7 @@
     margin-top:72px;padding-top:26px;border-top:1px solid var(--line);
     color:var(--sub);font-size:14px;line-height:1.7;text-align:center;
   }
+  .footer-copyright{max-width:640px;margin:10px auto 0;font-size:12.5px;line-height:1.6}
   [hidden]{display:none !important}
   .viewbar{display:flex;justify-content:center;margin:-22px 0 34px}
   .comment-row{display:flex;gap:12px;align-items:flex-start}
@@ -218,7 +219,8 @@
     td.mono,th.mono{font-size:12.5px}
   }
 
-  .credits-overlay{position:fixed;inset:0;z-index:90;background:#000;overflow:hidden}
+  .credits-overlay{position:fixed;top:0;left:0;right:0;z-index:90;background:#000;overflow:hidden;
+    height:100vh;height:100svh;height:100dvh;--crawl-tilt:42deg}
   .credits-overlay[hidden]{display:none}
   .credits-stars,.credits-stars::before,.credits-stars::after{position:absolute;inset:-50%;pointer-events:none}
   .credits-stars{
@@ -241,26 +243,44 @@
     background-size:340px 340px;animation:credits-twinkle 3.2s ease-in-out infinite alternate}
   @keyframes credits-drift{from{transform:translateY(0)}to{transform:translateY(260px)}}
   @keyframes credits-twinkle{from{opacity:.35}to{opacity:1}}
-  .credits-stage{position:absolute;inset:0;perspective:430px;overflow:hidden;
-    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 86%,transparent);
-    mask-image:linear-gradient(to bottom,transparent,#000 16%,#000 86%,transparent)}
-  .credits-plane{position:absolute;left:50%;top:100%;width:min(660px,92vw);
-    transform:translateX(-50%) rotateX(56deg);transform-origin:50% 0;
+  /* Crawl geometry: plane anchored by its BOTTOM edge (transform-origin
+     50% 100%) and tilted away, so content below the headline stays on
+     screen and enters from the bottom edge. Anchoring by the top edge
+     instead swung the lower plane toward the camera, blowing everything
+     below the headline off-screen (the v2.2 clipping bug). Mask fades
+     only the top; the bottom edge stays fully opaque. */
+  .credits-stage{position:absolute;inset:0;perspective:900px;perspective-origin:50% 38%;
+    overflow:hidden;
+    -webkit-mask-image:linear-gradient(to bottom,transparent,#000 14%);
+    mask-image:linear-gradient(to bottom,transparent,#000 14%)}
+  .credits-plane{position:absolute;left:50%;bottom:0;width:min(760px,94vw);
+    transform:translateX(-50%) translateY(62%) rotateX(var(--crawl-tilt));
+    transform-origin:50% 100%;
     text-align:center;color:#ffd94d;font-weight:700;line-height:1.55;
     text-shadow:0 0 18px rgba(255,190,40,.35)}
-  .credits-overlay.playing .credits-plane{animation:credits-crawl 52s linear infinite}
+  .credits-overlay.playing .credits-plane{animation:credits-crawl 44s linear infinite}
   @keyframes credits-crawl{
-    from{transform:translateX(-50%) rotateX(56deg) translateY(0)}
-    to{transform:translateX(-50%) rotateX(56deg) translateY(-185%)}}
+    from{transform:translateX(-50%) translateY(62%) rotateX(var(--crawl-tilt))}
+    to{transform:translateX(-50%) translateY(calc(-100vh - 6%)) rotateX(var(--crawl-tilt))}}
+  @supports (height:100dvh){
+    @keyframes credits-crawl{
+      from{transform:translateX(-50%) translateY(62%) rotateX(var(--crawl-tilt))}
+      to{transform:translateX(-50%) translateY(calc(-100dvh - 6%)) rotateX(var(--crawl-tilt))}}
+  }
+  @media (orientation:landscape) and (max-height:500px){
+    .credits-overlay{--crawl-tilt:48deg}
+    .credits-stage{perspective:720px}
+  }
   .credits-icon{width:min(190px,44vw);height:auto;image-rendering:pixelated;
     filter:drop-shadow(0 0 22px rgba(96,165,250,.55));margin-bottom:26px}
-  .credits-headline{font-size:clamp(36px,8.5vw,66px);letter-spacing:.04em;margin:0 0 10px;color:#ffe98a}
-  .credits-sub{font-size:clamp(17px,4vw,24px);letter-spacing:.5em;margin:0 0 84px;color:#ffd94d}
-  .credits-role{font-size:clamp(14px,3.4vw,19px);letter-spacing:.34em;color:#f5c518;margin:64px 0 8px}
-  .credits-name{font-size:clamp(27px,6.4vw,44px);margin:0 0 12px;color:#fff3c4}
-  .credits-desc{font-size:clamp(16px,4vw,22px);font-weight:600;margin:0 auto;max-width:34em;color:#ffd94d}
-  .credits-final{margin:110px 0 40px;font-size:clamp(17px,4.4vw,25px);color:#ffe98a}
-  .credits-controls{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:14px;
+  .credits-headline{font-size:clamp(36px,8.5vw,72px);letter-spacing:.04em;margin:0 0 10px;color:#ffe98a}
+  .credits-sub{font-size:clamp(18px,4.6vw,25px);letter-spacing:.5em;margin:0 0 84px;color:#ffd94d}
+  .credits-role{font-size:clamp(15px,3.8vw,20px);letter-spacing:.34em;color:#f5c518;margin:64px 0 8px}
+  .credits-name{font-size:clamp(30px,7vw,46px);margin:0 0 12px;color:#fff3c4}
+  .credits-desc{font-size:clamp(18px,4.6vw,23px);font-weight:600;margin:0 auto;max-width:34em;color:#ffd94d}
+  .credits-final{margin:110px 0 40px;font-size:clamp(19px,5vw,26px);color:#ffe98a;white-space:pre-line}
+  .credits-controls{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));
+    right:calc(14px + env(safe-area-inset-right,0px));
     display:flex;gap:10px;z-index:2}
   .credits-controls button{border:1px solid rgba(255,217,77,.55);background:rgba(0,0,0,.55);
     color:#ffd94d;font:inherit;font-size:15px;font-weight:600;border-radius:999px;
@@ -269,9 +289,10 @@
   @media (prefers-reduced-motion:reduce){
     .credits-stars,.credits-stars::before,.credits-stars::after{animation:none}
     .credits-overlay.playing .credits-plane{animation:none}
-    .credits-stage{overflow-y:auto;-webkit-mask-image:none;mask-image:none}
-    .credits-plane{position:relative;left:auto;top:auto;width:min(660px,92vw);
-      margin:64px auto 40px;transform:none}
+    .credits-stage{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+      -webkit-mask-image:none;mask-image:none}
+    .credits-plane{position:relative;left:auto;bottom:auto;width:min(660px,92vw);
+      margin:72px auto calc(48px + env(safe-area-inset-bottom,0px));transform:none}
   }
   @media (prefers-reduced-motion:reduce){
     *{transition:none !important}
@@ -447,7 +468,8 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.2">· v2.2</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.3">· v2.3</span>
+    <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
 
@@ -7077,7 +7099,7 @@ var GD = (function () {
       desc2: "多謝你一路以嚟幫手試機、協助同指點，逐個 mapper 驗證到得為止。",
       role3: "研 究 、 製 作 與 記 錄", name3: "Muse",
       desc3: "多謝你一齊研究、製作同記錄低呢一切。",
-      final: "多謝每一位保存呢段歷史嘅人。"
+      final: "多謝每一位保存呢段歷史嘅人。\n© 2026 VintageGadgetHK\n原創程式、圖示、音樂及文字版權所有\n未經許可不得作商業用途或轉售"
     },
     en: {
       sub: "ACKNOWLEDGEMENTS", mute: "Mute", unmute: "Unmute", close: "Close",
@@ -7087,7 +7109,7 @@ var GD = (function () {
       desc2: "Thank you for testing, assistance and guidance along the way, verifying mapper after mapper until each one worked.",
       role3: "RESEARCH, BUILDING & DOCUMENTATION", name3: "Muse",
       desc3: "Thank you for researching, building and documenting all of this together.",
-      final: "Thank you to everyone keeping this history alive."
+      final: "Thank you to everyone keeping this history alive.\n© 2026 VintageGadgetHK\nOriginal code, icon, music and text: all rights reserved\nNo commercial use or resale without permission"
     }
   };
   var creditsOverlay = $("creditsOverlay");

@@ -34,6 +34,7 @@
 - **呢個播放器（`index.html`）** — 由 Muse 製作，暫時未揀授權條款。
 - **DSD 解碼器（`vendor/decode-dsd.js`）** — 嚟自 audiojs 嘅 `@audio/decode-dsd` v1.0.0，MIT 授權，版權所有 (c) 2025 audiojs。完整授權條文喺 `vendor/LICENSE`。解碼器係由原本嘅 source bundle 出嚟，除咗將佢變成瀏覽器 global（`window.DecodeDSD`）之外冇改過。
 - **FLAC 編碼器（`converter/worker/`）** — 嚟自 [Rillke/flac.js](https://github.com/Rillke/flac.js)（FLAC 1.5.0 嘅 Emscripten 版本），FLAC 轉換器用佢嚟編碼。嗰個 project 入面最嚴格嘅授權係 GNU General Public License 第 3 版，完整授權條文喺 `converter/LICENSE-flac.js.md`，source 喺 https://github.com/Rillke/flac.js。`FlacEncoder.js` 只係改咗指向 encoder-only 版本（`wasm/flac.encoder.js`／`wasm/flac.encoder.wasm.png`）。WASM 檔案係用 base64 擺喺 `wasm/flac.encoder.wasm.png` 入面，因為上傳工具只處理到 UTF-8 文字，`FlacEncoder.js` 喺 runtime 會解返做 bytes。
+- **gdconv（`gdconv/index.html`）** — © 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。以下測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 `gdconv/tester-source/`。
 - **gdconv 測試核心（`gdconv/tester-core.js`）** — 改編自 GPL v2 開源模擬核心，只保留博士磁碟裝置部分，另加直接磁碟檔案載入器（唔需要 BIOS 檔案）。對應源碼、build script 同 GPL v2 授權全文喺 `gdconv/tester-source/`（見 `gdconv/tester-source/README.md` 同 `gdconv/tester-source/COPYING`）。檔案入面嘅 Emscripten runtime glue 係 Emscripten 授權（MIT 類）。
 - **iPad Pro Speaker DSP** — 獨立開關掣（預設關閉，訊號鏈最尾，喺濾波器同 Sound Enhancer 之後），用軟件模擬 iPad Pro 喇叭 DSP：方向感應分頻（直向 320 Hz／橫向 240 Hz）、虛擬低音同響度等化、低頻壓縮加振膜保護、串音消除拉闊音場。仲有自己嘅全螢幕按鈕，轉機身嗰陣唔會覺得古怪。注意：瀏覽器只出立體聲，所以呢個係軟件模擬，唔係四隻硬件喇叭。
 
