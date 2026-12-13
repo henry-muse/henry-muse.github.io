@@ -1,0 +1,1526 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>超任 Doctor 轉換</title>
+<!--
+  超任 Doctor 轉換 v1.0 — SNES ROM to Game Doctor SF (GD3) converter.
+  Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
+  (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
+  2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
+  This page is free software under the GNU General Public License v2 or
+  later; the full licence text is included in the page footer dialog.
+  © 2026 VintageGadgetHK (page, UI text and floppy-image writer).
+  No affiliation with Nintendo, Bung or the uCON64 team.
+-->
+<style>
+:root{
+  --bg:#c9c9d4; --panel:#dcdce4; --panel2:#cfcfda; --ink:#1d1d28; --muted:#4c4c5e;
+  --accent:#4b3f9e; --accent2:#6a5acd; --btn:#e8e8f0; --btn-ink:#1d1d28;
+  --line:#8a8a9c; --inset:#f4f4f8; --log-bg:#191926; --log-ink:#c9f7c9;
+  --warn:#8a4b00; --err:#a11212; --ok:#14661c;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#17171f; --panel:#23232f; --panel2:#1d1d28; --ink:#e8e8f2; --muted:#a5a5ba;
+    --accent:#9d8fff; --accent2:#7a68e0; --btn:#33334a; --btn-ink:#f0f0fa;
+    --line:#4c4c66; --inset:#14141c; --log-bg:#0d0d14; --log-ink:#a9e8a9;
+    --warn:#ffb35c; --err:#ff8a8a; --ok:#7fe08a;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"PingFang HK","PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+button,select,input[type="text"]{min-height:2.25rem;font:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding:14px 14px 28px}
+.topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.topbar h1{font-size:1.35rem;margin:0;letter-spacing:.02em}
+.ver{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;color:var(--muted);
+  border:1px solid var(--line);border-radius:4px;padding:2px 7px;background:var(--panel)}
+.spacer{flex:1}
+.langbtn,.btn{background:var(--btn);color:var(--btn-ink);border:2px outset var(--line);
+  border-radius:6px;padding:6px 14px;cursor:pointer;font-weight:600}
+.langbtn:active,.btn:active{border-style:inset}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.drop{border:3px dashed var(--accent);border-radius:10px;background:var(--panel);
+  padding:26px 16px;text-align:center;cursor:pointer}
+.drop.over{background:var(--panel2);border-style:solid}
+.drop .big{font-size:1.15rem;font-weight:700}
+.drop .sub{color:var(--muted);margin-top:6px;font-size:.92rem}
+.floppy{width:54px;height:54px;margin:0 auto 8px;display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+fieldset{border:2px groove var(--line);border-radius:8px;background:var(--panel);
+  margin:0;padding:12px 14px 14px;min-width:0}
+legend{font-weight:700;padding:2px 8px;background:var(--panel);border-radius:4px}
+table.info{width:100%;border-collapse:collapse;font-size:.95rem}
+table.info td{padding:4px 6px;vertical-align:top;border-bottom:1px solid var(--line)}
+table.info td:first-child{color:var(--muted);white-space:nowrap;width:42%}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.empty{color:var(--muted);padding:10px 2px}
+label.opt{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-radius:6px;cursor:pointer}
+label.opt:hover{background:var(--panel2)}
+label.opt input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--accent)}
+label.opt .d{display:block;color:var(--muted);font-size:.88rem;margin-top:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.row label{font-weight:600}
+select{background:var(--inset);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.seg{display:flex;gap:0;flex-wrap:wrap}
+.seg label{border:2px outset var(--line);background:var(--btn);color:var(--btn-ink);
+  padding:8px 12px;cursor:pointer;font-weight:600;display:inline-flex;gap:7px;align-items:center;min-height:2.5rem}
+.seg label:first-child{border-radius:6px 0 0 6px}
+.seg label:last-child{border-radius:0 6px 6px 0}
+.seg input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
+.seg label:has(input:checked){background:var(--accent);color:#fff;border-style:inset}
+.outlist{list-style:none;margin:10px 0 0;padding:0}
+.outlist li{display:flex;gap:10px;align-items:center;padding:7px 6px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.outlist .nm{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}
+.outlist .sz{color:var(--muted);font-size:.88rem}
+.outlist a.dl{margin-left:auto;background:var(--btn);color:var(--btn-ink);border:2px outset var(--line);
+  border-radius:6px;padding:7px 12px;text-decoration:none;font-weight:600;min-height:2.25rem;display:inline-flex;align-items:center}
+.log{background:var(--log-bg);color:var(--log-ink);border-radius:8px;padding:12px 14px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86rem;line-height:1.55;
+  white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto;margin-top:14px}
+.log .warn{color:#ffd27f}.log .err{color:#ff9a9a}
+footer{margin-top:18px;color:var(--muted);font-size:.88rem;line-height:1.7}
+footer button{background:none;border:none;color:var(--accent);text-decoration:underline;cursor:pointer;padding:6px 2px;font:inherit}
+.modal{position:fixed;inset:0;background:rgba(10,10,18,.66);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal[hidden]{display:none}
+.sheet{background:var(--panel);color:var(--ink);border:2px outset var(--line);border-radius:10px;
+  max-width:640px;width:100%;max-height:88vh;overflow:auto;padding:20px 22px}
+.sheet h2{margin:0 0 12px;font-size:1.2rem}
+.sheet p{line-height:1.75;margin:0 0 10px}
+.sheet .en{color:var(--muted);font-size:.94rem}
+.sheet pre{white-space:pre-wrap;font-size:.8rem;line-height:1.5;background:var(--inset);
+  padding:12px;border-radius:8px;max-height:50vh;overflow:auto}
+.sheet .row{justify-content:flex-end}
+.note{font-size:.88rem;color:var(--muted);line-height:1.65;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1 data-i18n="title">超任 Doctor 轉換</h1>
+    <span class="ver">v1.0</span>
+    <span class="spacer"></span>
+    <button class="langbtn" id="langBtn" type="button">EN</button>
+  </div>
+
+  <div class="drop" id="drop" role="button" tabindex="0">
+    <svg class="floppy" viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M8 4h36l12 12v44H8z" fill="#4b3f9e"/>
+      <rect x="16" y="4" width="28" height="20" fill="#dcdce4"/>
+      <rect x="36" y="7" width="5" height="14" fill="#4b3f9e"/>
+      <rect x="14" y="32" width="36" height="26" fill="#f4f4f8"/>
+      <rect x="18" y="37" width="28" height="3" fill="#8a8a9c"/>
+      <rect x="18" y="43" width="28" height="3" fill="#8a8a9c"/>
+      <rect x="18" y="49" width="18" height="3" fill="#8a8a9c"/>
+    </svg>
+    <div class="big" data-i18n="dropBig">拖入超任 ROM，或者撳呢度揀檔案</div>
+    <div class="sub" data-i18n="dropSub">支援 .sfc / .smc / .fig / .078 等格式，自動偵測 HiROM / LoROM 同 copier header。檔案只會喺你部機嘅瀏覽器入面處理，唔會上傳。</div>
+    <input type="file" id="file" hidden>
+  </div>
+
+  <div class="grid">
+    <fieldset>
+      <legend data-i18n="infoLegend">ROM 資料</legend>
+      <div id="infoBox"><div class="empty" data-i18n="noFile">未揀檔案。</div></div>
+      <div class="row">
+        <label for="ovMap" data-i18n="ovMap">Bank 類型</label>
+        <select id="ovMap">
+          <option value="auto" data-i18n="auto">自動偵測</option>
+          <option value="lo">LoROM</option>
+          <option value="hi">HiROM</option>
+        </select>
+        <label for="ovHdr" data-i18n="ovHdr">Copier header</label>
+        <select id="ovHdr">
+          <option value="auto" data-i18n="auto2">自動偵測</option>
+          <option value="512">512 bytes</option>
+          <option value="0" data-i18n="noHdr">冇</option>
+        </select>
+        <label for="ovInt" data-i18n="ovInt">Interleaved</label>
+        <select id="ovInt">
+          <option value="auto" data-i18n="auto3">自動偵測</option>
+          <option value="1" data-i18n="yes">係</option>
+          <option value="0" data-i18n="no">唔係</option>
+        </select>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend data-i18n="optLegend">轉換選項</legend>
+      <label class="opt"><input type="checkbox" id="optCrack" checked>
+        <span><span data-i18n="crack">Copy protection crack</span>
+        <span class="d" data-i18n="crackD">移除 SRAM 大小偵測等保護碼（uCON64 -k pattern）</span></span></label>
+      <label class="opt"><input type="checkbox" id="optRegion">
+        <span><span data-i18n="region">Region fix</span> <span class="mono" id="regionDir"></span>
+        <span class="d" data-i18n="regionD">移除 PAL/NTSC 地區保護碼，按 ROM 地區自動揀方向（uCON64 -f）</span></span></label>
+      <label class="opt"><input type="checkbox" id="optSlow">
+        <span><span data-i18n="slow">SlowROM fix</span>
+        <span class="d" data-i18n="slowD">FastROM 遊戲改用 SlowROM 時序（uCON64 -l）</span></span></label>
+      <label class="opt"><input type="checkbox" id="optChk" checked>
+        <span><span data-i18n="chk">修正 internal checksum</span>
+        <span class="d" data-i18n="chkD">Patch 之後重新計算 checksum 同 inverse checksum（uCON64 -chk）</span></span></label>
+      <div class="row">
+        <label data-i18n="splitSize">斬件大小</label>
+        <div class="seg" id="splitSeg">
+          <label><input type="radio" name="split" value="4" checked><span data-i18n="split4">4 Mbit（每碟 2 份）</span></label>
+          <label><input type="radio" name="split" value="8"><span data-i18n="split8">8 Mbit（uCON64 原裝）</span></label>
+          <label><input type="radio" name="split" value="0"><span data-i18n="split0">唔斬件</span></label>
+        </div>
+      </div>
+      <p class="note" data-i18n="splitNote">Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇。uCON64 原裝斬件係 8 Mbit 一份；4 Mbit 一份就啱啱好一隻 1.44MB 碟放兩份。</p>
+      <div class="row">
+        <button class="btn primary" id="btnZip" type="button" disabled data-i18n="dlZip">轉換並下載 ZIP</button>
+        <button class="btn primary" id="btnImg" type="button" disabled data-i18n="dlImg">轉換並下載 Floppy IMG</button>
+      </div>
+      <ul class="outlist" id="outList"></ul>
+    </fieldset>
+  </div>
+
+  <div class="log" id="log" aria-live="polite"></div>
+
+  <footer>
+    <div>© 2026 VintageGadgetHK · <span data-i18n="foot1">轉換邏輯移植自 uCON64 2.2.2（GPL v2 或之後版本），pattern 資料同樣來自 uCON64。</span></div>
+    <div data-i18n="foot2">同 Nintendo、Bung 及 uCON64 團隊冇任何關係。只供研究同個人備份用途，唔可以作商業用途。</div>
+    <button type="button" id="btnLicence" data-i18n="licence">GPL 授權條文</button>
+    <button type="button" id="btnDisclaimer" data-i18n="disclaimerBtn">免責聲明</button>
+  </footer>
+</div>
+
+<div class="modal" id="disclaimerModal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <h2>免責聲明 / Disclaimer</h2>
+    <p>呢個工具只供研究同個人備份用途。請只轉換你自己合法擁有、親自 dump 嘅遊戲檔案。轉換、散佈或者使用你冇權擁有嘅遊戲檔案，可能違反你所在地嘅法律，後果自負。</p>
+    <p>本工具同 Nintendo、Bung 以及 uCON64 團隊冇任何關係，亦未獲佢哋認可。所有檔案只會喺你部機嘅瀏覽器入面處理，唔會上傳去任何伺服器。唔可以作商業用途。</p>
+    <p class="en">This tool is for research and personal backup purposes only. Please convert only game files that you legally own and dumped yourself. Converting, distributing or using game files you do not have rights to may violate the law in your jurisdiction, and you bear the consequences.</p>
+    <p class="en">This tool has no affiliation with Nintendo, Bung or the uCON64 team, and is not endorsed by them. All files are processed locally in your browser and are never uploaded. No commercial use.</p>
+    <div class="row"><button class="btn primary" id="btnAgree" type="button">同意 / Agree</button></div>
+  </div>
+</div>
+
+<div class="modal" id="licenceModal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <h2 data-i18n="licenceTitle">GPL 授權條文</h2>
+    <p data-i18n="licenceIntro">本頁轉換邏輯移植自 uCON64 2.2.2（src/console/snes.c、src/misc/misc.c 及 pattern 檔案），原作者 NoisyB、dbjh、John Weidman、JohnDie。本頁以 GNU General Public License v2 或之後版本發佈，完整條文如下：</p>
+    <pre id="gplText">GNU GENERAL PUBLIC LICENSE
+		       Version 2, June 1991
+
+ Copyright (C) 1989, 1991 Free Software Foundation, Inc.
+                          675 Mass Ave, Cambridge, MA 02139, USA
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+			    Preamble
+
+  The licenses for most software are designed to take away your
+freedom to share and change it.  By contrast, the GNU General Public
+License is intended to guarantee your freedom to share and change free
+software--to make sure the software is free for all its users.  This
+General Public License applies to most of the Free Software
+Foundation&#x27;s software and to any other program whose authors commit to
+using it.  (Some other Free Software Foundation software is covered by
+the GNU Library General Public License instead.)  You can apply it to
+your programs, too.
+
+  When we speak of free software, we are referring to freedom, not
+price.  Our General Public Licenses are designed to make sure that you
+have the freedom to distribute copies of free software (and charge for
+this service if you wish), that you receive source code or can get it
+if you want it, that you can change the software or use pieces of it
+in new free programs; and that you know you can do these things.
+
+  To protect your rights, we need to make restrictions that forbid
+anyone to deny you these rights or to ask you to surrender the rights.
+These restrictions translate to certain responsibilities for you if you
+distribute copies of the software, or if you modify it.
+
+  For example, if you distribute copies of such a program, whether
+gratis or for a fee, you must give the recipients all the rights that
+you have.  You must make sure that they, too, receive or can get the
+source code.  And you must show them these terms so they know their
+rights.
+
+  We protect your rights with two steps: (1) copyright the software, and
+(2) offer you this license which gives you legal permission to copy,
+distribute and/or modify the software.
+
+  Also, for each author&#x27;s protection and ours, we want to make certain
+that everyone understands that there is no warranty for this free
+software.  If the software is modified by someone else and passed on, we
+want its recipients to know that what they have is not the original, so
+that any problems introduced by others will not reflect on the original
+authors&#x27; reputations.
+
+  Finally, any free program is threatened constantly by software
+patents.  We wish to avoid the danger that redistributors of a free
+program will individually obtain patent licenses, in effect making the
+program proprietary.  To prevent this, we have made it clear that any
+patent must be licensed for everyone&#x27;s free use or not licensed at all.
+
+  The precise terms and conditions for copying, distribution and
+modification follow.
+
+		    GNU GENERAL PUBLIC LICENSE
+   TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
+
+  0. This License applies to any program or other work which contains
+a notice placed by the copyright holder saying it may be distributed
+under the terms of this General Public License.  The &quot;Program&quot;, below,
+refers to any such program or work, and a &quot;work based on the Program&quot;
+means either the Program or any derivative work under copyright law:
+that is to say, a work containing the Program or a portion of it,
+either verbatim or with modifications and/or translated into another
+language.  (Hereinafter, translation is included without limitation in
+the term &quot;modification&quot;.)  Each licensee is addressed as &quot;you&quot;.
+
+Activities other than copying, distribution and modification are not
+covered by this License; they are outside its scope.  The act of
+running the Program is not restricted, and the output from the Program
+is covered only if its contents constitute a work based on the
+Program (independent of having been made by running the Program).
+Whether that is true depends on what the Program does.
+
+  1. You may copy and distribute verbatim copies of the Program&#x27;s
+source code as you receive it, in any medium, provided that you
+conspicuously and appropriately publish on each copy an appropriate
+copyright notice and disclaimer of warranty; keep intact all the
+notices that refer to this License and to the absence of any warranty;
+and give any other recipients of the Program a copy of this License
+along with the Program.
+
+You may charge a fee for the physical act of transferring a copy, and
+you may at your option offer warranty protection in exchange for a fee.
+
+  2. You may modify your copy or copies of the Program or any portion
+of it, thus forming a work based on the Program, and copy and
+distribute such modifications or work under the terms of Section 1
+above, provided that you also meet all of these conditions:
+
+    a) You must cause the modified files to carry prominent notices
+    stating that you changed the files and the date of any change.
+
+    b) You must cause any work that you distribute or publish, that in
+    whole or in part contains or is derived from the Program or any
+    part thereof, to be licensed as a whole at no charge to all third
+    parties under the terms of this License.
+
+    c) If the modified program normally reads commands interactively
+    when run, you must cause it, when started running for such
+    interactive use in the most ordinary way, to print or display an
+    announcement including an appropriate copyright notice and a
+    notice that there is no warranty (or else, saying that you provide
+    a warranty) and that users may redistribute the program under
+    these conditions, and telling the user how to view a copy of this
+    License.  (Exception: if the Program itself is interactive but
+    does not normally print such an announcement, your work based on
+    the Program is not required to print an announcement.)
+
+These requirements apply to the modified work as a whole.  If
+identifiable sections of that work are not derived from the Program,
+and can be reasonably considered independent and separate works in
+themselves, then this License, and its terms, do not apply to those
+sections when you distribute them as separate works.  But when you
+distribute the same sections as part of a whole which is a work based
+on the Program, the distribution of the whole must be on the terms of
+this License, whose permissions for other licensees extend to the
+entire whole, and thus to each and every part regardless of who wrote it.
+
+Thus, it is not the intent of this section to claim rights or contest
+your rights to work written entirely by you; rather, the intent is to
+exercise the right to control the distribution of derivative or
+collective works based on the Program.
+
+In addition, mere aggregation of another work not based on the Program
+with the Program (or with a work based on the Program) on a volume of
+a storage or distribution medium does not bring the other work under
+the scope of this License.
+
+  3. You may copy and distribute the Program (or a work based on it,
+under Section 2) in object code or executable form under the terms of
+Sections 1 and 2 above provided that you also do one of the following:
+
+    a) Accompany it with the complete corresponding machine-readable
+    source code, which must be distributed under the terms of Sections
+    1 and 2 above on a medium customarily used for software interchange; or,
+
+    b) Accompany it with a written offer, valid for at least three
+    years, to give any third party, for a charge no more than your
+    cost of physically performing source distribution, a complete
+    machine-readable copy of the corresponding source code, to be
+    distributed under the terms of Sections 1 and 2 above on a medium
+    customarily used for software interchange; or,
+
+    c) Accompany it with the information you received as to the offer
+    to distribute corresponding source code.  (This alternative is
+    allowed only for noncommercial distribution and only if you
+    received the program in object code or executable form with such
+    an offer, in accord with Subsection b above.)
+
+The source code for a work means the preferred form of the work for
+making modifications to it.  For an executable work, complete source
+code means all the source code for all modules it contains, plus any
+associated interface definition files, plus the scripts used to
+control compilation and installation of the executable.  However, as a
+special exception, the source code distributed need not include
+anything that is normally distributed (in either source or binary
+form) with the major components (compiler, kernel, and so on) of the
+operating system on which the executable runs, unless that component
+itself accompanies the executable.
+
+If distribution of executable or object code is made by offering
+access to copy from a designated place, then offering equivalent
+access to copy the source code from the same place counts as
+distribution of the source code, even though third parties are not
+compelled to copy the source along with the object code.
+
+  4. You may not copy, modify, sublicense, or distribute the Program
+except as expressly provided under this License.  Any attempt
+otherwise to copy, modify, sublicense or distribute the Program is
+void, and will automatically terminate your rights under this License.
+However, parties who have received copies, or rights, from you under
+this License will not have their licenses terminated so long as such
+parties remain in full compliance.
+
+  5. You are not required to accept this License, since you have not
+signed it.  However, nothing else grants you permission to modify or
+distribute the Program or its derivative works.  These actions are
+prohibited by law if you do not accept this License.  Therefore, by
+modifying or distributing the Program (or any work based on the
+Program), you indicate your acceptance of this License to do so, and
+all its terms and conditions for copying, distributing or modifying
+the Program or works based on it.
+
+  6. Each time you redistribute the Program (or any work based on the
+Program), the recipient automatically receives a license from the
+original licensor to copy, distribute or modify the Program subject to
+these terms and conditions.  You may not impose any further
+restrictions on the recipients&#x27; exercise of the rights granted herein.
+You are not responsible for enforcing compliance by third parties to
+this License.
+
+  7. If, as a consequence of a court judgment or allegation of patent
+infringement or for any other reason (not limited to patent issues),
+conditions are imposed on you (whether by court order, agreement or
+otherwise) that contradict the conditions of this License, they do not
+excuse you from the conditions of this License.  If you cannot
+distribute so as to satisfy simultaneously your obligations under this
+License and any other pertinent obligations, then as a consequence you
+may not distribute the Program at all.  For example, if a patent
+license would not permit royalty-free redistribution of the Program by
+all those who receive copies directly or indirectly through you, then
+the only way you could satisfy both it and this License would be to
+refrain entirely from distribution of the Program.
+
+If any portion of this section is held invalid or unenforceable under
+any particular circumstance, the balance of the section is intended to
+apply and the section as a whole is intended to apply in other
+circumstances.
+
+It is not the purpose of this section to induce you to infringe any
+patents or other property right claims or to contest validity of any
+such claims; this section has the sole purpose of protecting the
+integrity of the free software distribution system, which is
+implemented by public license practices.  Many people have made
+generous contributions to the wide range of software distributed
+through that system in reliance on consistent application of that
+system; it is up to the author/donor to decide if he or she is willing
+to distribute software through any other system and a licensee cannot
+impose that choice.
+
+This section is intended to make thoroughly clear what is believed to
+be a consequence of the rest of this License.
+
+  8. If the distribution and/or use of the Program is restricted in
+certain countries either by patents or by copyrighted interfaces, the
+original copyright holder who places the Program under this License
+may add an explicit geographical distribution limitation excluding
+those countries, so that distribution is permitted only in or among
+countries not thus excluded.  In such case, this License incorporates
+the limitation as if written in the body of this License.
+
+  9. The Free Software Foundation may publish revised and/or new versions
+of the General Public License from time to time.  Such new versions will
+be similar in spirit to the present version, but may differ in detail to
+address new problems or concerns.
+
+Each version is given a distinguishing version number.  If the Program
+specifies a version number of this License which applies to it and &quot;any
+later version&quot;, you have the option of following the terms and conditions
+either of that version or of any later version published by the Free
+Software Foundation.  If the Program does not specify a version number of
+this License, you may choose any version ever published by the Free Software
+Foundation.
+
+  10. If you wish to incorporate parts of the Program into other free
+programs whose distribution conditions are different, write to the author
+to ask for permission.  For software which is copyrighted by the Free
+Software Foundation, write to the Free Software Foundation; we sometimes
+make exceptions for this.  Our decision will be guided by the two goals
+of preserving the free status of all derivatives of our free software and
+of promoting the sharing and reuse of software generally.
+
+			    NO WARRANTY
+
+  11. BECAUSE THE PROGRAM IS LICENSED FREE OF CHARGE, THERE IS NO WARRANTY
+FOR THE PROGRAM, TO THE EXTENT PERMITTED BY APPLICABLE LAW.  EXCEPT WHEN
+OTHERWISE STATED IN WRITING THE COPYRIGHT HOLDERS AND/OR OTHER PARTIES
+PROVIDE THE PROGRAM &quot;AS IS&quot; WITHOUT WARRANTY OF ANY KIND, EITHER EXPRESSED
+OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.  THE ENTIRE RISK AS
+TO THE QUALITY AND PERFORMANCE OF THE PROGRAM IS WITH YOU.  SHOULD THE
+PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF ALL NECESSARY SERVICING,
+REPAIR OR CORRECTION.
+
+  12. IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING
+WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MAY MODIFY AND/OR
+REDISTRIBUTE THE PROGRAM AS PERMITTED ABOVE, BE LIABLE TO YOU FOR DAMAGES,
+INCLUDING ANY GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING
+OUT OF THE USE OR INABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED
+TO LOSS OF DATA OR DATA BEING RENDERED INACCURATE OR LOSSES SUSTAINED BY
+YOU OR THIRD PARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER
+PROGRAMS), EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGES.
+
+		     END OF TERMS AND CONDITIONS
+
+	Appendix: How to Apply These Terms to Your New Programs
+
+  If you develop a new program, and you want it to be of the greatest
+possible use to the public, the best way to achieve this is to make it
+free software which everyone can redistribute and change under these terms.
+
+  To do so, attach the following notices to the program.  It is safest
+to attach them to the start of each source file to most effectively
+convey the exclusion of warranty; and each file should have at least
+the &quot;copyright&quot; line and a pointer to where the full notice is found.
+
+    Copyright (C) 19yy  
+
+    This program is free software; you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation; either version 2 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+
+Also add information on how to contact you by electronic and paper mail.
+
+If the program is interactive, make it output a short notice like this
+when it starts in an interactive mode:
+
+    Gnomovision version 69, Copyright (C) 19yy name of author
+    Gnomovision comes with ABSOLUTELY NO WARRANTY; for details type `show w&#x27;.
+    This is free software, and you are welcome to redistribute it
+    under certain conditions; type `show c&#x27; for details.
+
+The hypothetical commands `show w&#x27; and `show c&#x27; should show the appropriate
+parts of the General Public License.  Of course, the commands you use may
+be called something other than `show w&#x27; and `show c&#x27;; they could even be
+mouse-clicks or menu items--whatever suits your program.
+
+You should also get your employer (if you work as a programmer) or your
+school, if any, to sign a &quot;copyright disclaimer&quot; for the program, if
+necessary.  Here is a sample; alter the names:
+
+  Yoyodyne, Inc., hereby disclaims all copyright interest in the program
+  `Gnomovision&#x27; (which makes passes at compilers) written by James Hacker.
+
+  , 1 April 1989
+  Ty Coon, President of Vice
+
+This General Public License does not permit incorporating your program into
+proprietary programs.  If your program is a subroutine library, you may
+consider it more useful to permit linking proprietary applications with the
+library.  If this is what you want to do, use the GNU Library General
+Public License instead of this License.</pre>
+    <div class="row"><button class="btn primary" id="btnLicenceClose" type="button" data-i18n="close">關閉</button></div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ================= i18n ================= */
+var LANG = "zh";
+var I18N = {
+  zh: {
+    title:"超任 Doctor 轉換", dropBig:"拖入超任 ROM，或者撳呢度揀檔案",
+    dropSub:"支援 .sfc / .smc / .fig / .078 等格式，自動偵測 HiROM / LoROM 同 copier header。檔案只會喺你部機嘅瀏覽器入面處理，唔會上傳。",
+    infoLegend:"ROM 資料", noFile:"未揀檔案。", ovMap:"Bank 類型", ovHdr:"Copier header", ovInt:"Interleaved",
+    auto:"自動偵測", auto2:"自動偵測", auto3:"自動偵測", noHdr:"冇", yes:"係", no:"唔係",
+    optLegend:"轉換選項", crack:"Copy protection crack",
+    crackD:"移除 SRAM 大小偵測等保護碼（uCON64 -k pattern）",
+    region:"Region fix", regionD:"移除 PAL/NTSC 地區保護碼，按 ROM 地區自動揀方向（uCON64 -f）",
+    slow:"SlowROM fix", slowD:"FastROM 遊戲改用 SlowROM 時序（uCON64 -l）",
+    chk:"修正 internal checksum", chkD:"Patch 之後重新計算 checksum 同 inverse checksum（uCON64 -chk）",
+    splitSize:"斬件大小", split4:"4 Mbit（每碟 2 份）", split8:"8 Mbit（uCON64 原裝）", split0:"唔斬件",
+    splitNote:"Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇。uCON64 原裝斬件係 8 Mbit 一份；4 Mbit 一份就啱啱好一隻 1.44MB 碟放兩份。",
+    dlZip:"轉換並下載 ZIP", dlImg:"轉換並下載 Floppy IMG",
+    foot1:"轉換邏輯移植自 uCON64 2.2.2（GPL v2 或之後版本），pattern 資料同樣來自 uCON64。",
+    foot2:"同 Nintendo、Bung 及 uCON64 團隊冇任何關係。只供研究同個人備份用途，唔可以作商業用途。",
+    licence:"GPL 授權條文", disclaimerBtn:"免責聲明", licenceTitle:"GPL 授權條文",
+    licenceIntro:"本頁轉換邏輯移植自 uCON64 2.2.2（src/console/snes.c、src/misc/misc.c 及 pattern 檔案），原作者 NoisyB、dbjh、John Weidman、JohnDie。本頁以 GNU General Public License v2 或之後版本發佈，完整條文如下：",
+    close:"關閉",
+    fFile:"檔案", fSize:"大小", fCopier:"Copier header", fMap:"Bank 類型", fInter:"Interleaved",
+    fName:"Internal 名稱", fMapType:"Map type", fRomType:"ROM type", fCountry:"地區", fSram:"SRAM",
+    fSpeed:"ROM 速度", fChk:"Internal checksum", fCalc:"計算 checksum", fInternalSize:"Internal 大小",
+    none:"冇", bytes:"bytes", match:"吻合", deviate:"唔吻合",
+    ready:"就緒。拖入 ROM 開始。", loaded:"已載入", detected:"偵測結果",
+    converting:"轉換緊…", done:"完成", parts:"份檔案", disks:"隻碟",
+    crackFound:"Copy protection：搵到 %n 個 pattern", regionFound:"Region fix（%d）：搵到 %n 個 pattern",
+    slowFound:"SlowROM fix：搵到 %n 個 pattern", chkFixed:"Checksum 已修正：%s",
+    chkKept:"Checksum 冇改", deint:"已 de-interleave", padded:"HiROM 已 pad 到 %n Mbit",
+    errSmall:"檔案太細，唔似超任 ROM", errHiSize:"HiROM 大小 %n Mbit，呢個大小嘅轉換未有驗證，唔敢亂轉",
+    errHiBig:"普通 HiROM 大過 32 Mbit，轉換未實作", errLoBig:"LoROM 大過 32 Mbit，轉唔到",
+    errTooMany:"斬件會多過 16 份，超出 Doctor 上限", errGeneric:"轉換失敗：%s",
+    warnScore:"偵測信心低（score %n），請核對 Bank 類型同 header 設定",
+    warnChk:"Internal checksum 同計算唔吻合，個 dump 可能有問題或者偵測錯咗",
+    outZip:"ZIP（斬件檔案）", outImg:"Floppy IMG", download:"下載",
+    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL",
+    singleNote:"單一檔案（未斬件）；HiROM 要斬件先入到 Doctor，經 parallel port 傳送就唔使"
+  },
+  en: {
+    title:"SNES Doctor Converter", dropBig:"Drop a SNES ROM here, or click to choose a file",
+    dropSub:"Supports .sfc / .smc / .fig / .078 and more. HiROM / LoROM and copier header are auto-detected. Files are processed locally in your browser and never uploaded.",
+    infoLegend:"ROM info", noFile:"No file selected.", ovMap:"Bank type", ovHdr:"Copier header", ovInt:"Interleaved",
+    auto:"Auto-detect", auto2:"Auto-detect", auto3:"Auto-detect", noHdr:"None", yes:"Yes", no:"No",
+    optLegend:"Conversion options", crack:"Copy protection crack",
+    crackD:"Remove SRAM-size detection and other protection code (uCON64 -k patterns)",
+    region:"Region fix", regionD:"Remove PAL/NTSC region protection; direction follows the ROM region (uCON64 -f)",
+    slow:"SlowROM fix", slowD:"Make a FastROM game use SlowROM timing (uCON64 -l)",
+    chk:"Fix internal checksum", chkD:"Recalculate checksum and inverse checksum after patching (uCON64 -chk)",
+    splitSize:"Split part size", split4:"4 Mbit (2 per disk)", split8:"8 Mbit (uCON64 original)", split0:"No split",
+    splitNote:"In Doctor (GD3) format only the first part carries the 512-byte header. uCON64 splits into 8 Mbit parts; 4 Mbit parts fit two to a 1.44MB floppy.",
+    dlZip:"Convert & download ZIP", dlImg:"Convert & download floppy IMG",
+    foot1:"Conversion logic ported from uCON64 2.2.2 (GPL v2 or later); pattern data also from uCON64.",
+    foot2:"No affiliation with Nintendo, Bung or the uCON64 team. For research and personal backup only; no commercial use.",
+    licence:"GPL licence", disclaimerBtn:"Disclaimer", licenceTitle:"GPL licence",
+    licenceIntro:"The conversion logic on this page is ported from uCON64 2.2.2 (src/console/snes.c, src/misc/misc.c and the pattern files), by NoisyB, dbjh, John Weidman and JohnDie. This page is released under the GNU General Public License v2 or later; the full text follows:",
+    close:"Close",
+    fFile:"File", fSize:"Size", fCopier:"Copier header", fMap:"Bank type", fInter:"Interleaved",
+    fName:"Internal name", fMapType:"Map type", fRomType:"ROM type", fCountry:"Country", fSram:"SRAM",
+    fSpeed:"ROM speed", fChk:"Internal checksum", fCalc:"Calculated checksum", fInternalSize:"Internal size",
+    none:"None", bytes:"bytes", match:"matches", deviate:"deviates",
+    ready:"Ready. Drop a ROM to start.", loaded:"Loaded", detected:"Detected",
+    converting:"Converting…", done:"Done", parts:"part(s)", disks:"disk(s)",
+    crackFound:"Copy protection: found %n pattern(s)", regionFound:"Region fix (%d): found %n pattern(s)",
+    slowFound:"SlowROM fix: found %n pattern(s)", chkFixed:"Checksum fixed: %s",
+    chkKept:"Checksum left unchanged", deint:"De-interleaved", padded:"HiROM padded to %n Mbit",
+    errSmall:"File too small to be a SNES ROM", errHiSize:"HiROM size is %n Mbit; conversion for this size is not verified, refusing to guess",
+    errHiBig:"Normal HiROM larger than 32 Mbit; conversion not implemented", errLoBig:"LoROM larger than 32 Mbit; cannot convert",
+    errTooMany:"Splitting would produce more than 16 parts, beyond the Doctor limit", errGeneric:"Conversion failed: %s",
+    warnScore:"Low detection confidence (score %n); please check bank type and header settings",
+    warnChk:"Internal checksum does not match the calculated one; the dump may be bad or detection wrong",
+    outZip:"ZIP (split parts)", outImg:"Floppy IMG", download:"Download",
+    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL",
+    singleNote:"Single unsplit file; a HiROM must be split for the Doctor unless transferred over a parallel port"
+  }
+};
+function t(key, a, b){
+  var s = (I18N[LANG] && I18N[LANG][key]) || I18N.zh[key] || key;
+  if (a !== undefined) s = s.replace("%d", a).replace("%s", a);
+  if (b !== undefined) s = s.replace("%n", b);
+  else if (a !== undefined) s = s.replace("%n", a);
+  return s;
+}
+function applyLang(){
+  document.documentElement.lang = LANG === "zh" ? "zh-Hant" : "en";
+  document.title = t("title");
+  var els = document.querySelectorAll("[data-i18n]");
+  for (var i = 0; i < els.length; i++) els[i].textContent = t(els[i].getAttribute("data-i18n"));
+  document.getElementById("langBtn").textContent = LANG === "zh" ? "EN" : "中文";
+}
+
+/* ================= CRC32 ================= */
+var CRC_TABLE = null;
+function crc32(bytes){
+  if (!CRC_TABLE){
+    CRC_TABLE = new Uint32Array(256);
+    for (var n = 0; n < 256; n++){
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC_TABLE[n] = c >>> 0;
+    }
+  }
+  var crc = 0xFFFFFFFF;
+  for (var i = 0; i < bytes.length; i++)
+    crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+/* ================= pattern engine (uCON64 change_mem) =================
+   Search spec: space-separated tokens; "**" = wildcard, "8f,9f" = byte set,
+   otherwise a hex byte. Replacement is written at (end of match + offset),
+   exactly like uCON64's change_mem2(). */
+function P(search, replace, offset){
+  var toks = search.split(" "), s = [];
+  for (var i = 0; i < toks.length; i++){
+    var tok = toks[i];
+    if (tok === "**") s.push(null);
+    else if (tok.indexOf(",") >= 0) s.push(tok.split(",").map(function(x){ return parseInt(x, 16); }));
+    else s.push(parseInt(tok, 16));
+  }
+  return { s: s, r: replace.split(" ").map(function(x){ return parseInt(x, 16); }), o: offset || 0 };
+}
+function applyPattern(buf, pat){
+  var s = pat.s, n = s.length, count = 0, i, j, ok, b;
+  for (i = 0; i + n <= buf.length; i++){
+    ok = true;
+    for (j = 0; j < n; j++){
+      if (s[j] === null) continue;
+      b = buf[i + j];
+      if (typeof s[j] === "number"){ if (b !== s[j]){ ok = false; break; } }
+      else if (s[j].indexOf(b) < 0){ ok = false; break; }
+    }
+    if (!ok) continue;
+    var at = i + n - 1 + pat.o;
+    if (at < 0 || at + pat.r.length > buf.length) continue;
+    for (j = 0; j < pat.r.length; j++) buf[at + j] = pat.r[j];
+    count++;
+    i += n - 1; /* uCON64 resumes scanning after the matched sequence */
+  }
+  return count;
+}
+function applyPatterns(buf, pats){
+  var total = 0;
+  for (var i = 0; i < pats.length; i++) total += applyPattern(buf, pats[i]);
+  return total;
+}
+
+/* Copy-protection patterns: uCON64 snes_k() built-ins, in original order,
+   preceded by the one active line of the shipped snescopy.txt. */
+function crackPatterns(sramSize){
+  var pats = [ P("31 02 0c 01", "07", 0) ];
+  if (sramSize === 8 * 1024){
+    pats.push(P("8f,9f ** ** 70 cf,df ** ** 70 d0", "ea ea"));
+    pats.push(P("8f,9f ** ** 70 cf,df ** ** 70 f0", "80"));
+    pats.push(P("8f,9f ** ** 30,31,32,33 cf,df ** ** 30,31,32,33 f0", "80"));
+  } else {
+    pats.push(P("8f,9f ** ** 70 cf,df ** ** 70 d0", "80"));
+    pats.push(P("8f,9f ** ** 70 cf,df ** ** 70 f0", "ea ea"));
+    pats.push(P("8f,9f ** ** 30,31,32,33 cf,df ** ** 30,31,32,33 f0", "ea ea"));
+  }
+  pats.push(P("8f ** ** 77 e2 ** af ** ** 77 c9 ** f0", "80"));
+  pats.push(P("8f,9f 57,59 60,68 30,31,32,33 cf,df 57,59 60 30,31,32,33 d0", "ea ea"));
+  pats.push(P("8f,9f ** ** 30,31,32,33 cf,df ** ** 30,31,32,33 d0", "80"));
+  pats.push(P("8f,af ** ** b0 cf ** ** b1 d0", "ea ea"));
+  pats.push(P("8f,9f ** ** 30,31,32,33 af ** ** 30,31,32,33 c9 ** ** d0", "80"));
+  pats.push(P("a9 00 00 a2 fe 1f df 00 00 70 d0", "ea ea"));
+  pats.push(P("8f ** ** 70 af ** ** 70 c9 ** ** d0", "80"));
+  pats.push(P("af,bf ** ** 30,31,32,33 cf,df ** ** 30,31,32,33 f0", "80"));
+  pats.push(P("af,bf ** 80 00 cf,df ** 80 40 f0", "80"));
+  pats.push(P("af,bf ** ff 80,c0 cf,df ** ff 40 f0", "80"));
+  pats.push(P("5c 7f d0 83 18 fb 78 c2 30", "ea ea ea ea ea ea ea ea ea", -8));
+  pats.push(P("4b 4f 4e 47 00 f8 f7", "f8"));
+  pats.push(P("26 38 e9 48 12 c9 af 71 f0", "80"));
+  pats.push(P("a0 5c 2f 77 32 e9 c7 04 f0", "80"));
+  pats.push(P("22 08 5c 10 b0 28", "ea ea ea ea ea ea", -5));
+  pats.push(P("da e2 30 c9 01 f0 18 c9 02", "09 f0 18 c9 07", -4));
+  pats.push(P("29 ff 00 c9 07 00 90 16", "00", -3));
+  pats.push(P("ca 10 f8 38 ef 1a 80 81 8d", "9c"));
+  pats.push(P("81 ca 10 f8 cf 39 80 87 f0", "80"));
+  pats.push(P("84 26 ad 39 b5 d0 1a", "ea ea", -1));
+  pats.push(P("10 f8 38 ef ef ff c1", "ea a9 00 00", -3));
+  pats.push(P("10 f8 38 ef f2 fd c3 f0", "ea a9 00 00 80", -4));
+  pats.push(P("c2 30 ad fc 1f c9 50 44 d0", "4c d1 80", -6));
+  pats.push(P("a9 c3 80 dd ff ff f0 6c", "f0 cc ff ff 80 7d", -5));
+  pats.push(P("d0 f4 ab cf ae ff 00 d0 01", "00"));
+  return pats;
+}
+/* Region patterns: uCON64 snes_fix_pal_protection() / snes_fix_ntsc_protection().
+   In the C source the wildcard byte is 0x01 and the set-escape byte is 0x02. */
+var PAL_PATTERNS = [
+  P("ad 3f 21 89 10 d0", "80"),
+  P("ad 3f 21 89 10 f0", "ea ea"),
+  P("ad 3f 21 29 10 00 d0", "80"),
+  P("ad 3f 21 89 10 00 d0", "a9 10 00", -6),
+  P("ad 3f 21 89 10 c2 ** f0", "ea ea"),
+  P("ad 3f 21 29 10 cf bd ff ** f0", "80"),
+  P("af 3f 21 00 29 10 d0", "80"),
+  P("af 3f 21 00 29 10 00 d0", "ea ea"),
+  P("af 3f 21 00 29 ** c9 ** f0", "80"),
+  P("a2 18 01 bd 27 20 89 10 00 f0 01", "ea ea", -1)
+];
+var NTSC_PATTERNS = [
+  P("3f 21 29,89 10 f0", "80"),
+  P("ad 3f 21 29 10 d0", "ea ea"),
+  P("ad 3f 21 89 10 d0", "ea ea"),
+  P("3f 21 29,89 10 00 f0", "80"),
+  P("3f 21 29,89 10 00 d0", "ea ea"),
+  P("3f 21 89 10 c2 ** f0", "80"),
+  P("3f 21 89 10 c2 ** d0", "ea ea"),
+  P("3f 21 29,89 10 c9 10 f0", "80"),
+  P("ad 3f 21 29 10 c9 00 f0", "ea ea"),
+  P("ad 3f 21 29 10 c9 00 d0", "80"),
+  P("ad 3f 21 29 10 c9 10 d0", "ea ea"),
+  P("3f 21 29 10 cf ** ** 80 f0", "80"),
+  P("ad 3f 21 8d ** ** 29 10 8d", "00", -1),
+  P("3f 21 00 29,89 10 f0", "80"),
+  P("af 3f 21 00 29,89 10 d0", "ea ea"),
+  P("af 3f 21 00 29,89 10 00 f0", "80"),
+  P("af 3f 21 00 29 ** c9 ** f0", "80"),
+  P("af 3f 21 00 29 10 80 2d 00 1b", "00", -4),
+  P("3f 21 00 89 10 c2 ** f0", "80"),
+  P("af 3f 21 00 ** ** 29 10 00 d0", "ea ea"),
+  P("3f 21 c2 ** 29 10 00 f0", "80"),
+  P("3f 21 c2 ** 29 10 00 d0", "ea ea"),
+  P("af 3f 21 ea 89 10 00 d0", "a9 00 00", -7),
+  P("a2 18 01 bd 27 20 89 10 00 d0 01", "ea ea", -1),
+  P("29 10 00 a2 00 00 c9 10 00 d0", "80")
+];
+/* SlowROM patterns: uCON64 snes_l(), order matters. */
+var SLOW_PATTERNS = [
+  P("8c,8d,8e,8f 0d 42", "9c", -2),
+  P("01 0d 42", "00", -2),
+  P("a9 01 85 0d", "00", -2),
+  P("a2 01 86 0d", "00", -2),
+  P("a0 01 84 0d", "00", -2),
+  P("a9,a2 01 8d,8e 0d 42", "00", -3),
+  P("a9 01 00 8d 0d 42", "00", -4),
+  P("a9 01 8f 0d 42 00", "00", -4)
+];
+</script>
+<script>
+"use strict";
+/* ================= SNES detection (ported from uCON64 snes.c) ================= */
+var MBIT = 131072, HDR_START = 0x7FB0, HIROM_OFF = 0x8000, EROM_OFF = 0x400000;
+var COUNTRIES = ["Japan","U.S.A.","Europe, Oceania, Asia","Sweden","Finland","Denmark",
+  "France","The Netherlands","Spain","Germany, Austria, Switzerland","Italy",
+  "Hong Kong, China","Indonesia","South Korea"];
+function u16(b, o){ return b[o] | (b[o + 1] << 8); }
+function isPrintRange(b, o, len){
+  for (var i = 0; i <= len; i++){ var c = b[o + i]; if (c === undefined || c < 0x20 || c > 0x7E) return false; }
+  return true;
+}
+/* uCON64 check_banktype() */
+function checkBanktype(rom, headerOffset, hiromKnown, headerBase){
+  var score = 0, base = HDR_START + headerOffset, x, y;
+  if (base + 0x4E > rom.length) return 0;
+  if (isPrintRange(rom, base + 2, 4)) score += 1;
+  if (isPrintRange(rom, base + 16, 21)) score += 1;
+  x = rom[base + 37];
+  if ((x & 0x0F) < 4) score += 2;
+  y = rom[base + 38];
+  if (hiromKnown && !(y === 0x34 || y === 0x35))
+    if ((x & 1) === (headerOffset >= headerBase + HIROM_OFF ? 1 : 0)) score += 1;
+  if ((1 << (rom[base + 39] - 7)) <= 64 && rom[base + 39] >= 7) score += 1;
+  if ((1 << rom[base + 40]) <= 256) score += 1;
+  if (rom[base + 41] <= 13) score += 1;
+  if (rom[base + 42] === 0x33) score += 2;
+  else if (isPrintRange(rom, base, 2)) score += 2;
+  if (rom[base + 43] <= 2) score += 2;
+  x = u16(rom, base + 44); y = u16(rom, base + 46);
+  if (x + y === 0xFFFF) score += (x === 0xFFFF || y === 0xFFFF) ? 3 : 4;
+  if (rom[base + 0x4D] & 0x80) score += 3;
+  return score;
+}
+function internalSums(bytes, headerBase, hirom, backupLen){
+  var off = HDR_START + headerBase + hirom + backupLen + 44;
+  if (off + 4 > bytes.length) return -1;
+  return u16(bytes, off) + u16(bytes, off + 2);
+}
+function asciiAt(b, o, len){
+  var s = "";
+  for (var i = 0; i < len; i++) s += String.fromCharCode(b[o + i] || 0);
+  return s;
+}
+/* uCON64 snes_handle_backup_header() + snes_set_hirom() + snes_check_interleaved(),
+   simplified only where uCON64 handles split files / BS / Sufami Turbo dumps. */
+function analyze(bytes, filename, ov){
+  var fsize = bytes.length, headerBase = 0, hirom = 0, backupLen = 0, x = 0, copier = "SMC";
+  if (fsize >= HDR_START + EROM_OFF + 48){
+    headerBase = EROM_OFF; hirom = HIROM_OFF; backupLen = 0;
+    if ((x = internalSums(bytes, headerBase, hirom, backupLen)) !== 0xFFFF){
+      backupLen = 512;
+      if ((x = internalSums(bytes, headerBase, hirom, backupLen)) !== 0xFFFF){
+        hirom = 0;
+        if ((x = internalSums(bytes, headerBase, hirom, backupLen)) !== 0xFFFF){
+          backupLen = 0; x = internalSums(bytes, headerBase, hirom, backupLen);
+        }
+      }
+    }
+  }
+  if (x !== 0xFFFF){
+    headerBase = 0; hirom = 0; backupLen = 0;
+    if ((x = internalSums(bytes, headerBase, hirom, backupLen)) !== 0xFFFF){
+      backupLen = 512;
+      if ((x = internalSums(bytes, headerBase, hirom, backupLen)) !== 0xFFFF){
+        hirom = HIROM_OFF;
+        if ((x = internalSums(bytes, headerBase, hirom, backupLen)) !== 0xFFFF){
+          backupLen = 0; x = internalSums(bytes, headerBase, hirom, backupLen);
+        }
+      }
+    }
+  }
+  var h = bytes;
+  if (h[8] === 0xAA && h[9] === 0xBB && h[10] === 4) copier = "SWC";
+  else if (asciiAt(h, 0, 16) === "GAME DOCTOR SF 3") copier = "GD3";
+  else if (asciiAt(h, 8, 8) === "SUPERUFO") copier = "UFO";
+  else if (asciiAt(h, 8, 8) === "SFCUFOSD") copier = "UFOSD";
+  else if ((h[3] === 0x80 && (((h[4] === 0x77 || h[4] === 0xF7) && h[5] === 0x83) ||
+             (h[4] === 0xDD && (h[5] === 0x82 || h[5] === 0x02)) ||
+             (h[4] === 0xFD && h[5] === 0x82))) ||
+           (h[3] === 0x00 && (((h[4] === 0x77 || h[4] === 0x47) && h[5] === 0x83) ||
+             ((h[4] === 0x00 || h[4] === 0x40) && (h[5] === 0x80 || h[5] === 0x00)) ||
+             (h[4] === 0x11 && h[5] === 0x02)))) copier = "FIG";
+  else if (backupLen === 0 && x === 0xFFFF) copier = "MGD";
+
+  var sizeField = ((h[1] << 8) + h[0]) * 8192 + 512;
+  if (sizeField === fsize) backupLen = 512;
+  else {
+    var surplus = fsize % 32768;
+    if (surplus === 0){ backupLen = 0; copier = "MGD"; }
+    else if (surplus % 512 === 0 && surplus < 15 * 512 && fsize > surplus) backupLen = surplus;
+    else if (copier === "SWC" || copier === "GD3" || copier === "UFO" || copier === "UFOSD") backupLen = 512;
+  }
+  if (ov.hdr !== "auto") backupLen = parseInt(ov.hdr, 10);
+  if (copier === "MGD" && backupLen) copier = "SMC";
+  var nsrt = backupLen > 0 && asciiAt(h, 0x1E8, 4) === "NSRT";
+
+  var rom = bytes.subarray(backupLen);
+  var size = rom.length;
+  if (size < HDR_START + 48) throw { key: "errSmall" };
+
+  /* snes_set_hirom() */
+  var scoreHi = 0, scoreLo = 0, xoff;
+  if (headerBase === EROM_OFF) xoff = EROM_OFF + HIROM_OFF;
+  else { headerBase = 0; xoff = HIROM_OFF; }
+  if (size > HDR_START + HIROM_OFF + 0x4D){
+    scoreHi = checkBanktype(rom, xoff, false, headerBase);
+    scoreLo = checkBanktype(rom, headerBase, false, headerBase);
+  }
+  var score;
+  if (scoreHi > scoreLo){ hirom = HIROM_OFF; score = scoreHi; }
+  else { hirom = 0; score = scoreLo; }
+  var hiromKnown = false;
+  if (ov.map !== "auto"){
+    hirom = ov.map === "hi" ? HIROM_OFF : 0;
+    hiromKnown = true;
+    if (size < HDR_START + HIROM_OFF + 48) hirom = 0;
+  }
+
+  var headerStart = headerBase + HDR_START + hirom;
+  var hdr = parseHeader(rom, headerStart);
+
+  /* snes_check_interleaved() */
+  var interleaved = 0;
+  if (ov.int !== "auto") interleaved = parseInt(ov.int, 10);
+  else if (size >= 65536){
+    var crc = crc32(rom.subarray(0, 512));
+    var notInter = [0xC3194AD7,0x89D09A77,0xD3095AF3,0x9B161D4D,0x6910700A,0x447DF9D5,
+      0x02F401DF,0xF423997A,0xFA83B519,0xF3AA1ECA,0xAAD23842,0x422C95C4,0x7A44BD18,
+      0xF0BF8D7C,0x8E1933D0,0xE2B95725];
+    var isInter = [0x4A70AD38,0x0B34DDAD,0x348B5357,0xC39B8D3A,0x9B4638D0,0x0085B742,
+      0x30CBF83C,0x7039388A,0xDBC88EBF,0x2A4C6A9B,0x65485AFB,0x5EE74558,0x92180571,0x9CA5ED58];
+    var checkMap = true;
+    if (notInter.indexOf(crc) >= 0) checkMap = false;
+    else if (isInter.indexOf(crc) >= 0){ interleaved = 1; hirom = 0; hiromKnown = true; checkMap = false; }
+    else {
+      if (checkBanktype(rom, Math.floor(size / 2), hiromKnown, headerBase) > score){
+        interleaved = 1; hirom = 0; hiromKnown = true; checkMap = false;
+      } else if (size === 24 * MBIT && checkBanktype(rom, 16 * MBIT, hiromKnown, headerBase) > score){
+        interleaved = 1; hirom = 0; hiromKnown = true; checkMap = false;
+      }
+    }
+    if (checkMap && !hirom){
+      if (fsize >= HDR_START + EROM_OFF + 48){
+        if (crc === 0xD7470B37 || crc === 0xA2C5FD29 || crc === 0x83C45607) headerBase = EROM_OFF;
+        else if (crc === 0x9F1D6284 || crc === 0xFE536FC9) headerBase = EROM_OFF;
+      }
+      if ([0x21,0x31,0x35,0x3A].indexOf(hdr.mapType) >= 0) interleaved = 1;
+    }
+    if (interleaved){
+      /* header fields must be read from the de-interleaved image */
+      var de = deinterleave(rom, hirom, hiromKnown, headerBase, copier, backupLen);
+      if (!hiromKnown) hirom = HIROM_OFF;
+      headerStart = headerBase + HDR_START + hirom;
+      hdr = parseHeader(de, headerStart);
+    }
+  }
+
+  var sramSize, sfxSramSize = 0;
+  if ([0x13,0x1A,0x14,0x15].indexOf(hdr.romType) >= 0){
+    sramSize = 32 * 1024;
+    sfxSramSize = hdr.maker === 0x33 ? (hdr.sfxSramSize ? (1 << (hdr.sfxSramSize + 10)) : 0) : 32 * 1024;
+  } else {
+    sramSize = hdr.sramSizeByte ? (1 << (hdr.sramSizeByte + 10)) : 0;
+  }
+  var info = {
+    filename: filename, fsize: fsize, backupLen: backupLen, copier: copier, nsrt: nsrt,
+    rom: rom, size: size, srcHeader: bytes.subarray(0, 512), hirom: !!hirom, hiromKnown: hiromKnown, headerBase: headerBase,
+    headerStart: headerStart, interleaved: interleaved, score: score, hdr: hdr,
+    sramSize: sramSize, sfxSramSize: sfxSramSize
+  };
+  info.calcChecksum = snesChecksum(info, romForChecksum(info));
+  return info;
+}
+function romForChecksum(info){
+  return info.interleaved
+    ? deinterleave(info.rom, info.hirom ? HIROM_OFF : 0, info.hiromKnown, info.headerBase, info.copier, info.backupLen)
+    : info.rom;
+}
+function parseHeader(rom, off){
+  var name = "";
+  for (var i = 0; i < 21; i++){
+    var c = rom[off + 16 + i];
+    name += (c >= 0x20 && c <= 0x7E) ? String.fromCharCode(c) : "·";
+  }
+  return {
+    makerHigh: asciiAt(rom, off, 6), sfxSramSize: rom[off + 13], name: name.replace(/\s+$/, ""),
+    mapType: rom[off + 37], romType: rom[off + 38], romSizeByte: rom[off + 39],
+    sramSizeByte: rom[off + 40], country: rom[off + 41], maker: rom[off + 42],
+    version: rom[off + 43], inverse: u16(rom, off + 44), checksum: u16(rom, off + 46)
+  };
+}
+/* uCON64 snes_chksum() (active version; BS/ST special cases omitted) */
+function snesChecksum(info, rom){
+  var hdr = info.hdr, romSize = rom.length;
+  var internal = (hdr.romSizeByte > 0 && hdr.romSizeByte <= 13)
+    ? (1 << (hdr.romSizeByte + 10)) : romSize;
+  var diff = (internal - romSize <= romSize) ? internal - romSize : 0;
+  var iEnd = ((hdr.romType === 0xF5 && hdr.mapType === 0x3A && romSize === 24 * MBIT) ||
+              hdr.romType === 0xF9 || internal <= romSize)
+    ? romSize
+    : romSize - ((diff % (6 * MBIT)) ? diff : diff / 3);
+  var sum = 0, i;
+  for (i = 0; i < iEnd; i++) sum = (sum + rom[i]) & 0xFFFF;
+  if (hdr.romType === 0xF5 && hdr.mapType === 0x3A && romSize === 24 * MBIT) sum = (sum * 2) & 0xFFFF;
+  else if (iEnd < romSize){
+    var factor = (diff % (6 * MBIT) === 0) ? 4 : (diff >= internal / 4 ? 2 : 1), sum2 = 0;
+    for (i = iEnd; i < romSize; i++) sum2 = (sum2 + rom[i]) & 0xFFFF;
+    sum = (sum + sum2 * factor) & 0xFFFF;
+  }
+  return sum;
+}
+/* uCON64 snes_deinterleave() (interleaved format 1) */
+function deinterleave(rom, hirom, hiromKnown, headerBase, copier, backupLen){
+  var size = rom.length, nblocks = size >> 16, blocks = [], i, blocksset = false;
+  if (!hiromKnown) hirom = HIROM_OFF;
+  if (copier === "GD3" || backupLen === 0){
+    if (hirom && size === 24 * MBIT){
+      for (i = 0; i < nblocks; i++){
+        blocks[i * 2] = i + ((i < (16 * MBIT >> 16) ? 16 : 4) * (MBIT >> 15));
+        blocks[i * 2 + 1] = i;
+      }
+      blocksset = true;
+    } else if (headerBase === EROM_OFF){
+      var size2 = size - 32 * MBIT, j = 32 * MBIT >> 16;
+      for (i = 0; i < j; i++){
+        blocks[i * 2] = i + j + (size2 >> 15);
+        blocks[i * 2 + 1] = i + (size2 >> 15);
+      }
+      j = size2 >> 16;
+      for (; i < j + (32 * MBIT >> 16); i++){
+        blocks[i * 2] = i + j - (32 * MBIT >> 16);
+        blocks[i * 2 + 1] = i - (32 * MBIT >> 16);
+      }
+      blocksset = true;
+    }
+  }
+  if (!blocksset)
+    for (i = 0; i < nblocks; i++){ blocks[i * 2] = i + nblocks; blocks[i * 2 + 1] = i; }
+  var out = new Uint8Array(size);
+  out.set(rom.subarray(nblocks * 2 * 0x8000));
+  for (i = 0; i < nblocks * 2; i++)
+    out.set(rom.subarray(blocks[i] * 0x8000, blocks[i] * 0x8000 + 0x8000), i * 0x8000);
+  return out;
+}
+</script>
+<script>
+"use strict";
+/* ================= GD3 conversion (uCON64 snes_convert_to_gd) ================= */
+var GD_MAPS_HI = {
+  8:  [0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20, 0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20, 0x22,0x22,0x22,0x22,0x22,0x22,0x22,0x22],
+  16: [0x20,0x21,0x20,0x21,0x20,0x21,0x20,0x21, 0x20,0x21,0x20,0x21,0x20,0x21,0x20,0x21, 0x22,0x23,0x22,0x23,0x22,0x23,0x22,0x23],
+  24: [0x20,0x21,0x22,0x00,0x20,0x21,0x22,0x00, 0x20,0x21,0x22,0x00,0x20,0x21,0x22,0x00, 0x24,0x25,0x23,0x00,0x24,0x25,0x23,0x00],
+  32: [0x20,0x21,0x22,0x23,0x20,0x21,0x22,0x23, 0x20,0x21,0x22,0x23,0x20,0x21,0x22,0x23, 0x24,0x25,0x26,0x27,0x24,0x25,0x26,0x27],
+  40: [0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20, 0x22,0x23,0x24,0x25,0x22,0x23,0x24,0x25, 0x21,0x21,0x21,0x21,0x26,0x27,0x28,0x29],
+  48: [0x20,0x21,0x20,0x21,0x20,0x21,0x20,0x21, 0x24,0x25,0x26,0x27,0x24,0x25,0x26,0x27, 0x22,0x23,0x22,0x23,0x28,0x29,0x2A,0x2B],
+  64: [0x20,0x21,0x22,0x23,0x20,0x21,0x22,0x23, 0x28,0x29,0x2A,0x2B,0x28,0x29,0x2A,0x2B, 0x24,0x25,0x26,0x27,0x2C,0x2D,0x2E,0x2F]
+};
+var GD_MAPS_LO = {
+  4:  [0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20, 0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20, 0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20],
+  8:  [0x20,0x21,0x20,0x21,0x20,0x21,0x20,0x21, 0x20,0x21,0x20,0x21,0x20,0x21,0x20,0x21, 0x20,0x21,0x20,0x21,0x20,0x21,0x20,0x21],
+  16: [0x20,0x21,0x22,0x23,0x20,0x21,0x22,0x23, 0x20,0x21,0x22,0x23,0x20,0x21,0x22,0x23, 0x20,0x21,0x22,0x23,0x20,0x21,0x22,0x23],
+  32: [0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27, 0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27, 0x24,0x25,0x26,0x27,0x24,0x25,0x26,0x27],
+  64: [0x28,0x29,0x2A,0x2B,0x2C,0x2D,0x2E,0x2F, 0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27, 0x2C,0x2D,0x2E,0x2F,0x24,0x25,0x26,0x27]
+};
+/* uCON64 snes_set_gd3_header(); NSRT block of a source header is preserved
+   like reset_header() does. */
+function gd3Header(info, total4Mbparts, srcHeader){
+  var header = new Uint8Array(512);
+  if (info.nsrt && srcHeader){
+    header.set(srcHeader.subarray(0x1D0, 0x1F0), 0x1D0);
+    header[0x1EC] = 22;
+    var sum = -1, i; /* uCON64 set_nsrt_checksum() */
+    for (i = 0x1D0; i <= 0x1ED; i++) sum += header[i];
+    header[0x1EE] = sum & 0xFF; header[0x1EF] = (~sum) & 0xFF;
+  }
+  var magic = "GAME DOCTOR SF 3";
+  for (var m = 0; m < 16; m++) header[m] = magic.charCodeAt(m);
+  header[0x10] = info.sramSize === 8192 ? 0x81 : info.sramSize === 2048 ? 0x82 : 0x80;
+  var map;
+  if (info.hirom){
+    map = total4Mbparts <= 2 ? GD_MAPS_HI[8] : total4Mbparts <= 4 ? GD_MAPS_HI[16] :
+          total4Mbparts <= 6 ? GD_MAPS_HI[24] : total4Mbparts <= 8 ? GD_MAPS_HI[32] :
+          total4Mbparts <= 10 ? GD_MAPS_HI[40] : total4Mbparts <= 12 ? GD_MAPS_HI[48] : GD_MAPS_HI[64];
+    header.set(map, 0x11);
+    if (info.sramSize){
+      var isTop = info.hdr.makerHigh.substring(0, 5) === "AFATV";
+      if (info.headerBase === EROM_OFF && info.hdr.maker === 0x33 &&
+          (isTop || info.hdr.makerHigh.substring(0, 5) === "18AE6")){
+        if (isTop){ header[0x17] = 0x40; header[0x18] = 0x40; header[0x23] = 0x40; header[0x24] = 0x40; }
+        header[0x29] = 0x00; header[0x2A] = 0x0F;
+      } else { header[0x29] = 0x0C; header[0x2A] = 0x0C; }
+    }
+  } else {
+    map = total4Mbparts <= 1 ? GD_MAPS_LO[4] : total4Mbparts <= 2 ? GD_MAPS_LO[8] :
+          total4Mbparts <= 4 ? GD_MAPS_LO[16] : total4Mbparts <= 8 ? GD_MAPS_LO[32] : GD_MAPS_LO[64];
+    header.set(map, 0x11);
+    if (info.hdr.romType === 3 || info.hdr.romType === 5 || info.hdr.romType === 0xF6){
+      header[0x14] = 0x60; header[0x1C] = 0x60;
+    }
+    if (info.sramSize){ header[0x24] = 0x40; header[0x28] = 0x40; }
+  }
+  return header;
+}
+function intBlocks(src, srcOff, dst, iplOff, iphOff, nblocks){
+  for (var i = 0; i < nblocks; i++){
+    dst.set(src.subarray(srcOff + i * 0x10000, srcOff + i * 0x10000 + 0x8000), iplOff + i * 0x8000);
+    dst.set(src.subarray(srcOff + i * 0x10000 + 0x8000, srcOff + i * 0x10000 + 0x10000), iphOff + i * 0x8000);
+  }
+}
+function mirror(buf, start, dataEnd, mirrorEnd){
+  var datasize = dataEnd - start, totsize = mirrorEnd - start;
+  if (datasize >= totsize) return;
+  var nchunks = Math.floor(totsize / datasize) - 1, surplus = totsize % datasize;
+  while (nchunks-- > 0){ buf.set(buf.subarray(start, start + datasize), dataEnd); dataEnd += datasize; }
+  if (surplus > 0) buf.set(buf.subarray(start, start + (mirrorEnd - dataEnd)), dataEnd);
+}
+/* Returns {data, newsize, total4Mbparts, paddedTo} — uCON64 snes_convert_to_gd() body. */
+function gdConvertData(info, rom, log){
+  var size = rom.length;
+  var n4 = Math.floor(size / (4 * MBIT)), surplus = size % (4 * MBIT);
+  var total4 = n4 + (surplus > 0 ? 1 : 0);
+  if (!info.hirom){
+    if (total4 > 8 && info.headerBase !== EROM_OFF) throw { key: "errLoBig" };
+    return { data: rom, newsize: size, total4Mbparts: total4 };
+  }
+  if (!((size >= 2 * MBIT && total4 <= 8) || total4 === 10 || total4 === 12 || total4 === 16))
+    throw { key: "errHiSize", arg: (size / MBIT).toFixed(5).replace(/0+$/, "").replace(/\.$/, "") };
+  if (total4 > 8 && info.headerBase !== EROM_OFF) throw { key: "errHiBig" };
+  if (total4 === 5) total4 = 6;       /* 20 Mbit HiROMs padded to 24 Mbit */
+  else if (total4 === 7) total4 = 8;  /* 28 Mbit HiROMs padded to 32 Mbit */
+  var newsize = n4 ? 4 * total4 * MBIT : Math.ceil(size / MBIT) * MBIT;
+  if (newsize > size) log.push({ msg: t("padded", newsize / MBIT) });
+  var pad = (total4 === 3 || total4 === 6 || total4 === 12) ? (newsize - size) / 2 : 0;
+  var src = new Uint8Array(newsize); src.set(rom);
+  var dst = new Uint8Array(newsize);
+  if (info.headerBase === EROM_OFF){
+    var size2 = newsize - 32 * MBIT;
+    intBlocks(src, 0, dst, size2 + 16 * MBIT, size2, 32 * MBIT / 0x10000);
+    intBlocks(src, 32 * MBIT, dst, size2 / 2, 0, size2 / 0x10000);
+    if (pad > 0){ mirror(dst, 0, 4 * MBIT, 8 * MBIT); mirror(dst, 8 * MBIT, 12 * MBIT, 16 * MBIT); }
+  } else if (total4 === 6){
+    intBlocks(src, 0, dst, 16 * MBIT, 0, 16 * MBIT / 0x10000);
+    intBlocks(src, 16 * MBIT, dst, 12 * MBIT, 8 * MBIT, Math.floor((size - 16 * MBIT) / 0x10000));
+    if (pad > 0){ mirror(dst, 8 * MBIT, 10 * MBIT, 12 * MBIT); mirror(dst, 12 * MBIT, 14 * MBIT, 16 * MBIT); }
+  } else {
+    var n = newsize / 2;
+    intBlocks(src, 0, dst, n, 0, newsize / 0x10000);
+    if (pad > 0){
+      var half4 = Math.floor(size / 2) & ~(4 * MBIT - 1);
+      var half1 = (Math.floor(size / 2) + MBIT - 1) & ~(MBIT - 1);
+      mirror(dst, half4, half1, n);
+      mirror(dst, n + half4, n + half1, newsize);
+    }
+  }
+  return { data: dst, newsize: newsize, total4Mbparts: total4 };
+}
+/* uCON64 gd_make_name() (without the optional -id modes) */
+function gdBaseName(filename, newsize){
+  var base = filename.split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
+  var mbit = Math.floor(newsize / MBIT);
+  var name = ("sf" + mbit + base.substring(0, 3) + "__").substring(0, 7);
+  var cmpLen = newsize < 10 * MBIT ? 3 : 4;
+  if (name.substring(0, cmpLen).toLowerCase() === base.substring(0, cmpLen).toLowerCase())
+    name = (base + "___").substring(0, 7);
+  var n = newsize < 10 * MBIT ? 6 : 7;
+  name = name.substring(0, n).toUpperCase();
+  var out = "";
+  for (var i = 0; i < name.length; i++){
+    var c = name[i];
+    out += (i >= 3 && (c === " " || c === ".")) ? "_" :
+           (/[A-Z0-9!#$%&()\-@^_{}~]/.test(c) ? c : "_");
+  }
+  return out;
+}
+function convert(info, opts){
+  var log = [];
+  var rom = new Uint8Array(info.rom); /* work on a copy */
+  if (info.interleaved){
+    rom = deinterleave(rom, info.hirom ? HIROM_OFF : 0, info.hiromKnown,
+                       info.headerBase, info.copier, info.backupLen);
+    log.push({ msg: t("deint") });
+  }
+  if (opts.crack)
+    log.push({ msg: t("crackFound", applyPatterns(rom, crackPatterns(info.sramSize))) });
+  if (opts.region){
+    var ntscGame = info.hdr.country === 0 || info.hdr.country === 1;
+    var n = applyPatterns(rom, ntscGame ? NTSC_PATTERNS : PAL_PATTERNS);
+    log.push({ msg: t("regionFound", ntscGame ? t("regionNtsc") : t("regionPal"), n) });
+  }
+  if (opts.slow)
+    log.push({ msg: t("slowFound", applyPatterns(rom, SLOW_PATTERNS)) });
+  if (opts.chk){
+    var calc = snesChecksum(info, rom);
+    var hs = info.headerStart;
+    /* uCON64 update_chksum(): account for the old checksum bytes */
+    calc = (calc - (rom[hs + 44] + rom[hs + 45] + rom[hs + 46] + rom[hs + 47]) + 2 * 0xFF) & 0xFFFF;
+    var inv = (~calc) & 0xFFFF;
+    rom[hs + 44] = inv & 0xFF; rom[hs + 45] = inv >> 8;
+    rom[hs + 46] = calc & 0xFF; rom[hs + 47] = calc >> 8;
+    log.push({ msg: t("chkFixed", "0x" + ("0000" + calc.toString(16)).slice(-4)) });
+  } else log.push({ msg: t("chkKept") });
+
+  var conv = gdConvertData(info, rom, log);
+  var srcHeader = info.backupLen ? info.srcHeader : null;
+  var header = gd3Header(info, conv.total4Mbparts, srcHeader);
+  var base = gdBaseName(info.filename, conv.newsize);
+
+  var partSize;
+  if (opts.splitMbit === 0) partSize = conv.newsize;
+  else if (opts.splitMbit === 8 && info.hirom && conv.newsize <= 16 * MBIT)
+    partSize = conv.newsize / 2; /* uCON64 snes_split_gd3() HiROM special case */
+  else partSize = opts.splitMbit * MBIT;
+  var nparts = Math.ceil(conv.newsize / partSize);
+  if (nparts > 16) throw { key: "errTooMany" };
+  var parts = [];
+  for (var i = 0; i < nparts; i++){
+    var chunk = conv.data.subarray(i * partSize, Math.min(conv.newsize, (i + 1) * partSize));
+    var data;
+    if (i === 0){ data = new Uint8Array(512 + chunk.length); data.set(header); data.set(chunk, 512); }
+    else data = new Uint8Array(chunk);
+    var name;
+    if (nparts === 1) name = base + ".078";
+    else name = (base.length < 7 ? base + "X" : base) + String.fromCharCode(65 + i) + ".078";
+    parts.push({ name: name, data: data });
+  }
+  if (opts.splitMbit === 0 && info.hirom) log.push({ msg: t("singleNote"), cls: "warn" });
+  return { parts: parts, base: base, log: log, newsize: conv.newsize };
+}
+
+/* ================= ZIP (store, no compression) ================= */
+function makeZip(files){
+  var chunks = [], central = [], offset = 0;
+  var now = new Date();
+  var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+  var dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  files.forEach(function(f){
+    var nameBytes = new TextEncoder().encode(f.name);
+    var crc = crc32(f.data);
+    var lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034B50, true); lh.setUint16(4, 20, true);
+    lh.setUint16(6, 0x0800, true); /* UTF-8 filename flag */
+    lh.setUint16(8, 0, true); lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, f.data.length, true); lh.setUint32(22, f.data.length, true);
+    lh.setUint16(26, nameBytes.length, true); lh.setUint16(28, 0, true);
+    chunks.push(new Uint8Array(lh.buffer), nameBytes, f.data);
+    var ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014B50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+    ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, f.data.length, true); ch.setUint32(24, f.data.length, true);
+    ch.setUint16(28, nameBytes.length, true); ch.setUint32(42, offset, true);
+    central.push(new Uint8Array(ch.buffer), nameBytes);
+    offset += 30 + nameBytes.length + f.data.length;
+  });
+  var centralSize = central.reduce(function(a, c){ return a + c.length; }, 0);
+  var eo = new DataView(new ArrayBuffer(22));
+  eo.setUint32(0, 0x06054B50, true);
+  eo.setUint16(8, files.length, true); eo.setUint16(10, files.length, true);
+  eo.setUint32(12, centralSize, true); eo.setUint32(16, offset, true);
+  var all = chunks.concat(central, [new Uint8Array(eo.buffer)]);
+  var total = all.reduce(function(a, c){ return a + c.length; }, 0);
+  var out = new Uint8Array(total), pos = 0;
+  all.forEach(function(c){ out.set(c, pos); pos += c.length; });
+  return out;
+}
+
+/* ================= 1.44MB FAT12 floppy image =================
+   Geometry matches the supplied template image: 512 B/sector, 1 sector/cluster,
+   1 reserved, 2 FATs of 9 sectors, 224 root entries, 2880 sectors, media F0,
+   18 sectors/track, 2 heads. Usable 1,457,664 bytes. */
+var FLOPPY = { size: 1474560, bps: 512, spc: 1, reserved: 1, nfats: 2, rootEntries: 224,
+               totalSectors: 2880, media: 0xF0, spf: 9, spt: 18, heads: 2 };
+function fat12Set(fat, cluster, value){
+  var off = cluster + (cluster >> 1);
+  if (cluster & 1){ fat[off] = (fat[off] & 0x0F) | ((value << 4) & 0xF0); fat[off + 1] = value >> 4; }
+  else { fat[off] = value & 0xFF; fat[off + 1] = (fat[off + 1] & 0xF0) | ((value >> 8) & 0x0F); }
+}
+function makeFloppy(files){
+  var img = new Uint8Array(FLOPPY.size);
+  /* boot sector, same layout as the template (jump + OEM "NETDRIVE" + BPB) */
+  img[0] = 0xEB; img[1] = 0x3C; img[2] = 0x90;
+  var oem = "NETDRIVE";
+  for (var i = 0; i < 8; i++) img[3 + i] = oem.charCodeAt(i);
+  var dv = new DataView(img.buffer);
+  dv.setUint16(11, FLOPPY.bps, true); img[13] = FLOPPY.spc;
+  dv.setUint16(14, FLOPPY.reserved, true); img[16] = FLOPPY.nfats;
+  dv.setUint16(17, FLOPPY.rootEntries, true); dv.setUint16(19, FLOPPY.totalSectors, true);
+  img[21] = FLOPPY.media; dv.setUint16(22, FLOPPY.spf, true);
+  dv.setUint16(24, FLOPPY.spt, true); dv.setUint16(26, FLOPPY.heads, true);
+
+  var fatOff = FLOPPY.reserved * FLOPPY.bps;
+  var rootOff = (FLOPPY.reserved + FLOPPY.nfats * FLOPPY.spf) * FLOPPY.bps;
+  var dataOff = rootOff + FLOPPY.rootEntries * 32;
+  var clusterSize = FLOPPY.bps * FLOPPY.spc;
+  var fat = new Uint8Array(FLOPPY.spf * FLOPPY.bps);
+  fat[0] = FLOPPY.media; fat[1] = 0xFF; fat[2] = 0xFF;
+
+  var now = new Date();
+  var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+  var dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  var nextCluster = 2, rootPos = rootOff;
+  files.forEach(function(f){
+    var dot = f.name.lastIndexOf(".");
+    var stem = (dot >= 0 ? f.name.substring(0, dot) : f.name).toUpperCase();
+    var ext = (dot >= 0 ? f.name.substring(dot + 1) : "").toUpperCase();
+    var entry = img.subarray(rootPos, rootPos + 32);
+    for (var a = 0; a < 8; a++) entry[a] = a < stem.length ? stem.charCodeAt(a) : 0x20;
+    for (var b = 0; b < 3; b++) entry[8 + b] = b < ext.length ? ext.charCodeAt(b) : 0x20;
+    entry[11] = 0x20; /* archive */
+    var edv = new DataView(img.buffer, rootPos, 32);
+    edv.setUint16(14, dosTime, true); edv.setUint16(16, dosDate, true);
+    edv.setUint16(18, dosDate, true); edv.setUint16(22, dosTime, true); edv.setUint16(24, dosDate, true);
+    var nclusters = Math.max(1, Math.ceil(f.data.length / clusterSize));
+    edv.setUint16(26, nextCluster, true);
+    edv.setUint32(28, f.data.length, true);
+    for (var c = 0; c < nclusters; c++){
+      var cl = nextCluster + c;
+      fat12Set(fat, cl, c === nclusters - 1 ? 0xFFF : cl + 1);
+      var slice = f.data.subarray(c * clusterSize, (c + 1) * clusterSize);
+      img.set(slice, dataOff + (cl - 2) * clusterSize);
+    }
+    nextCluster += nclusters;
+    rootPos += 32;
+  });
+  img.set(fat, fatOff);
+  img.set(fat, fatOff + FLOPPY.spf * FLOPPY.bps);
+  return img;
+}
+/* Pack parts onto 1.44MB disks in order, filling each disk by size. */
+function packFloppies(parts, base){
+  var usable = 1457664, disks = [], cur = [], curSize = 0;
+  parts.forEach(function(p){
+    var need = Math.ceil(p.data.length / 512) * 512;
+    if (cur.length && curSize + need > usable){ disks.push(cur); cur = []; curSize = 0; }
+    cur.push(p); curSize += need;
+  });
+  if (cur.length) disks.push(cur);
+  var stem = (base.length < 7 ? base + "X" : base);
+  return disks.map(function(files, i){
+    var suffix = i < 9 ? String(i + 1) : String.fromCharCode(55 + i); /* 1..9,A.. */
+    return { name: stem + suffix + ".IMG", data: makeFloppy(files), files: files };
+  });
+}
+</script>
+<script>
+"use strict";
+/* ================= UI ================= */
+var state = { bytes: null, filename: "", info: null, urls: [] };
+function $(id){ return document.getElementById(id); }
+function logLine(msg, cls){
+  var el = $("log"), div = document.createElement("div");
+  if (cls) div.className = cls;
+  div.textContent = msg;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+function hex(v, n){ return "0x" + ("00000000" + v.toString(16)).slice(-n); }
+function fmtSize(n){
+  return n.toLocaleString("en-US") + " " + t("bytes") + " (" +
+    (n / MBIT).toFixed(n % MBIT ? 3 : 0).replace(/0+$/, "").replace(/\.$/, "") + " Mbit)";
+}
+function romTypeName(hdr){
+  var base = ["ROM", "ROM + SRAM", "ROM + SRAM + Battery"][(hdr.romType & 7) % 3];
+  if ((hdr.romType & 0x0F) < 3) return base;
+  var chip = {3:"DSP",5:"DSP",0x13:"SRAM + Super FX",0x1A:"Super FX",0x25:"OBC1",
+    0x34:"SA-1",0x35:"SA-1",0x43:"S-DD1",0x45:"S-DD1",0x55:"S-RTC",0xE3:"Game Boy data",
+    0xF3:"C4",0xF6:"Seta DSP",0xF9:"SPC7110 + RTC"}[hdr.romType];
+  if (hdr.romType === 0x14 || hdr.romType === 0x15) chip = hdr.romSizeByte > 10 ? "Super FX 2" : "Super FX";
+  if (hdr.romType === 0xF5) chip = hdr.mapType === 0x30 ? "Seta RISC" : "SPC7110";
+  return base + " + " + (chip || "Unknown");
+}
+function overrides(){
+  return { map: $("ovMap").value, hdr: $("ovHdr").value, int: $("ovInt").value };
+}
+function renderInfo(){
+  var box = $("infoBox"), info = state.info;
+  if (!info){ box.innerHTML = ""; var d = document.createElement("div");
+    d.className = "empty"; d.textContent = t("noFile"); box.appendChild(d); return; }
+  var hdr = info.hdr;
+  var internalMbit = hdr.romSizeByte ? Math.min(128, (1 << hdr.romSizeByte) >> 7) : 0;
+  var rows = [
+    [t("fFile"), info.filename],
+    [t("fSize"), fmtSize(info.size) + (info.backupLen ? " + " + info.backupLen + " header" : "")],
+    [t("fCopier"), info.backupLen ? info.copier + " (" + info.backupLen + " " + t("bytes") + ")" : t("none")],
+    [t("fMap"), (info.hirom ? "HiROM" : "LoROM") + (info.headerBase === EROM_OFF ? " (Extended)" : "")],
+    [t("fInter"), info.interleaved ? t("yes") : t("no")],
+    [t("fName"), hdr.name || "—"],
+    [t("fMapType"), hex(hdr.mapType, 2)],
+    [t("fRomType"), "(" + hdr.romType.toString(16) + ") " + romTypeName(hdr)],
+    [t("fInternalSize"), internalMbit + " Mbit"],
+    [t("fCountry"), COUNTRIES[Math.min(hdr.country, 13)] + " (" + hdr.country + ")"],
+    [t("fSram"), info.sramSize || info.sfxSramSize
+        ? ((info.sfxSramSize || info.sramSize) / 1024) + " kBytes" : t("none")],
+    [t("fSpeed"), (hdr.mapType & 0x10) ? "120 ns (FastROM)" : "200 ns (SlowROM)"],
+    [t("fChk"), hex(hdr.checksum, 4) + " / inverse " + hex(hdr.inverse, 4)],
+    [t("fCalc"), hex(info.calcChecksum, 4) + " (" +
+        (info.calcChecksum === hdr.checksum ? t("match") : t("deviate")) + ")"]
+  ];
+  var table = document.createElement("table"); table.className = "info";
+  rows.forEach(function(r){
+    var tr = document.createElement("tr");
+    var a = document.createElement("td"); a.textContent = r[0];
+    var b = document.createElement("td"); b.textContent = r[1];
+    tr.appendChild(a); tr.appendChild(b); table.appendChild(tr);
+  });
+  box.innerHTML = ""; box.appendChild(table);
+  var ntscGame = hdr.country === 0 || hdr.country === 1;
+  $("regionDir").textContent = "(" + (ntscGame ? t("regionNtsc") : t("regionPal")) + ")";
+}
+function reanalyze(announce){
+  if (!state.bytes) return;
+  try {
+    state.info = analyze(state.bytes, state.filename, overrides());
+    $("btnZip").disabled = false; $("btnImg").disabled = false;
+    if (announce){
+      var i = state.info;
+      logLine(t("detected") + ": " + (i.hirom ? "HiROM" : "LoROM") +
+        (i.headerBase === EROM_OFF ? " Extended" : "") + ", " +
+        (i.backupLen ? i.copier + " header " + i.backupLen : "no header") +
+        (i.interleaved ? ", interleaved" : "") + ", " + fmtSize(i.size));
+      if (i.score < 8) logLine(t("warnScore", i.score), "warn");
+      if (i.calcChecksum !== i.hdr.checksum) logLine(t("warnChk"), "warn");
+    }
+  } catch (e) {
+    state.info = null;
+    $("btnZip").disabled = true; $("btnImg").disabled = true;
+    logLine(t(e.key || "errGeneric", e.arg || e.message || ""), "err");
+  }
+  renderInfo();
+}
+function loadFile(file){
+  if (!file) return;
+  file.arrayBuffer().then(function(buf){
+    state.bytes = new Uint8Array(buf);
+    state.filename = file.name;
+    $("outList").innerHTML = "";
+    logLine(t("loaded") + ": " + file.name + " (" + fmtSize(state.bytes.length) + ")");
+    reanalyze(true);
+  }).catch(function(e){ logLine(t("errGeneric", e.message), "err"); });
+}
+function download(name, data, mime){
+  var blob = new Blob([data], { type: mime || "application/octet-stream" });
+  var url = URL.createObjectURL(blob);
+  state.urls.push(url);
+  var a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  return url;
+}
+function addOutRow(name, size, data, note){
+  var li = document.createElement("li");
+  var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = name;
+  var sz = document.createElement("span"); sz.className = "sz";
+  sz.textContent = fmtSize(size) + (note ? " · " + note : "");
+  var blob = new Blob([data], { type: "application/octet-stream" });
+  var url = URL.createObjectURL(blob); state.urls.push(url);
+  var a = document.createElement("a"); a.className = "dl"; a.href = url;
+  a.download = name; a.textContent = t("download");
+  li.appendChild(nm); li.appendChild(sz); li.appendChild(a);
+  $("outList").appendChild(li);
+}
+function doConvert(kind){
+  if (!state.info) return;
+  var opts = {
+    crack: $("optCrack").checked, region: $("optRegion").checked,
+    slow: $("optSlow").checked, chk: $("optChk").checked,
+    splitMbit: parseInt(document.querySelector("input[name=split]:checked").value, 10)
+  };
+  logLine(t("converting"));
+  try {
+    var res = convert(state.info, opts);
+    res.log.forEach(function(l){ logLine("  " + l.msg, l.cls); });
+    $("outList").innerHTML = "";
+    res.parts.forEach(function(p){ addOutRow(p.name, p.data.length, p.data); });
+    if (kind === "zip"){
+      var zipName = res.base + "_gd3.zip";
+      var zip = makeZip(res.parts);
+      addOutRow(zipName, zip.length, zip, t("outZip"));
+      download(zipName, zip, "application/zip");
+      logLine(t("done") + ": " + res.parts.length + " " + t("parts") + " → " + zipName);
+    } else {
+      var imgs = packFloppies(res.parts, res.base);
+      imgs.forEach(function(im){
+        addOutRow(im.name, im.data.length, im.data,
+          im.files.map(function(f){ return f.name; }).join(", "));
+      });
+      if (imgs.length === 1) download(imgs[0].name, imgs[0].data);
+      else download(res.base + "_floppy.zip", makeZip(imgs), "application/zip");
+      logLine(t("done") + ": " + res.parts.length + " " + t("parts") + " → " +
+              imgs.length + " " + t("disks") + " (1.44MB FAT12 IMG)");
+    }
+  } catch (e) {
+    logLine(t(e.key || "errGeneric", e.arg || e.message || ""), "err");
+  }
+}
+
+var drop = $("drop"), fileInput = $("file");
+drop.addEventListener("click", function(){ fileInput.click(); });
+drop.addEventListener("keydown", function(e){
+  if (e.key === "Enter" || e.key === " "){ e.preventDefault(); fileInput.click(); }
+});
+fileInput.addEventListener("change", function(){ loadFile(fileInput.files[0]); fileInput.value = ""; });
+["dragenter", "dragover"].forEach(function(ev){
+  drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("over"); });
+});
+["dragleave", "drop"].forEach(function(ev){
+  drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("over"); });
+});
+drop.addEventListener("drop", function(e){
+  if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+});
+["ovMap", "ovHdr", "ovInt"].forEach(function(id){
+  $(id).addEventListener("change", function(){ reanalyze(true); });
+});
+$("btnZip").addEventListener("click", function(){ doConvert("zip"); });
+$("btnImg").addEventListener("click", function(){ doConvert("img"); });
+$("langBtn").addEventListener("click", function(){
+  LANG = LANG === "zh" ? "en" : "zh";
+  applyLang(); renderInfo();
+});
+$("btnAgree").addEventListener("click", function(){ $("disclaimerModal").hidden = true; });
+$("btnDisclaimer").addEventListener("click", function(){ $("disclaimerModal").hidden = false; });
+$("btnLicence").addEventListener("click", function(){ $("licenceModal").hidden = false; });
+$("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hidden = true; });
+
+applyLang();
+renderInfo();
+logLine("超任 Doctor 轉換 v1.0 — " + t("ready"));
+$("disclaimerModal").hidden = false;
+</script>
+</body>
+</html>

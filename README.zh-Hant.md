@@ -29,6 +29,7 @@
 - **放屁車** — Android 遊戲，介紹頁喺 https://henry-muse.github.io/fart-car/。Touch screen 俯視 New Rally-X 玩法：每關隨機迷宮，藍車食 6 支黃旗，後面三架紅車追，虛擬方向掣轉向，仲有粒「放屁」掣放煙燻暈敵車。設定有彩虹邊框同 8-bit 音樂開關。喺介紹頁下載 APK（約 713KB，唔使任何權限）。
 - **gdconv** — 獨立網頁 https://henry-muse.github.io/gdconv/，一個研究工具，用公式將 .nes 檔案轉做舊式磁碟格式（唔跟固定 template），包括幾個有 protect 嘅 mapper（1、4、16、23、25、87）嘅自動 patch／trainer 轉換，證明唔到安全嘅遊戲會拒絕，唔亂估。入面有格式說明，仲有試機回報功能，記低邊啲轉換喺真機玩到；自訂註解會寫入 CSV 記錄。全部喺瀏覽器本地運行，檔案由你自己提供，唔會上傳或者儲存。
 - **DCS420 TIFF 轉 DNG** — 獨立網頁 https://henry-muse.github.io/dcs420/，將 Kodak DCS420 相機直出 TIFF 轉做 CFA DNG（GRBG Bayer 馬賽克原封不動保留，相機線性化曲線、EXIF 同縮圖跟埋）。揀一張下載一張 DNG，揀多張自動 zip 埋一份下載。冇任何設定，全部喺瀏覽器本地運行，檔案唔會上傳。由 VintageGadgetHK 呈獻。
+- **sfconv** — 獨立網頁 https://henry-muse.github.io/sfconv/，一個研究工具，將你提供嘅 16-bit 主機遊戲檔案轉做舊式磁碟裝置格式，斬件之餘仲可以打包成 1.44MB floppy IMG。自動偵測記憶體佈局同 copier header，可選 copy protection、region、SlowROM 同 checksum 修復。全部喺瀏覽器本地運行；只可用你合法擁有或者自己 dump 嘅檔案，本站唔提供、唔上傳、唔儲存任何檔案。由 VintageGadgetHK 呈獻。
 
 ## 授權
 
@@ -37,6 +38,7 @@
 - **FLAC 編碼器（`converter/worker/`）** — 嚟自 [Rillke/flac.js](https://github.com/Rillke/flac.js)（FLAC 1.5.0 嘅 Emscripten 版本），FLAC 轉換器用佢嚟編碼。嗰個 project 入面最嚴格嘅授權係 GNU General Public License 第 3 版，完整授權條文喺 `converter/LICENSE-flac.js.md`，source 喺 https://github.com/Rillke/flac.js。`FlacEncoder.js` 只係改咗指向 encoder-only 版本（`wasm/flac.encoder.js`／`wasm/flac.encoder.wasm.png`）。WASM 檔案係用 base64 擺喺 `wasm/flac.encoder.wasm.png` 入面，因為上傳工具只處理到 UTF-8 文字，`FlacEncoder.js` 喺 runtime 會解返做 bytes。
 - **gdconv（`gdconv/index.html`）** — © 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。以下測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 `gdconv/tester-source/`。
 - **gdconv 測試核心（`gdconv/tester-core.js`）** — 改編自 NintendulatorNRS 模擬器（Quietust 原作、NewRisingSun 維護，GPL v2 授權），只保留博士磁碟裝置部分，另加直接磁碟檔案載入器（唔需要 BIOS 檔案）。對應源碼、build script 同 GPL v2 授權全文喺 `gdconv/tester-source/`（見 `gdconv/tester-source/README.md` 同 `gdconv/tester-source/COPYING`）。檔案入面嘅 Emscripten runtime glue 係 Emscripten 授權（MIT 類）。
+- **sfconv（`sfconv/index.html`）** — 轉換邏輯改編自 uCON64（GPL v2 或更新版本），本頁同樣以 GPL v2 或更新版本授權，源碼即係網頁本身。由 VintageGadgetHK 呈獻。
 - **iPad Pro Speaker DSP** — 獨立開關掣（預設關閉，訊號鏈最尾，喺濾波器同 Sound Enhancer 之後），用軟件模擬 iPad Pro 喇叭 DSP：方向感應分頻（直向 320 Hz／橫向 240 Hz）、虛擬低音同響度等化、低頻壓縮加振膜保護、串音消除拉闊音場。仲有自己嘅全螢幕按鈕，轉機身嗰陣唔會覺得古怪。注意：瀏覽器只出立體聲，所以呢個係軟件模擬，唔係四隻硬件喇叭。
 
 ## 點樣用
