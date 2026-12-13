@@ -3,120 +3,220 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
-    <title>DCS420 轉 DNG</title>
+    <title>DCS420 轉 DNG v1.1</title>
     <style>
       :root {
-        color-scheme: light dark;
-        --bg: #f3f3f1;
-        --panel: #ffffff;
-        --panel-2: #ececea;
-        --ink: #1b1b19;
-        --muted: #62625c;
-        --line: #d8d8d2;
-        --accent: #b97e04;
-        --accent-ink: #ffffff;
-        --accent-soft: #fdf3d7;
-        --ok: #1e7d46;
-        --err: #b3261e;
-        --radius: 14px;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #141412;
-          --panel: #1e1e1c;
-          --panel-2: #262624;
-          --ink: #f0efe9;
-          --muted: #a3a29a;
-          --line: #353532;
-          --accent: #f2b705;
-          --accent-ink: #1b1602;
-          --accent-soft: #2c2610;
-          --ok: #4cc38a;
-          --err: #ff8a80;
-        }
+        color-scheme: light;
+        --desktop: #008080;
+        --face: #c0c0c0;
+        --face-light: #dfdfdf;
+        --hilight: #ffffff;
+        --shadow: #808080;
+        --darkshadow: #0a0a0a;
+        --ink: #000000;
+        --muted: #404040;
+        --navy: #000080;
+        --navy2: #1084d0;
+        --ok: #006000;
+        --err: #a00000;
+        --raised: inset -1px -1px var(--darkshadow), inset 1px 1px var(--hilight),
+                  inset -2px -2px var(--shadow), inset 2px 2px var(--face-light);
+        --sunken: inset -1px -1px var(--hilight), inset 1px 1px var(--shadow),
+                  inset -2px -2px var(--face-light), inset 2px 2px var(--darkshadow);
+        --field: inset -1px -1px var(--hilight), inset 1px 1px var(--shadow),
+                 inset -2px -2px var(--face-light), inset 2px 2px var(--darkshadow);
       }
       * { box-sizing: border-box; }
       html, body { margin: 0; padding: 0; }
       body {
-        background: var(--bg);
+        background: var(--desktop);
         color: var(--ink);
-        font-family: "PingFang HK", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
-        line-height: 1.55;
-        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        font-family: Tahoma, "MS Sans Serif", Geneva, Verdana, "PingFang HK", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+        font-size: 14px;
+        line-height: 1.5;
+        padding: 28px 14px calc(72px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         -webkit-text-size-adjust: 100%;
       }
-      main { max-width: 860px; margin: 0 auto; padding: 28px 18px 56px; }
-      h1 { font-size: clamp(26px, 6vw, 38px); line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.01em; font-weight: 800; }
-      h1 .arrow { color: var(--accent); }
-      .sub { color: var(--muted); margin: 0 0 26px; font-size: 16px; max-width: 38em; }
+      /* desktop icons */
+      .desktop-icons { position: fixed; top: 14px; left: 14px; display: grid; gap: 18px; z-index: 0; }
+      .desktop-icons figure { margin: 0; width: 76px; text-align: center; color: #fff; font-size: 12px; }
+      .desktop-icons figcaption { text-shadow: 1px 1px 0 #000; padding: 1px 2px; }
+      .desktop-icons svg { width: 34px; height: 34px; display: block; margin: 0 auto 3px; image-rendering: pixelated; }
+      @media (max-width: 980px) { .desktop-icons { display: none; } }
+
+      main.window {
+        position: relative; z-index: 1;
+        max-width: 780px; margin: 0 auto;
+        background: var(--face);
+        box-shadow: var(--raised);
+        padding: 3px;
+      }
+      main.window.maximized { max-width: none; }
+      .titlebar {
+        display: flex; align-items: center; gap: 6px;
+        background: linear-gradient(90deg, var(--navy), var(--navy2));
+        color: #fff; padding: 3px 3px 3px 8px; min-height: 28px;
+        font-weight: 700; font-size: 14px; letter-spacing: .02em;
+        user-select: none;
+      }
+      .titlebar .ticon { flex: 0 0 auto; width: 16px; height: 16px; }
+      .titlebar .ttitle { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .titlebar .ver { font-weight: 400; }
+      .win-btns { display: flex; gap: 2px; flex: 0 0 auto; }
+      .win-btns button {
+        width: 22px; height: 20px; min-height: 0; padding: 0;
+        font-size: 11px; font-weight: 700; line-height: 1;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .menubar { display: flex; gap: 2px; padding: 3px 4px 1px; }
+      .menubar button {
+        min-height: 0; padding: 3px 9px; font-size: 13px; font-weight: 400;
+        background: transparent; box-shadow: none;
+      }
+      .menubar button:hover { box-shadow: inset -1px -1px var(--shadow), inset 1px 1px var(--hilight); }
+      .menubar u { text-decoration: underline; }
+
+      .window-body { padding: 12px 14px 14px; }
+      .window-body[hidden] { display: none; }
+      h1 { font-size: 20px; line-height: 1.25; margin: 2px 0 4px; font-weight: 700; }
+      .sub { margin: 0 0 14px; font-size: 14px; max-width: 42em; }
 
       .drop {
+        position: relative;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 6px; text-align: center;
-        border: 2px dashed var(--line); border-radius: var(--radius);
-        background: var(--panel);
-        padding: 42px 20px; cursor: pointer; min-height: 190px;
-        transition: border-color .15s ease, background .15s ease;
+        gap: 4px; text-align: center;
+        background: #fff; box-shadow: var(--field);
+        padding: 34px 18px; cursor: pointer; min-height: 168px;
       }
-      .drop:hover, .drop:focus-visible { border-color: var(--accent); outline: none; }
-      .drop.dragging { border-color: var(--accent); background: var(--accent-soft); }
-      .drop svg { width: 44px; height: 44px; color: var(--accent); margin-bottom: 6px; }
-      .drop .big { font-size: 20px; font-weight: 700; }
-      .drop .small { color: var(--muted); font-size: 14px; }
+      .drop:hover .big, .drop:focus-visible .big { text-decoration: underline; }
+      .drop:focus-visible { outline: 1px dotted #000; outline-offset: -6px; }
+      .drop.dragging { background: #ffffe1; }
+      .drop svg { width: 44px; height: 44px; margin-bottom: 4px; image-rendering: pixelated; }
+      .drop .big { font-size: 16px; font-weight: 700; }
+      .drop .small { color: var(--muted); font-size: 13px; }
       .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 
-      .batch-bar {
-        display: none; align-items: center; gap: 12px; flex-wrap: wrap;
-        margin: 22px 0 4px;
-      }
+      .batch-bar { display: none; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0 2px; }
       .batch-bar.show { display: flex; }
-      .batch-bar .count { color: var(--muted); font-size: 14px; margin-right: auto; }
+      .batch-bar .count { font-size: 13px; margin-right: auto; }
       button {
-        font: inherit; cursor: pointer; border-radius: 10px;
-        min-height: 44px; padding: 10px 18px; font-weight: 700;
-        border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+        font: inherit; cursor: pointer; color: var(--ink);
+        background: var(--face); border: 0; border-radius: 0;
+        box-shadow: var(--raised);
+        min-height: 36px; padding: 6px 18px; font-size: 14px;
       }
-      button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-      button:disabled { opacity: .45; cursor: default; }
-      button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      button:active:not(:disabled) {
+        box-shadow: inset -1px -1px var(--hilight), inset 1px 1px var(--darkshadow),
+                    inset -2px -2px var(--face-light), inset 2px 2px var(--shadow);
+        padding: 7px 17px 5px 19px;
+      }
+      button.primary { font-weight: 700; outline: 1px solid #000; outline-offset: -4px; }
+      button:disabled { color: var(--shadow); text-shadow: 1px 1px 0 var(--hilight); cursor: default; }
+      button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 
-      ul.results { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
+      ul.results { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+      ul.results:empty { display: none; }
       li.row {
-        display: flex; gap: 14px; align-items: center;
-        background: var(--panel); border: 1px solid var(--line);
-        border-radius: var(--radius); padding: 12px 14px;
+        display: flex; gap: 12px; align-items: center;
+        background: #fff; box-shadow: var(--field);
+        padding: 8px 10px;
       }
       li.row img.thumb {
-        width: 84px; height: 56px; object-fit: cover; border-radius: 8px;
-        background: var(--panel-2); flex: 0 0 auto; display: block;
+        width: 84px; height: 56px; object-fit: cover; flex: 0 0 auto; display: block;
+        box-shadow: var(--sunken); padding: 2px; background: var(--face);
       }
       li.row .no-thumb {
-        width: 84px; height: 56px; border-radius: 8px; flex: 0 0 auto;
-        background: var(--panel-2); color: var(--muted);
+        width: 84px; height: 56px; flex: 0 0 auto;
+        background: var(--face); box-shadow: var(--sunken); color: var(--muted);
         display: flex; align-items: center; justify-content: center; font-size: 12px;
       }
       li.row .info { min-width: 0; flex: 1 1 auto; }
       li.row .name {
-        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-family: "Courier New", ui-monospace, monospace;
         font-size: 14px; font-weight: 700; overflow-wrap: anywhere;
       }
-      li.row .meta { color: var(--muted); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
-      li.row .status { font-size: 13px; margin-top: 2px; }
+      li.row .meta { color: var(--muted); font-size: 13px; margin-top: 1px; overflow-wrap: anywhere; }
+      li.row .status { font-size: 13px; margin-top: 1px; }
       li.row .status.ok { color: var(--ok); }
       li.row .status.err { color: var(--err); }
       li.row .status.busy { color: var(--muted); }
-      li.row button.dl { flex: 0 0 auto; padding: 8px 14px; min-height: 40px; }
+      li.row button.dl { flex: 0 0 auto; padding: 6px 14px; min-height: 34px; }
       @media (max-width: 520px) {
+        body { padding: 10px 8px calc(72px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+        .window-body { padding: 10px 10px 12px; }
         li.row { flex-wrap: wrap; }
         li.row img.thumb, li.row .no-thumb { width: 72px; height: 48px; }
         li.row button.dl { margin-left: auto; }
       }
 
-      .notes { margin-top: 34px; color: var(--muted); font-size: 14px; display: grid; gap: 8px; }
-      .notes strong { color: var(--ink); }
+      fieldset.notes {
+        margin: 18px 0 2px; padding: 10px 12px 12px;
+        border: 0; box-shadow: inset -1px -1px var(--hilight), inset 1px 1px var(--shadow);
+        font-size: 13px; display: grid; gap: 7px;
+      }
+      fieldset.notes legend { padding: 0 5px; font-size: 13px; }
       .notes p { margin: 0; }
+      .notes .version-line { color: var(--muted); }
+
+      .statusbar { display: flex; gap: 3px; padding: 2px 1px 1px; }
+      .statusbar .field {
+        box-shadow: var(--sunken); padding: 3px 8px; font-size: 12px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .statusbar .grow { flex: 1 1 auto; min-width: 0; }
+      .statusbar .ver-field { font-weight: 700; }
+
+      /* taskbar */
+      .taskbar {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+        background: var(--face);
+        box-shadow: inset 0 1px var(--face-light), inset 0 2px var(--hilight);
+        display: flex; align-items: center; gap: 6px;
+        padding: 4px 6px calc(4px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .start-btn { font-weight: 700; min-height: 34px; padding: 4px 14px 4px 10px; display: flex; align-items: center; gap: 7px; }
+      .start-btn .flag { display: grid; grid-template-columns: 8px 8px; grid-template-rows: 7px 7px; gap: 1px; transform: skewY(-6deg); }
+      .start-btn .flag i { display: block; }
+      .task-btn {
+        min-height: 34px; padding: 4px 12px; font-weight: 700; font-size: 13px;
+        max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        box-shadow: inset -1px -1px var(--hilight), inset 1px 1px var(--darkshadow),
+                    inset -2px -2px var(--face-light), inset 2px 2px var(--shadow);
+        background: repeating-conic-gradient(#c0c0c0 0% 25%, #d4d0c8 0% 50%) 0 0 / 3px 3px;
+      }
+      .tray {
+        margin-left: auto; box-shadow: var(--sunken);
+        padding: 5px 12px; font-size: 13px; white-space: nowrap;
+      }
+      .start-menu {
+        position: fixed; left: 4px; z-index: 11;
+        bottom: calc(50px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        width: min(270px, calc(100vw - 16px));
+        background: var(--face); box-shadow: var(--raised); padding: 3px;
+        display: flex;
+      }
+      .start-menu[hidden] { display: none; }
+      .start-menu .side {
+        flex: 0 0 30px; background: linear-gradient(0deg, var(--navy), var(--navy2));
+        color: #fff; font-weight: 700; font-size: 15px;
+        writing-mode: vertical-rl; transform: rotate(180deg);
+        display: flex; align-items: center; justify-content: flex-end; padding: 8px 4px;
+        letter-spacing: .06em;
+      }
+      .start-menu .items { flex: 1 1 auto; display: grid; align-content: start; }
+      .start-menu .items button {
+        box-shadow: none; background: transparent; text-align: left;
+        min-height: 40px; padding: 8px 12px; font-size: 14px;
+      }
+      .start-menu .items button:hover, .start-menu .items button:focus-visible {
+        background: var(--navy); color: #fff; outline: none;
+      }
+      .start-menu hr {
+        border: 0; height: 2px; margin: 3px 4px;
+        box-shadow: inset 0 1px var(--shadow), inset 0 -1px var(--hilight);
+      }
       .sr-only {
         position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
         overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -124,34 +224,86 @@
     </style>
   </head>
   <body>
-    <main>
-      <h1>DCS420 TIFF <span class="arrow">→</span> DNG</h1>
-      <p class="sub">揀相機直出嘅 TIFF，轉返做 RAW（DNG）。揀一張就下載一張，揀多張就自動 zip 埋一份，唔使 set 任何嘢。</p>
+    <div class="desktop-icons" aria-hidden="true">
+      <figure>
+        <svg viewBox="0 0 32 32"><rect x="3" y="4" width="26" height="20" fill="#c0c0c0" stroke="#000"/><rect x="6" y="7" width="20" height="14" fill="#008080"/><rect x="12" y="24" width="8" height="3" fill="#c0c0c0" stroke="#000"/><rect x="8" y="27" width="16" height="2" fill="#c0c0c0" stroke="#000"/></svg>
+        <figcaption>我的電腦</figcaption>
+      </figure>
+      <figure>
+        <svg viewBox="0 0 32 32"><path d="M6 10h20l-2 18H8z" fill="#e8e8e8" stroke="#000"/><rect x="4" y="7" width="24" height="3" fill="#c0c0c0" stroke="#000"/><path d="M12 14v10M16 14v10M20 14v10" stroke="#808080"/></svg>
+        <figcaption>資源回收筒</figcaption>
+      </figure>
+    </div>
 
-      <label class="drop" id="drop" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
-          <circle cx="12" cy="14" r="3.6"/>
-        </svg>
-        <span class="big">揀 TIFF 相，或者拖入嚟</span>
-        <span class="small">可以一次揀多張 · 檔案只喺呢部機處理，唔會上載</span>
-        <input type="file" id="picker" accept=".tif,.tiff,image/tiff" multiple />
-      </label>
+    <main class="window" id="win">
+      <div class="titlebar">
+        <svg class="ticon" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="4" width="14" height="10" fill="#c0c0c0" stroke="#000"/><rect x="5" y="2" width="6" height="3" fill="#c0c0c0" stroke="#000"/><circle cx="8" cy="9" r="3" fill="#000080" stroke="#fff"/></svg>
+        <span class="ttitle">DCS420 TIFF → DNG <span class="ver">v1.1</span></span>
+        <span class="win-btns">
+          <button type="button" id="minBtn" aria-label="最小化">_</button>
+          <button type="button" id="maxBtn" aria-label="最大化">□</button>
+          <button type="button" id="closeBtn" aria-label="清除結果">✕</button>
+        </span>
+      </div>
+      <nav class="menubar" aria-label="選單">
+        <button type="button" id="menuFile">檔案(<u>F</u>)</button>
+        <button type="button" id="menuHelp">說明(<u>H</u>)</button>
+        <button type="button" id="menuAbout">關於(<u>A</u>)</button>
+      </nav>
 
-      <div class="batch-bar" id="batchBar">
-        <span class="count" id="batchCount"></span>
-        <button type="button" id="zipBtn" class="primary">下載 ZIP</button>
-        <button type="button" id="clearBtn">清除</button>
+      <div class="window-body" id="winBody">
+        <h1>DCS420 TIFF → DNG</h1>
+        <p class="sub">揀相機直出嘅 TIFF，轉返做 RAW（DNG）。揀一張就下載一張，揀多張就自動 zip 埋一份，唔使 set 任何嘢。</p>
+
+        <label class="drop" id="drop" tabindex="0">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="19" fill="#c0c0c0" stroke="#000"/><rect x="10" y="4" width="12" height="5" fill="#c0c0c0" stroke="#000"/><circle cx="16" cy="17" r="6" fill="#fff" stroke="#000"/><circle cx="16" cy="17" r="3.4" fill="#000080"/><rect x="24" y="11" width="4" height="3" fill="#ff0000" stroke="#000"/></svg>
+          <span class="big">揀 TIFF 相，或者拖入嚟</span>
+          <span class="small">可以一次揀多張 · 檔案只喺呢部機處理，唔會上載</span>
+          <input type="file" id="picker" accept=".tif,.tiff,image/tiff" multiple />
+        </label>
+
+        <div class="batch-bar" id="batchBar">
+          <span class="count" id="batchCount"></span>
+          <button type="button" id="zipBtn" class="primary">下載 ZIP</button>
+          <button type="button" id="clearBtn">清除</button>
+        </div>
+
+        <ul class="results" id="results"></ul>
+        <p class="sr-only" role="status" aria-live="polite" id="live"></p>
+
+        <fieldset class="notes" id="notes">
+          <legend>說明</legend>
+          <p><strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。</p>
+          <p><strong>顏色：</strong>相機檔案本身冇記錄白平衡，縮圖都係未校正嘅原始顏色，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。入到 Lightroom、Photoshop、RawTherapee 或者 Apple 相片之後，色溫、色調同曝光照樣可以再慢慢調。</p>
+          <p class="version-line">DCS420 轉 DNG <strong>v1.1</strong> · v1.0 初版，之後修正偏綠同曝光基準，今版加返版本號同懷舊介面。</p>
+        </fieldset>
       </div>
 
-      <ul class="results" id="results"></ul>
-      <p class="sr-only" role="status" aria-live="polite" id="live"></p>
-
-      <section class="notes">
-        <p><strong>點轉：</strong>TIFF 入面嘅 Bayer 馬賽克（GRBG）原封不動包入 DNG，再用檔案內置嘅曲線做線性化，ISO、光圈、快門、焦距同拍攝時間一併寫入 EXIF。原始數據一個 byte 都冇改。</p>
-        <p><strong>顏色：</strong>相機檔案本身冇記錄白平衡，縮圖都係未校正嘅原始顏色，所以轉換時會寫入一組校準好嘅白平衡同顏色矩陣（約 5000K 室內光），開出嚟唔會再偏綠。入到 Lightroom、Photoshop、RawTherapee 或者 Apple 相片之後，色溫、色調同曝光照樣可以再慢慢調。</p>
-      </section>
+      <div class="statusbar" aria-hidden="true">
+        <span class="field grow" id="statusMsg">就緒</span>
+        <span class="field">GRBG</span>
+        <span class="field ver-field">v1.1</span>
+      </div>
     </main>
+
+    <div class="start-menu" id="startMenu" hidden>
+      <div class="side">DCS420 轉 DNG</div>
+      <div class="items">
+        <button type="button" id="startPick">揀 TIFF 相…</button>
+        <button type="button" id="startHelp">說明</button>
+        <hr />
+        <button type="button" id="startAbout">關於 v1.1…</button>
+      </div>
+    </div>
+
+    <footer class="taskbar">
+      <button type="button" class="start-btn" id="startBtn" aria-expanded="false" aria-controls="startMenu">
+        <span class="flag" aria-hidden="true"><i style="background:#f65314"></i><i style="background:#7fba00"></i><i style="background:#00a1f1"></i><i style="background:#ffbb00"></i></span>
+        開始
+      </button>
+      <button type="button" class="task-btn" id="taskBtn">DCS420 轉 DNG v1.1</button>
+      <span class="tray" id="clock">--:--</span>
+    </footer>
 
     <script>
       "use strict";
@@ -615,7 +767,7 @@
           { tag: 279, type: 4, values: [mosaic.length] },           // StripByteCounts
           { tag: 284, type: 3, values: [1] },                       // PlanarConfiguration
           { tag: 296, type: 3, values: [2] },                       // ResolutionUnit: inch
-          { tag: 305, type: 2, values: "DCS420 to DNG" },
+          { tag: 305, type: 2, values: "DCS420 to DNG v1.1" },
           { tag: 33421, type: 3, values: [2, 2] },                  // CFARepeatPatternDim
           { tag: 33422, type: 1, values: [1, 0, 2, 1] },            // CFAPattern: GRBG
           { tag: 34665, type: 4, values: { segment: 1 } },          // ExifIFD
@@ -995,6 +1147,78 @@
           live.textContent = "";
         });
       }
+    </script>
+  
+    <script>
+      "use strict";
+      (function () {
+        var win = document.getElementById("win");
+        var winBody = document.getElementById("winBody");
+        var statusMsg = document.getElementById("statusMsg");
+        var picker = document.getElementById("picker");
+        var startMenu = document.getElementById("startMenu");
+        var startBtn = document.getElementById("startBtn");
+        function setStatus(t) { statusMsg.textContent = t; }
+        function showWindow() { winBody.hidden = false; win.scrollIntoView({ block: "start" }); }
+
+        document.getElementById("minBtn").addEventListener("click", function () {
+          winBody.hidden = !winBody.hidden;
+          setStatus(winBody.hidden ? "已最小化，撳工作列還原" : "就緒");
+        });
+        document.getElementById("taskBtn").addEventListener("click", function () {
+          if (winBody.hidden) { showWindow(); setStatus("就緒"); }
+          else { winBody.hidden = true; setStatus("已最小化，撳工作列還原"); }
+        });
+        document.getElementById("maxBtn").addEventListener("click", function () {
+          win.classList.toggle("maximized");
+          winBody.hidden = false;
+        });
+        document.getElementById("closeBtn").addEventListener("click", function () {
+          document.getElementById("clearBtn").click();
+          setStatus("就緒");
+        });
+        document.getElementById("menuFile").addEventListener("click", function () { picker.click(); });
+        function goHelp() {
+          showWindow();
+          document.getElementById("notes").scrollIntoView({ block: "center" });
+        }
+        function goAbout() {
+          showWindow();
+          setStatus("DCS420 轉 DNG v1.1");
+          document.getElementById("notes").scrollIntoView({ block: "center" });
+        }
+        document.getElementById("menuHelp").addEventListener("click", goHelp);
+        document.getElementById("menuAbout").addEventListener("click", goAbout);
+
+        function toggleStart(force) {
+          var open = typeof force === "boolean" ? force : startMenu.hidden;
+          startMenu.hidden = !open;
+          startBtn.setAttribute("aria-expanded", String(open));
+        }
+        startBtn.addEventListener("click", function (e) { e.stopPropagation(); toggleStart(); });
+        document.addEventListener("click", function (e) {
+          if (!startMenu.hidden && !startMenu.contains(e.target)) toggleStart(false);
+        });
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") toggleStart(false);
+        });
+        document.getElementById("startPick").addEventListener("click", function () {
+          toggleStart(false); showWindow(); picker.click();
+        });
+        document.getElementById("startHelp").addEventListener("click", function () { toggleStart(false); goHelp(); });
+        document.getElementById("startAbout").addEventListener("click", function () { toggleStart(false); goAbout(); });
+
+        var clock = document.getElementById("clock");
+        function tick() {
+          var d = new Date();
+          var h = d.getHours(), m = d.getMinutes();
+          var ap = h < 12 ? "上午" : "下午";
+          var h12 = h % 12 === 0 ? 12 : h % 12;
+          clock.textContent = ap + " " + h12 + ":" + (m < 10 ? "0" : "") + m;
+        }
+        tick();
+        setInterval(tick, 20000);
+      })();
     </script>
   </body>
 </html>
