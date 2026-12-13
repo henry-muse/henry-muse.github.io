@@ -175,6 +175,34 @@
     margin-top:72px;padding-top:26px;border-top:1px solid var(--line);
     color:var(--sub);font-size:14px;line-height:1.7;text-align:center;
   }
+  [hidden]{display:none !important}
+  .viewbar{display:flex;justify-content:center;margin:-22px 0 34px}
+  .comment-row{display:flex;gap:12px;align-items:flex-start}
+  .comment-row textarea{
+    flex:1;font:inherit;font-size:16px;padding:12px 16px;border-radius:14px;min-height:52px;
+    border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:vertical;
+  }
+  .comment-status{color:var(--sub);font-size:14px;margin-top:10px;min-height:20px}
+  .tester-screen{position:relative;background:#000;border-radius:20px;overflow:hidden;aspect-ratio:256/240;max-height:72vh;margin:0 auto}
+  .tester-screen canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+  .tester-drop{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(0,0,0,.55);color:#eee;font-size:16px;line-height:1.6}
+  .tester-drop.hide{display:none}
+  .tester-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 4px}
+  .tester-bar .btn{font-size:15px;padding:10px 20px;min-height:42px}
+  .tester-status{color:var(--green);font-size:14px;min-height:20px;margin-top:8px}
+  .tester-error{color:var(--red);font-size:14px;min-height:20px}
+  .tester-keys{color:var(--sub);font-size:13px;line-height:1.7;margin-top:8px}
+  .tester-pad{display:none;justify-content:space-between;align-items:center;margin:18px 0 8px;user-select:none;touch-action:none}
+  @media (pointer:coarse){.tester-pad{display:flex}.tester-keys{display:none}}
+  .tester-dpad{display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:52px 52px 52px}
+  .tester-dpad button,.tester-ab button{font-size:18px;padding:0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+  .tester-dpad .up{grid-area:1/2}.tester-dpad .left{grid-area:2/1}.tester-dpad .right{grid-area:2/3}.tester-dpad .down{grid-area:3/2}
+  .tester-ab{display:flex;gap:14px;align-items:center}
+  .tester-ab button{width:64px;height:64px;border-radius:50%}
+  .tester-mid{display:flex;flex-direction:column;gap:10px}
+  .tester-mid button{font-size:12px;padding:9px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+  .tester-licence{color:var(--sub);font-size:13px;line-height:1.7;margin-top:18px}
+  .tester-licence a{color:var(--blue)}
   @media (max-width:560px){
     main{padding:36px 18px 32px}
     .dropzone{padding:42px 20px;border-radius:24px}
@@ -206,6 +234,13 @@
 
   <h1>gdconv</h1>
   <p class="tagline" data-i18n="tagline"></p>
+  <div class="viewbar" id="viewBar" hidden>
+    <div class="segmented" role="group" aria-label="View">
+      <button type="button" id="viewConvertBtn" aria-pressed="true" data-i18n="converterView"></button>
+      <button type="button" id="viewTesterBtn" aria-pressed="false" data-i18n="testerView"></button>
+    </div>
+  </div>
+  <div id="converterView">
 
   <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Choose a .nes file">
     <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -220,6 +255,7 @@
 
   <div class="actions">
     <button type="button" class="btn" id="convertBtn" disabled data-i18n="convert"></button>
+    <button type="button" class="btn secondary" id="testBtn" hidden data-i18n="testConvert"></button>
   </div>
 
   <div class="report-card" id="reportCard">
@@ -281,6 +317,16 @@
     </section>
 
     <section class="block">
+      <h2 data-i18n="commentTitle"></h2>
+      <p class="lede" data-i18n="commentLede"></p>
+      <div class="comment-row">
+        <textarea id="commentText" rows="2"></textarea>
+        <button type="button" class="btn secondary" id="commentInputBtn" data-i18n="commentInput"></button>
+      </div>
+      <div class="comment-status" id="commentStatus" aria-live="polite"></div>
+    </section>
+
+    <section class="block">
       <h2 data-i18n="reportSectionTitle"></h2>
       <p class="lede" data-i18n="reportSectionLede"></p>
       <div class="mini-drop" id="reportDrop" role="button" tabindex="0">
@@ -299,10 +345,53 @@
       <div class="prose" id="formatProse"></div>
     </section>
   </div>
+  </div>
+
+  <div id="testerView" hidden>
+    <section class="block" style="margin-top:0">
+      <h2 data-i18n="testerTitle"></h2>
+      <p class="lede" data-i18n="testerLede"></p>
+      <div class="tester-screen" id="testerScreenBox">
+        <canvas id="testerScreen" width="256" height="240"></canvas>
+        <div class="tester-drop" id="testerDrop" data-i18n="testerDrop"></div>
+      </div>
+      <div class="tester-bar">
+        <button type="button" class="btn secondary" id="testerBackBtn" data-i18n="backConvert"></button>
+        <label class="btn secondary" style="display:inline-flex;align-items:center;cursor:pointer"><span data-i18n="testerPick"></span><input id="testerFile" type="file" multiple hidden accept=".a,.b,.c,.d,.e,.f,.g,.h,.A,.B,.C,.D,.E,.F,.G,.H" /></label>
+        <button type="button" class="btn secondary" id="testerResetBtn" disabled>Reset</button>
+        <button type="button" class="btn secondary" id="testerPauseBtn" disabled data-i18n="testerPause"></button>
+        <button type="button" class="btn secondary" id="testerMuteBtn" data-i18n="testerMute"></button>
+        <button type="button" class="btn secondary" id="testerFullBtn" data-i18n="testerFull"></button>
+        <span id="testerSides"></span>
+        <button type="button" class="btn secondary" id="testerPrevBtn" disabled>◀</button>
+        <button type="button" class="btn secondary" id="testerNextBtn" disabled>▶</button>
+      </div>
+      <div class="tester-status" id="testerStatus" aria-live="polite"></div>
+      <div class="tester-error" id="testerError" aria-live="polite"></div>
+      <div class="tester-keys" data-i18n="testerKeys"></div>
+      <div class="tester-pad" id="testerPad">
+        <div class="tester-dpad">
+          <button type="button" class="up" data-btn="16" aria-label="Up">▲</button>
+          <button type="button" class="left" data-btn="64" aria-label="Left">◀</button>
+          <button type="button" class="right" data-btn="128" aria-label="Right">▶</button>
+          <button type="button" class="down" data-btn="32" aria-label="Down">▼</button>
+        </div>
+        <div class="tester-mid">
+          <button type="button" data-btn="4">SELECT</button>
+          <button type="button" data-btn="8">START</button>
+        </div>
+        <div class="tester-ab">
+          <button type="button" data-btn="2">B</button>
+          <button type="button" data-btn="1">A</button>
+        </div>
+      </div>
+      <p class="tester-licence" id="testerLicence"></p>
+    </section>
+  </div>
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.0">· v2.0</span>
+    <button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.1">· v2.1</span>
   </footer>
 </main>
 
@@ -5968,6 +6057,30 @@ var GD = (function () {
       reportDropBig: "拖 .A 檔案或者 CSV 入嚟",
       reportDropSmall: "或者撳呢度揀檔案",
       downloadCsv: "下載 CSV 記錄",
+      commentTitle: "註解",
+      commentLede: "自訂註解會加入 CSV 記錄。打好之後撳「輸入」，之後嘅轉換同試機回報記錄都會帶住呢段註解。",
+      commentPlaceholder: "註解（可留空）",
+      commentInput: "輸入",
+      commentSaved: "註解已輸入，會加入之後嘅 CSV 記錄。",
+      commentCleared: "註解已清除。",
+      converterView: "轉換器",
+      testerView: "測試器",
+      testConvert: "測試",
+      testerTitle: "測試器",
+      testerLede: "轉好嘅磁碟會自動載入。檔案只喺你部機入面處理，唔會上傳。",
+      testerDrop: "撳「測試」之後，轉好嘅磁碟會喺度自動載入；亦可以拖入磁碟檔案。",
+      testerPick: "揀磁碟檔案",
+      backConvert: "返回轉換器",
+      testerPause: "暫停",
+      testerResume: "繼續",
+      testerMute: "靜音",
+      testerUnmute: "開聲",
+      testerFull: "全螢幕",
+      testerKeys: "鍵盤：方向鍵 / WASD 移動 · X = A · Z = B · Enter = Start · Shift = Select。所有磁碟面會一次過載入，唔使換面；◀ ▶ 只係檢查載入咗邊啲檔案。",
+      testerLoading: "載入測試核心中…",
+      testerReady: "準備好。",
+      testerLoadFail: "測試核心載入失敗。",
+      testerSide: function (i, n, name) { return "第 " + i + "/" + n + " 面：" + name; },
       formatTitle: "格式說明",
       reportTitle: "試機結果",
       reportYes: "玩到",
@@ -6072,6 +6185,30 @@ var GD = (function () {
       reportDropBig: "Drop a .A file or CSV here",
       reportDropSmall: "Or click to choose a file",
       downloadCsv: "Download CSV records",
+      commentTitle: "Comment",
+      commentLede: "A custom comment is added to the CSV records. Type it and press Input; later conversion and hardware-report records will carry it.",
+      commentPlaceholder: "Comment (optional)",
+      commentInput: "Input",
+      commentSaved: "Comment saved; it will be added to later CSV records.",
+      commentCleared: "Comment cleared.",
+      converterView: "Converter",
+      testerView: "Tester",
+      testConvert: "Test",
+      testerTitle: "Tester",
+      testerLede: "Converted disks load here automatically. Files are processed only on your own device and are never uploaded.",
+      testerDrop: "After conversion, press Test and the converted disks will load here automatically; disk files can also be dropped in.",
+      testerPick: "Choose disk files",
+      backConvert: "Back to converter",
+      testerPause: "Pause",
+      testerResume: "Resume",
+      testerMute: "Mute",
+      testerUnmute: "Unmute",
+      testerFull: "Fullscreen",
+      testerKeys: "Keyboard: arrows / WASD to move · X = A · Z = B · Enter = Start · Shift = Select. All disk sides load at once, so no side swapping is needed; ◀ ▶ only inspect which files were loaded.",
+      testerLoading: "Loading tester core…",
+      testerReady: "Ready.",
+      testerLoadFail: "Tester core failed to load.",
+      testerSide: function (i, n, name) { return "Side " + i + "/" + n + ": " + name; },
       formatTitle: "Format notes",
       reportTitle: "Hardware result",
       reportYes: "It works",
@@ -6161,7 +6298,8 @@ var GD = (function () {
   var lang = "zh";
   var state = {
     fileName: null, baseName: "game", rom: null, candidates: [],
-    selected: 0, records: [], pendingReport: null, statusHtml: ""
+    selected: 0, records: [], pendingReport: null, statusHtml: "",
+    comment: "", unlocked: false, lastSides: null, lastBaseName: ""
   };
 
   function t() { return T[lang]; }
@@ -6238,10 +6376,10 @@ var GD = (function () {
 
   /* ---------- records / CSV ---------- */
   var CSV_COLS = ["date","event","file","mapper","prg_kb","chr_kb","mirroring",
-    "mode","catalogue","variant","confidence","sides","prefix","result","note"];
+    "mode","catalogue","variant","confidence","sides","prefix","result","note","comment"];
   function csvEscape(v) {
     v = v === undefined || v === null ? "" : String(v);
-    return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   }
   function recordsCsv(rows) {
     var lines = [CSV_COLS.join(",")];
@@ -6379,7 +6517,8 @@ var GD = (function () {
         r.result === "doesnt_work" ? t().doesntWork : t().pending;
       return "<tr><td>" + esc(r.date) + "</td><td>" + esc(r.file) +
         '</td><td class="mono">' + esc(r.mode || "") + "</td><td>" + esc(result) +
-        (r.note ? " · " + esc(r.note) : "") + "</td></tr>";
+        (r.note ? " · " + esc(r.note) : "") +
+        (r.comment ? " · " + esc(r.comment) : "") + "</td></tr>";
     }).join("");
     box.innerHTML = '<div class="tablewrap"><table class="records"><tr>' + head +
       "</tr>" + body + "</table></div>";
@@ -6393,6 +6532,11 @@ var GD = (function () {
     $("langZh").setAttribute("aria-pressed", lang === "zh" ? "true" : "false");
     $("langEn").setAttribute("aria-pressed", lang === "en" ? "true" : "false");
     $("reportNote").placeholder = t().notePlaceholder;
+    $("commentText").placeholder = t().commentPlaceholder;
+    $("testerLicence").innerHTML = lang === "zh"
+      ? '測試核心係 GPL v2 授權嘅開源模擬核心改編版，只保留博士裝置部分，唔需要任何 BIOS 檔案。對應源碼同授權全文喺 <a href="tester-source/README.md">tester-source/</a>（<a href="tester-source/COPYING">COPYING</a>）。'
+      : 'The tester core is adapted from a GPL v2 open-source emulator core, keeping only the Doctor device part; no BIOS file is needed. Corresponding source and the full licence are in <a href="tester-source/README.md">tester-source/</a> (<a href="tester-source/COPYING">COPYING</a>).';
+    if (typeof renderTesterLabels === "function") renderTesterLabels();
     $("formatProse").innerHTML = formatHtml();
     if (state.statusHtml) $("status").innerHTML = state.statusHtml;
     renderInfo(); renderCandidates(); renderRecords();
@@ -6415,6 +6559,8 @@ var GD = (function () {
     state.rom = rom;
     state.candidates = GD.planCandidates(rom);
     state.selected = 0;
+    state.lastSides = null;
+    $("testBtn").hidden = true;
     $("convertBtn").disabled = !state.candidates.length;
     $("downloadAllBtn").disabled = !state.candidates.length;
     var best = state.candidates[0];
@@ -6489,7 +6635,7 @@ var GD = (function () {
       catalogue: GD.CATALOGUE, variant: cand.id, confidence: cand.confidence,
       sides: out.sides.length,
       prefix: out.sides.map(function (s) { return s.prefix; }).join("/"),
-      result: "", note: ""
+      result: "", note: "", comment: state.comment
     };
   }
   function doConvert(allVariants) {
@@ -6506,6 +6652,17 @@ var GD = (function () {
       });
       newRecords.push(convertRecord(cand, out));
     });
+    if (!allVariants) {
+      var chosenOut = GD.convert(state.rom, state.candidates[state.selected], ov);
+      state.lastSides = chosenOut.sides.map(function (s) {
+        return { name: state.baseName + "." + s.letter, bytes: s.bytes };
+      });
+      state.lastBaseName = state.baseName;
+      $("testBtn").hidden = !state.unlocked;
+    } else {
+      state.lastSides = null;
+      $("testBtn").hidden = true;
+    }
     newRecords.forEach(function (r) { r.date = nowStamp(); state.records.push(r); });
     entries.push({
       name: "gdconv-record.csv",
@@ -6528,7 +6685,7 @@ var GD = (function () {
       catalogue: p.info.doctor ? p.info.doctor.catalogue : p.info.catalogue,
       variant: "", confidence: "", sides: "", prefix: p.info.prefix,
       result: works ? "works" : "doesnt_work",
-      note: $("reportNote").value.trim()
+      note: $("reportNote").value.trim(), comment: state.comment
     });
     state.pendingReport = null;
     $("reportCard").classList.remove("show");
@@ -6577,6 +6734,254 @@ var GD = (function () {
   });
   $("langZh").addEventListener("click", function () { lang = "zh"; state.statusHtml = ""; renderAll(); });
   $("langEn").addEventListener("click", function () { lang = "en"; state.statusHtml = ""; renderAll(); });
+
+
+  /* ---------- comment + hidden tester ---------- */
+  function commentHash(str) {
+    var h1 = 0xdeadbeef ^ 0x9e37, h2 = 0x41c6ce57 ^ 0x9e37, i, ch;
+    for (i = 0; i < str.length; i++) {
+      ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  }
+  function showView(which) {
+    var tester = which === "tester";
+    $("converterView").hidden = tester;
+    $("testerView").hidden = !tester;
+    $("viewConvertBtn").setAttribute("aria-pressed", tester ? "false" : "true");
+    $("viewTesterBtn").setAttribute("aria-pressed", tester ? "true" : "false");
+    if (!tester) testerButtons = 0;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  $("commentInputBtn").addEventListener("click", function () {
+    var value = $("commentText").value.trim();
+    if (commentHash(value) === 4371441133578784) {
+      state.unlocked = true;
+      $("commentText").value = "";
+      $("commentStatus").textContent = "";
+      $("viewBar").hidden = false;
+      $("testBtn").hidden = !state.lastSides;
+      return;
+    }
+    state.comment = value;
+    $("commentStatus").textContent = value ? t().commentSaved : t().commentCleared;
+  });
+  $("viewConvertBtn").addEventListener("click", function () { showView("convert"); });
+  $("viewTesterBtn").addEventListener("click", function () { showView("tester"); ensureTesterCore(); });
+  $("testerBackBtn").addEventListener("click", function () { showView("convert"); });
+
+  var testerCore = null, testerCorePromise = null;
+  var testerRunning = false, testerPaused = false, testerMuted = false;
+  var testerButtons = 0, testerSideNames = [], testerSideIndex = 0;
+  var testerAudioCtx = null, testerGain = null, testerNextAudioTime = 0;
+  var testerCanvas = $("testerScreen"), testerCtx = testerCanvas.getContext("2d");
+  var testerImage = testerCtx.createImageData(256, 240);
+
+  function renderTesterLabels() {
+    $("testerPauseBtn").textContent = testerPaused ? t().testerResume : t().testerPause;
+    $("testerMuteBtn").textContent = testerMuted ? t().testerUnmute : t().testerMute;
+    $("testerSides").textContent = testerSideNames.length
+      ? t().testerSide(testerSideIndex + 1, testerSideNames.length, testerSideNames[testerSideIndex]) : "";
+    $("testerPrevBtn").disabled = testerSideIndex <= 0;
+    $("testerNextBtn").disabled = testerSideIndex >= testerSideNames.length - 1;
+  }
+  function ensureTesterCore() {
+    if (testerCore) return Promise.resolve(testerCore);
+    if (testerCorePromise) return testerCorePromise;
+    $("testerStatus").textContent = t().testerLoading;
+    testerCorePromise = new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      script.src = "tester-core.js";
+      script.onload = function () {
+        if (typeof createGD !== "function") { reject(new Error("core")); return; }
+        createGD().then(function (m) {
+          testerCore = m;
+          testerCore._gd_init();
+          $("testerStatus").textContent = t().testerReady;
+          requestAnimationFrame(testerLoop);
+          resolve(m);
+        }, reject);
+      };
+      script.onerror = reject;
+      document.body.appendChild(script);
+    }).catch(function (e) {
+      testerCorePromise = null;
+      $("testerError").textContent = t().testerLoadFail;
+      throw e;
+    });
+    return testerCorePromise;
+  }
+  function testerEnsureAudio() {
+    if (testerAudioCtx) {
+      if (testerAudioCtx.state === "suspended") testerAudioCtx.resume();
+      return;
+    }
+    try {
+      testerAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+      testerGain = testerAudioCtx.createGain();
+      testerGain.gain.value = testerMuted ? 0 : 0.5;
+      testerGain.connect(testerAudioCtx.destination);
+      testerNextAudioTime = testerAudioCtx.currentTime + 0.05;
+    } catch (e) { testerAudioCtx = null; }
+  }
+  function loadTesterSides(list) {
+    return ensureTesterCore().then(function (m) {
+      testerEnsureAudio();
+      $("testerError").textContent = "";
+      m._gd_clear_sides();
+      testerSideNames = [];
+      list.forEach(function (side) {
+        var p = m._malloc(side.bytes.length);
+        m.HEAPU8.set(side.bytes, p);
+        m._gd_add_side(p, side.bytes.length);
+        m._free(p);
+        testerSideNames.push(side.name);
+      });
+      var ok = m._gd_load_sides();
+      testerSideIndex = 0;
+      renderTesterLabels();
+      if (ok) {
+        testerRunning = true;
+        testerPaused = false;
+        $("testerDrop").classList.add("hide");
+        $("testerResetBtn").disabled = false;
+        $("testerPauseBtn").disabled = false;
+        $("testerStatus").textContent = m.UTF8ToString(m._gd_status());
+        renderTesterLabels();
+      } else {
+        testerRunning = false;
+        $("testerError").textContent = m.UTF8ToString(m._gd_error()) || t().testerLoadFail;
+      }
+      return !!ok;
+    });
+  }
+  $("testBtn").addEventListener("click", function () {
+    if (!state.unlocked || !state.lastSides) return;
+    showView("tester");
+    loadTesterSides(state.lastSides).catch(function () {});
+  });
+  $("testerPrevBtn").addEventListener("click", function () {
+    if (testerSideIndex > 0) testerSideIndex--;
+    renderTesterLabels();
+  });
+  $("testerNextBtn").addEventListener("click", function () {
+    if (testerSideIndex < testerSideNames.length - 1) testerSideIndex++;
+    renderTesterLabels();
+  });
+  $("testerFile").addEventListener("change", function () {
+    var files = Array.prototype.slice.call($("testerFile").files);
+    $("testerFile").value = "";
+    loadTesterFiles(files);
+  });
+  function loadTesterFiles(files) {
+    files.sort(function (a, b) {
+      var ea = a.name.split(".").pop().toUpperCase(), eb = b.name.split(".").pop().toUpperCase();
+      return ea < eb ? -1 : ea > eb ? 1 : a.name.localeCompare(b.name);
+    });
+    Promise.all(files.map(function (f) {
+      return f.arrayBuffer().then(function (buf) {
+        return { name: f.name, bytes: new Uint8Array(buf) };
+      });
+    })).then(function (list) {
+      if (list.length) loadTesterSides(list).catch(function () {});
+    });
+  }
+  var testerBox = $("testerScreenBox");
+  ["dragenter", "dragover", "dragleave", "drop"].forEach(function (ev) {
+    testerBox.addEventListener(ev, function (e) { e.preventDefault(); });
+  });
+  testerBox.addEventListener("drop", function (e) {
+    loadTesterFiles(Array.prototype.slice.call(e.dataTransfer.files));
+  });
+  $("testerResetBtn").addEventListener("click", function () {
+    if (testerCore) testerCore._gd_reset();
+  });
+  $("testerPauseBtn").addEventListener("click", function () {
+    testerPaused = !testerPaused;
+    renderTesterLabels();
+  });
+  $("testerMuteBtn").addEventListener("click", function () {
+    testerMuted = !testerMuted;
+    if (testerGain) testerGain.gain.value = testerMuted ? 0 : 0.5;
+    renderTesterLabels();
+  });
+  $("testerFullBtn").addEventListener("click", function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (testerBox.requestFullscreen) testerBox.requestFullscreen();
+  });
+  function testerPumpAudio() {
+    if (!testerAudioCtx || !testerCore) return;
+    var len = testerCore._gd_audio_length();
+    if (!len) return;
+    var ptr = testerCore._gd_audio_data() >> 2;
+    var samples = testerCore.HEAPF32.slice(ptr, ptr + len);
+    testerCore._gd_audio_clear();
+    var buf = testerAudioCtx.createBuffer(1, len, 48000);
+    buf.copyToChannel(samples, 0);
+    var src = testerAudioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(testerGain);
+    var now = testerAudioCtx.currentTime;
+    if (testerNextAudioTime < now) testerNextAudioTime = now + 0.02;
+    if (testerNextAudioTime > now + 0.25) return;
+    src.start(testerNextAudioTime);
+    testerNextAudioTime += len / 48000;
+  }
+  var testerLastT = 0, testerAcc = 0;
+  function testerLoop(now) {
+    requestAnimationFrame(testerLoop);
+    if (!testerCore || !testerRunning || testerPaused || $("testerView").hidden) {
+      testerLastT = now;
+      return;
+    }
+    if (!testerLastT) testerLastT = now;
+    testerAcc += Math.min(now - testerLastT, 100);
+    testerLastT = now;
+    var frameMs = 1000 / 60.0988, n = 0;
+    while (testerAcc >= frameMs && n < 4) {
+      testerCore._gd_set_buttons(0, testerButtons);
+      testerCore._gd_run_frame();
+      testerAcc -= frameMs;
+      n++;
+    }
+    if (n === 4) testerAcc = 0;
+    if (n) {
+      var fb = testerCore._gd_framebuffer();
+      testerImage.data.set(testerCore.HEAPU8.subarray(fb, fb + 256 * 240 * 4));
+      testerCtx.putImageData(testerImage, 0, 0);
+      testerPumpAudio();
+    }
+  }
+  var testerKeyMap = {
+    ArrowUp: 16, KeyW: 16, ArrowDown: 32, KeyS: 32,
+    ArrowLeft: 64, KeyA: 64, ArrowRight: 128, KeyD: 128,
+    KeyX: 1, KeyK: 1, KeyZ: 2, KeyJ: 2,
+    Enter: 8, ShiftLeft: 4, ShiftRight: 4
+  };
+  document.addEventListener("keydown", function (e) {
+    if ($("testerView").hidden) return;
+    var tag = document.activeElement && document.activeElement.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    var b = testerKeyMap[e.code];
+    if (b) { testerButtons |= b; e.preventDefault(); testerEnsureAudio(); }
+  });
+  document.addEventListener("keyup", function (e) {
+    var b = testerKeyMap[e.code];
+    if (b) { testerButtons &= ~b; if (!$("testerView").hidden) e.preventDefault(); }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#testerPad button"), function (btn) {
+    var bit = Number(btn.getAttribute("data-btn"));
+    function on(e) { e.preventDefault(); testerButtons |= bit; testerEnsureAudio(); }
+    function off(e) { e.preventDefault(); testerButtons &= ~bit; }
+    btn.addEventListener("pointerdown", on);
+    btn.addEventListener("pointerup", off);
+    btn.addEventListener("pointercancel", off);
+    btn.addEventListener("pointerleave", off);
+  });
 
   /* ---------- disclaimer popup: shown on load, dismissed by agreeing ---------- */
   var disclaimerBackdrop = $("disclaimerBackdrop");

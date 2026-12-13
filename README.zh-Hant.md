@@ -27,13 +27,14 @@
 - **FLAC 轉換器** — 獨立網頁 https://henry-muse.github.io/converter/，用同一堆 DSP 效果（Sound Enhancer、brick-wall 濾波器、Mega Bass／Groove）處理音樂檔再出返 FLAC，有實時 preview，仲會抄返原本檔案嘅文字 tag。
 - **Autotune** — 獨立網頁 https://henry-muse.github.io/autotune/，卡拉 OK 式 autotune：上傳一首歌，用相位相減抽走中間人聲（剩返啲當和音），播伴奏跟住唱錄音，修音之後再 P 返落首歌。可以出 WAV 或者 FLAC。實時模式用耳機即唱即修音。Key 可以自動偵測或者自己揀。
 - **放屁車** — Android 遊戲，介紹頁喺 https://henry-muse.github.io/fart-car/。Touch screen 俯視 New Rally-X 玩法：每關隨機迷宮，藍車食 6 支黃旗，後面三架紅車追，虛擬方向掣轉向，仲有粒「放屁」掣放煙燻暈敵車。設定有彩虹邊框同 8-bit 音樂開關。喺介紹頁下載 APK（約 713KB，唔使任何權限）。
-- **gdconv** — 獨立網頁 https://henry-muse.github.io/gdconv/，一個研究工具，用公式將 .nes 檔案轉做舊式磁碟格式（唔跟固定 template），包括幾個有 protect 嘅 mapper（1、4、16、23、25、87）嘅自動 patch／trainer 轉換，證明唔到安全嘅遊戲會拒絕，唔亂估。入面有格式說明，仲有試機回報功能，記低邊啲轉換喺真機玩到。全部喺瀏覽器本地運行，檔案由你自己提供，唔會上傳或者儲存。
+- **gdconv** — 獨立網頁 https://henry-muse.github.io/gdconv/，一個研究工具，用公式將 .nes 檔案轉做舊式磁碟格式（唔跟固定 template），包括幾個有 protect 嘅 mapper（1、4、16、23、25、87）嘅自動 patch／trainer 轉換，證明唔到安全嘅遊戲會拒絕，唔亂估。入面有格式說明，仲有試機回報功能，記低邊啲轉換喺真機玩到；自訂註解會寫入 CSV 記錄。全部喺瀏覽器本地運行，檔案由你自己提供，唔會上傳或者儲存。
 
 ## 授權
 
 - **呢個播放器（`index.html`）** — 由 Muse 製作，暫時未揀授權條款。
 - **DSD 解碼器（`vendor/decode-dsd.js`）** — 嚟自 audiojs 嘅 `@audio/decode-dsd` v1.0.0，MIT 授權，版權所有 (c) 2025 audiojs。完整授權條文喺 `vendor/LICENSE`。解碼器係由原本嘅 source bundle 出嚟，除咗將佢變成瀏覽器 global（`window.DecodeDSD`）之外冇改過。
 - **FLAC 編碼器（`converter/worker/`）** — 嚟自 [Rillke/flac.js](https://github.com/Rillke/flac.js)（FLAC 1.5.0 嘅 Emscripten 版本），FLAC 轉換器用佢嚟編碼。嗰個 project 入面最嚴格嘅授權係 GNU General Public License 第 3 版，完整授權條文喺 `converter/LICENSE-flac.js.md`，source 喺 https://github.com/Rillke/flac.js。`FlacEncoder.js` 只係改咗指向 encoder-only 版本（`wasm/flac.encoder.js`／`wasm/flac.encoder.wasm.png`）。WASM 檔案係用 base64 擺喺 `wasm/flac.encoder.wasm.png` 入面，因為上傳工具只處理到 UTF-8 文字，`FlacEncoder.js` 喺 runtime 會解返做 bytes。
+- **gdconv 測試核心（`gdconv/tester-core.js`）** — 改編自 GPL v2 開源模擬核心，只保留博士磁碟裝置部分，另加直接磁碟檔案載入器（唔需要 BIOS 檔案）。對應源碼、build script 同 GPL v2 授權全文喺 `gdconv/tester-source/`（見 `gdconv/tester-source/README.md` 同 `gdconv/tester-source/COPYING`）。檔案入面嘅 Emscripten runtime glue 係 Emscripten 授權（MIT 類）。
 - **iPad Pro Speaker DSP** — 獨立開關掣（預設關閉，訊號鏈最尾，喺濾波器同 Sound Enhancer 之後），用軟件模擬 iPad Pro 喇叭 DSP：方向感應分頻（直向 320 Hz／橫向 240 Hz）、虛擬低音同響度等化、低頻壓縮加振膜保護、串音消除拉闊音場。仲有自己嘅全螢幕按鈕，轉機身嗰陣唔會覺得古怪。注意：瀏覽器只出立體聲，所以呢個係軟件模擬，唔係四隻硬件喇叭。
 
 ## 點樣用
