@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.2.2 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.2.3 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -104,7 +104,7 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.2.2</span>
+    <span class="ver">v1.2.3</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -132,11 +132,11 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
       <div class="sobox" id="soBox" hidden>
         <label class="opt"><input type="checkbox" id="optSO" checked>
           <span><span data-i18n="soPatch">Star Ocean 96 Mbit patch（移除 S-DD1 依賴）</span>
-          <span class="d" data-i18n="soPatchD">偵測到 Star Ocean（S-DD1）。Patch 會喺轉換時先載入，套用後變成 96 Mbit GD3 影像，斬成 12 份 8 Mbit，俾博士 7（128 Mbit）用。來源 ROM 會用 patch 內置 checksum 核對，唔啱版本會報錯，唔會出錯檔。</span></span></label>
+          <span class="d" data-i18n="soPatchD">偵測到 Star Ocean（S-DD1）。Patch 會喺轉換時先載入，套用後變成 96 Mbit GD3 影像，斬成 12 份 8 Mbit，俾博士 7（128 Mbit）用。日文版 patch 只接受原裝日文 ROM（CRC32 3DBDFDBF）；英文版 patch 只接受 DeJap 英文版 ROM（CRC32 6BA9E08D，patch checksum 核對）。唔啱版本會報錯，唔會出錯檔。</span></span></label>
         <div class="row">
           <label for="soLang" data-i18n="soLang">Patch 版本</label>
           <select id="soLang">
-            <option value="auto" data-i18n="soAuto">自動（用 checksum 認來源）</option>
+            <option value="auto" data-i18n="soAuto">自動（用 CRC32 認來源）</option>
             <option value="jpn" data-i18n="soJpn">日文版</option>
             <option value="eng" data-i18n="soEng">英文版</option>
           </select>
@@ -610,15 +610,18 @@ var I18N = {
     chipUnsupported:"警告：呢隻 game 用 %s 特殊晶片，博士唔支援，轉咗都行唔到，唔好轉。",
     chipStarOcean:"呢隻係 Star Ocean（S-DD1）。可以用下面 96 Mbit patch 移除 S-DD1 依賴，俾博士 7 行。",
     soPatch:"Star Ocean 96 Mbit patch（移除 S-DD1 依賴）",
-    soPatchD:"偵測到 Star Ocean（S-DD1）。Patch 會喺轉換時先載入，套用後變成 96 Mbit GD3 影像，斬成 12 份 8 Mbit，俾博士 7（128 Mbit）用。來源 ROM 會用 patch 內置 checksum 核對，唔啱版本會報錯，唔會出錯檔。",
-    soLang:"Patch 版本", soAuto:"自動（用 checksum 認來源）", soJpn:"日文版", soEng:"英文版",
+    soPatchD:"偵測到 Star Ocean（S-DD1）。Patch 會喺轉換時先載入，套用後變成 96 Mbit GD3 影像，斬成 12 份 8 Mbit，俾博士 7（128 Mbit）用。日文版 patch 只接受原裝日文 ROM（CRC32 3DBDFDBF）；英文版 patch 只接受 DeJap 英文版 ROM（CRC32 6BA9E08D，patch checksum 核對）。唔啱版本會報錯，唔會出錯檔。",
+    soLang:"Patch 版本", soAuto:"自動（用 CRC32 認來源）", soJpn:"日文版", soEng:"英文版",
     soLoading:"載入 Star Ocean patch 緊…", soTrying:"試緊 %s patch（原檔 CRC32 %s）…",
     soExpect:"Patch 預期來源長度 %s bytes；逐個試來源變體，checksum 吻合先接受。",
+    soJpnExpect:"日文版 patch 冇 window checksum，改用來源 CRC32 把關：只接受原裝日文 ROM CRC32 %s（6,291,456 bytes），其他來源一律唔套用。",
+    soJpnSkip:"    CRC32 %s 唔係 3DBDFDBF，跳過呢個變體，唔套用日文版 patch。",
     soVariant:"  試來源變體：%s（%s bytes，CRC32 %s）",
     soVarAsIs:"原檔（照入）", soVarStripped:"剝走 512-byte header",
     soVarPrepended:"加返 512-byte header", soVarDeint:"De-interleave 之後",
     soOk:"Star Ocean patch 成功（%s，來源變體：%s）：96 Mbit GD3，斬成 12 份 8 Mbit。",
-    soFail:"Star Ocean patch 唔啱呢個來源 ROM（原檔、剝 header、加 header 變體 checksum 都唔吻合）。請確認係 patch 對應版本嘅 48 Mbit Star Ocean ROM，或者取消 patch 選項。",
+    soFailJpn:"日文版 patch 唔套用：預期原裝日文 ROM CRC32 3DBDFDBF，你個檔案 CRC32 %s 唔吻合。請確認係原裝日文版 48 Mbit Star Ocean ROM，或者改揀英文版 patch／取消 patch 選項。",
+    soFail:"Star Ocean patch 唔啱呢個來源 ROM。日文版預期原裝日文 ROM CRC32 3DBDFDBF，英文版預期 DeJap 英文版 ROM CRC32 6BA9E08D；兩個都唔吻合。請確認係 patch 對應版本嘅 48 Mbit Star Ocean ROM，或者取消 patch 選項。",
     soLoadFail:"載入唔到 Star Ocean patch 檔案：%s",
     noteHiromSplit:"NOTE: HiROM 必須斬件先可以喺博士行（除非用 parallel port 傳輸）；本頁已自動斬件。",
     noteHiromSplitUfo:"NOTE: HiROM 必須斬件先可以喺 UFO Super Drive 行；本頁已自動斬件。",
@@ -668,15 +671,18 @@ var I18N = {
     chipUnsupported:"Warning: this game uses the %s special chip, which the Doctor does not support. Do not convert it; it will not run.",
     chipStarOcean:"This is Star Ocean (S-DD1). The 96 Mbit patch below removes the S-DD1 dependency for the Doctor 7.",
     soPatch:"Star Ocean 96 Mbit patch (removes S-DD1 dependency)",
-    soPatchD:"Star Ocean (S-DD1) detected. The patch is loaded only when converting; the result is a 96 Mbit GD3 image split into 12 x 8 Mbit parts for the Doctor 7 (128 Mbit). The source ROM is verified against the patch checksum; a wrong version is reported instead of producing a bad file.",
-    soLang:"Patch version", soAuto:"Auto (identify source by checksum)", soJpn:"Japanese", soEng:"English",
+    soPatchD:"Star Ocean (S-DD1) detected. The patch is loaded only when converting; the result is a 96 Mbit GD3 image split into 12 x 8 Mbit parts for the Doctor 7 (128 Mbit). The Japanese patch accepts only the original Japanese ROM (CRC32 3DBDFDBF); the English patch accepts only the DeJap English ROM (CRC32 6BA9E08D, verified by the patch checksum). A wrong version is reported instead of producing a bad file.",
+    soLang:"Patch version", soAuto:"Auto (identify source by CRC32)", soJpn:"Japanese", soEng:"English",
     soLoading:"Loading Star Ocean patch…", soTrying:"Trying %s patch (original file CRC32 %s)…",
     soExpect:"Patch expects a %s-byte source; trying each source variant, accepting only a checksum match.",
+    soJpnExpect:"The Japanese patch has no window checksum, so the source CRC32 is the gate: only the original Japanese ROM, CRC32 %s (6,291,456 bytes), is accepted; any other source is refused.",
+    soJpnSkip:"    CRC32 %s is not 3DBDFDBF; skipping this variant, Japanese patch not applied.",
     soVariant:"  Trying source variant: %s (%s bytes, CRC32 %s)",
     soVarAsIs:"file as-is", soVarStripped:"512-byte header stripped",
     soVarPrepended:"512-byte header prepended", soVarDeint:"de-interleaved",
     soOk:"Star Ocean patch applied (%s, source variant: %s): 96 Mbit GD3, split into 12 x 8 Mbit parts.",
-    soFail:"The Star Ocean patch does not match this source ROM (as-is, header-stripped and header-prepended variants all fail the checksum). Please check it is the 48 Mbit Star Ocean ROM version this patch was made for, or untick the patch option.",
+    soFailJpn:"Japanese patch not applied: expected the original Japanese ROM, CRC32 3DBDFDBF, but your file is CRC32 %s. Please check it is the original Japanese 48 Mbit Star Ocean ROM, or choose the English patch / untick the patch option.",
+    soFail:"The Star Ocean patch does not match this source ROM. The Japanese patch expects the original Japanese ROM (CRC32 3DBDFDBF) and the English patch expects the DeJap English ROM (CRC32 6BA9E08D); neither matches. Please check it is the 48 Mbit Star Ocean ROM version this patch was made for, or untick the patch option.",
     soLoadFail:"Could not load the Star Ocean patch file: %s",
     noteHiromSplit:"NOTE: This HiROM has to be split to work with a Game Doctor (unless transferred over a parallel port); this page has split it automatically.",
     noteHiromSplitUfo:"NOTE: This HiROM has to be split to work with a UFO Super Drive; this page has split it automatically.",
@@ -1670,10 +1676,13 @@ function splitUfoStyle(info, stem, header, data){
 
 /* ================= xdelta3 / VCDIFF decoder =================
    Default code table (RFC 3284): RUN, ADD 0/1-17, COPY modes 0-8 with
-   sizes 0/4-18, ADD+COPY (mode 0-5, copy 4-7, add 1-3), ADD+ADD,
-   COPY 4 + ADD 1 (modes 0-8). Address cache: 4 near slots (rotating),
-   3x256 same slots. Adler-32 window checksum is verified, so a wrong
-   source ROM is rejected instead of producing a corrupt output. */
+   sizes 0/4-18, ADD 1-4 + COPY 4-6 (modes 0-5), ADD 1-4 + COPY 4
+   (SAME modes 6-8), COPY 4 + ADD 1 (modes 0-8). Address cache: 4 near
+   slots (rotating), 3x256 same slots. When a window carries an
+   Adler-32 checksum it is verified, so a wrong source ROM is rejected
+   instead of producing a corrupt output. The modified Japanese Star
+   Ocean patch has no window checksum; its caller gates the source by
+   CRC32 before decoding (see convertStarOcean). */
 function adler32(bytes){
   var a = 1, b = 0;
   for (var i = 0; i < bytes.length; i++){
@@ -1692,11 +1701,14 @@ function vcdiffTable(){
   var copySizes = [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
   for (mode = 0; mode < 9; mode++)
     for (i = 0; i < copySizes.length; i++) t.push([[COPY, copySizes[i], mode], [NOOP, 0, 0]]);
+  /* ADD+COPY, modes 0-5: add size 1-4 outer, copy size 4-6 inner. */
   for (mode = 0; mode < 6; mode++)
-    for (s = 4; s <= 7; s++)
-      for (i = 1; i <= 3; i++) t.push([[ADD, i, 0], [COPY, s, mode]]);
-  for (i = 1; i <= 3; i++)
-    for (s = 1; s <= 4; s++) t.push([[ADD, i, 0], [ADD, s, 0]]);
+    for (i = 1; i <= 4; i++)
+      for (s = 4; s <= 6; s++) t.push([[ADD, i, 0], [COPY, s, mode]]);
+  /* ADD+COPY, SAME modes 6-8: add size 1-4, copy size fixed at 4.
+     There is no ADD+ADD section in the default table. */
+  for (mode = 6; mode < 9; mode++)
+    for (i = 1; i <= 4; i++) t.push([[ADD, i, 0], [COPY, 4, mode]]);
   for (mode = 0; mode < 9; mode++) t.push([[COPY, 4, mode], [ADD, 1, 0]]);
   VCD_TABLE = t;
   return t;
@@ -1719,7 +1731,7 @@ function xdeltaDecode(source, patch){
   }
   var hind = patch[pos++];
   var r;
-  if (hind & 1){ r = varint(patch, pos); pos = r[1] + r[0]; }
+  if (hind & 1) pos++; /* secondary compressor id: one byte */
   if (hind & 2) throw new Error("xdelta: custom code table not supported");
   if (hind & 4){ r = varint(patch, pos); pos = r[1] + r[0]; }
   var table = vcdiffTable();
@@ -2078,12 +2090,23 @@ function loadSoPatch(which){
   }).catch(function(e){ throw { key: "soLoadFail", arg: e.message }; });
 }
 function crcHex(bytes){
-  return ("00000000" + crc32(bytes).toString(16)).slice(-8);
+  return ("00000000" + crc32(bytes).toString(16)).slice(-8).toUpperCase();
 }
+/* The Japanese patch shipped here is the original patch with its
+   VCDIFF window checksums stripped: the original was made against the
+   DeJap English ROM, so its checksum rejected the original Japanese
+   ROM even though the delta itself applies cleanly to it. With no
+   window checksum left to verify the source, the Japanese patch is
+   gated by source CRC32 instead and is only ever applied to the
+   original Japanese ROM below. The English patch is unchanged and
+   still verified by its window checksum (DeJap ROM, CRC32 6BA9E08D). */
+var SO_JPN_CRC = "3DBDFDBF";
 /* The patch may have been made against the ROM with its 512-byte copier
    header, without it, or the file at hand may carry the opposite form,
-   so try every distinct variant and let the patch's Adler-32 window
-   checksum decide; a wrong variant is rejected, never written out. */
+   so try every distinct variant. For the English patch the Adler-32
+   window checksum decides; for the Japanese patch only the variant
+   whose CRC32 is SO_JPN_CRC is decoded at all. A wrong variant is
+   rejected, never written out. */
 function soSourceVariants(info){
   var original = info.bytes || info.rom;
   /* info.rom is already header-normalized (analyze strips backupLen
@@ -2120,12 +2143,20 @@ function convertStarOcean(info, lang){
     var which = order[idx];
     logLine(t("soTrying", which === "jpn" ? t("soJpn") : t("soEng"), srcCrc));
     return loadSoPatch(which).then(function(patch){
-      var expect = xdeltaSourceLength(patch);
-      if (expect !== null) logLine(t("soExpect", expect.toLocaleString("en-US")));
+      var gated = which === "jpn";
+      if (gated) logLine(t("soJpnExpect", SO_JPN_CRC));
+      else {
+        var expect = xdeltaSourceLength(patch);
+        if (expect !== null) logLine(t("soExpect", expect.toLocaleString("en-US")));
+      }
       var target = null, matched = null;
       for (var v = 0; v < variants.length; v++){
         logLine(t("soVariant", t(variants[v].key),
                   variants[v].data.length.toLocaleString("en-US"), variants[v].crc));
+        if (gated && variants[v].crc !== SO_JPN_CRC){
+          logLine(t("soJpnSkip", variants[v].crc));
+          continue;
+        }
         try {
           var decoded = xdeltaDecode(variants[v].data, patch);
           /* Patch output is a GD3 image: 512-byte header + 96 Mbit. */
@@ -2136,6 +2167,7 @@ function convertStarOcean(info, lang){
       }
       if (!target){
         if (lang === "auto" && idx + 1 < order.length) return attempt(idx + 1);
+        if (gated) throw { key: "soFailJpn", arg: srcCrc };
         throw { key: "soFail" };
       }
       /* Split directly: first part is 512 + 8 Mbit (header + payload),
@@ -2229,7 +2261,7 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.2.2 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.2.3 — " + t("ready"));
 $("disclaimerModal").hidden = false;
 </script>
 </body>
