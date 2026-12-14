@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.2.4 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.2.5 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -104,7 +104,7 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.2.4</span>
+    <span class="ver">v1.2.5</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -180,9 +180,9 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
           <option value="ic2">IC2 — Super Magicom IC2</option>
         </select>
       </div>
-      <label class="opt"><input type="checkbox" id="optCrack" checked>
+      <label class="opt"><input type="checkbox" id="optCrack">
         <span><span data-i18n="crack">Copy protection crack</span>
-        <span class="d" data-i18n="crackD">移除 SRAM 大小偵測等保護碼（uCON64 -k pattern）</span></span></label>
+        <span class="d" data-i18n="crackD">移除 SRAM 大小偵測等保護碼（uCON64 -k pattern）。預設關閉——只有遊戲出現 copy protection 問題（例如開唔到、彈 SRAM 警告）先需要開。</span></span></label>
       <label class="opt"><input type="checkbox" id="optRegion">
         <span><span data-i18n="region">Region fix</span> <span class="mono" id="regionDir"></span>
         <span class="d" data-i18n="regionD">移除 PAL/NTSC 地區保護碼，按 ROM 地區自動揀方向（uCON64 -f）</span></span></label>
@@ -578,7 +578,7 @@ var I18N = {
     infoLegend:"ROM 資料", noFile:"未揀檔案。", ovMap:"Bank 類型", ovHdr:"Copier header", ovInt:"Interleaved",
     auto:"自動偵測", auto2:"自動偵測", auto3:"自動偵測", noHdr:"冇", yes:"係", no:"唔係",
     optLegend:"轉換選項", crack:"Copy protection crack",
-    crackD:"移除 SRAM 大小偵測等保護碼（uCON64 -k pattern）",
+    crackD:"移除 SRAM 大小偵測等保護碼（uCON64 -k pattern）。預設關閉——只有遊戲出現 copy protection 問題（例如開唔到、彈 SRAM 警告）先需要開。",
     region:"Region fix", regionD:"移除 PAL/NTSC 地區保護碼，按 ROM 地區自動揀方向（uCON64 -f）",
     slow:"SlowROM fix", slowD:"FastROM 遊戲改用 SlowROM 時序（uCON64 -l）",
     chk:"修正 internal checksum", chkD:"Patch 之後重新計算 checksum 同 inverse checksum（uCON64 -chk）",
@@ -639,7 +639,7 @@ var I18N = {
     infoLegend:"ROM info", noFile:"No file selected.", ovMap:"Bank type", ovHdr:"Copier header", ovInt:"Interleaved",
     auto:"Auto-detect", auto2:"Auto-detect", auto3:"Auto-detect", noHdr:"None", yes:"Yes", no:"No",
     optLegend:"Conversion options", crack:"Copy protection crack",
-    crackD:"Remove SRAM-size detection and other protection code (uCON64 -k patterns)",
+    crackD:"Remove SRAM-size detection and other protection code (uCON64 -k patterns). Off by default — only turn this on if the game shows a copy-protection problem (e.g. refuses to start, or an SRAM warning).",
     region:"Region fix", regionD:"Remove PAL/NTSC region protection; direction follows the ROM region (uCON64 -f)",
     slow:"SlowROM fix", slowD:"Make a FastROM game use SlowROM timing (uCON64 -l)",
     chk:"Fix internal checksum", chkD:"Recalculate checksum and inverse checksum after patching (uCON64 -chk)",
@@ -2265,7 +2265,7 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.2.4 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.2.5 — " + t("ready"));
 $("disclaimerModal").hidden = false;
 </script>
 </body>
