@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.3.0 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.3.1 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -181,7 +181,7 @@ select{background:var(--glass-field);border:1px solid var(--glass-edge);border-r
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.3.0</span>
+    <span class="ver">v1.3.1</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -269,7 +269,7 @@ select{background:var(--glass-field);border:1px solid var(--glass-edge);border-r
       <label class="opt"><input type="checkbox" id="optChk" checked>
         <span><span data-i18n="chk">修正 internal checksum</span>
         <span class="d" data-i18n="chkD">Patch 之後重新計算 checksum 同 inverse checksum（uCON64 -chk）</span></span></label>
-      <p class="note" data-i18n="splitNote">斬件全自動，跟 uCON64 原裝邏輯：8 Mbit 一份（HiROM 16 Mbit 或以下分兩半）。Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇；Floppy IMG 一隻碟放一份，博士逐份叫換碟。</p>
+      <p class="note" data-i18n="splitNote">斬件全自動，跟 uCON64 原裝邏輯：8 Mbit 一份（HiROM 16 Mbit 或以下分兩半）。Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇；Floppy IMG 會將連續嘅份數盡量塞入同一隻 1.44MB 碟（例如兩份 2 Mbit／4 Mbit 放同一隻碟，8 Mbit 就一隻碟一份），塞唔落先開新碟。</p>
       <div class="row">
         <button class="btn primary" id="btnZip" type="button" disabled data-i18n="dlZip">轉換並下載 ZIP</button>
         <button class="btn primary" id="btnImg" type="button" disabled data-i18n="dlImg">轉換並下載 Floppy IMG</button>
@@ -659,7 +659,7 @@ var I18N = {
     region:"Region fix", regionD:"移除 PAL/NTSC 地區保護碼，按 ROM 地區自動揀方向（uCON64 -f）",
     slow:"SlowROM fix", slowD:"FastROM 遊戲改用 SlowROM 時序（uCON64 -l）",
     chk:"修正 internal checksum", chkD:"Patch 之後重新計算 checksum 同 inverse checksum（uCON64 -chk）",
-    splitNote:"斬件全自動，跟 uCON64 原裝邏輯：8 Mbit 一份（HiROM 16 Mbit 或以下分兩半）。Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇；Floppy IMG 一隻碟放一份，博士逐份叫換碟。其他格式同樣跟 uCON64 轉換同斬件邏輯（UFOSD 係單一檔案）。",
+    splitNote:"斬件全自動，跟 uCON64 原裝邏輯：8 Mbit 一份（HiROM 16 Mbit 或以下分兩半）。Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇；Floppy IMG 會將連續嘅份數盡量塞入同一隻 1.44MB 碟（例如兩份 2 Mbit／4 Mbit 放同一隻碟，8 Mbit 就一隻碟一份），塞唔落先開新碟。其他格式同樣跟 uCON64 轉換同斬件邏輯（UFOSD 係單一檔案）。",
     dlZip:"轉換並下載 ZIP", dlImg:"轉換並下載 Floppy IMG",
     foot1:"轉換邏輯移植自 uCON64 2.2.2（GPL v2 或之後版本），pattern 資料同樣來自 uCON64。",
     foot2:"同 Nintendo、Bung 及 uCON64 團隊冇任何關係。只供研究同個人備份用途，唔可以作商業用途。",
@@ -672,6 +672,7 @@ var I18N = {
     none:"冇", bytes:"bytes", match:"吻合", deviate:"唔吻合",
     ready:"就緒。拖入 ROM 開始。", loaded:"已載入", detected:"偵測結果",
     converting:"轉換緊…", done:"完成", parts:"份檔案", disks:"隻碟",
+    diskLine:"第 %n 隻碟（%s）：%s",
     crackFound:"Copy protection：搵到 %n 個 pattern", regionFound:"Region fix（%d）：搵到 %n 個 pattern",
     slowFound:"SlowROM fix：搵到 %n 個 pattern", chkFixed:"Checksum 已修正：%s",
     chkKept:"Checksum 冇改", deint:"已 de-interleave", padded:"HiROM 已 pad 到 %n Mbit",
@@ -720,7 +721,7 @@ var I18N = {
     region:"Region fix", regionD:"Remove PAL/NTSC region protection; direction follows the ROM region (uCON64 -f)",
     slow:"SlowROM fix", slowD:"Make a FastROM game use SlowROM timing (uCON64 -l)",
     chk:"Fix internal checksum", chkD:"Recalculate checksum and inverse checksum after patching (uCON64 -chk)",
-    splitNote:"Splitting is fully automatic, following uCON64: 8 Mbit parts (HiROM of 16 Mbit or less is split in halves). In Doctor (GD3) format only the first part carries the 512-byte header; each floppy IMG holds one part, and the Doctor prompts for a disk change per part. Other formats likewise follow uCON64 conversion and splitting logic (UFOSD is a single file).",
+    splitNote:"Splitting is fully automatic, following uCON64: 8 Mbit parts (HiROM of 16 Mbit or less is split in halves). In Doctor (GD3) format only the first part carries the 512-byte header; floppy IMGs pack consecutive parts onto one 1.44MB disk while they fit (e.g. two 2 Mbit or 4 Mbit parts share a disk; 8 Mbit parts still get a disk each), starting a new disk only when the next part would not fit. Other formats likewise follow uCON64 conversion and splitting logic (UFOSD is a single file).",
     dlZip:"Convert & download ZIP", dlImg:"Convert & download floppy IMG",
     foot1:"Conversion logic ported from uCON64 2.2.2 (GPL v2 or later); pattern data also from uCON64.",
     foot2:"No affiliation with Nintendo, Bung or the uCON64 team. For research and personal backup only; no commercial use.",
@@ -733,6 +734,7 @@ var I18N = {
     none:"None", bytes:"bytes", match:"matches", deviate:"deviates",
     ready:"Ready. Drop a ROM to start.", loaded:"Loaded", detected:"Detected",
     converting:"Converting…", done:"Done", parts:"part(s)", disks:"disk(s)",
+    diskLine:"Disk %n (%s): %s",
     crackFound:"Copy protection: found %n pattern(s)", regionFound:"Region fix (%d): found %n pattern(s)",
     slowFound:"SlowROM fix: found %n pattern(s)", chkFixed:"Checksum fixed: %s",
     chkKept:"Checksum left unchanged", deint:"De-interleaved", padded:"HiROM padded to %n Mbit",
@@ -2012,16 +2014,37 @@ function makeFloppy(files){
   img.set(fat, fatOff + FLOPPY.spf * FLOPPY.bps);
   return img;
 }
-/* One part per 1.44MB disk image: the Doctor prompts for a disk change
-   per part, so packing two parts on one disk gives a length error. */
+/* Pack consecutive parts onto each 1.44MB disk image while they fit:
+   two 2 Mbit (or 4 Mbit) halves share one disk, while 8 Mbit parts
+   still get a disk each; a new disk starts only when the next part
+   would not fit. Extra files (MGD index / MGH name) ride on the
+   first disk, after the first part, and count against its capacity.
+   Capacity is the FAT12 usable bytes (boot/FAT/root overhead already
+   excluded), with each file rounded up to whole 512-byte clusters,
+   matching makeFloppy's allocation. */
 function packFloppies(parts, base, extra){
   var stem = (base.length < 7 ? base + "X" : base);
   var usable = 1457664; /* 1.44MB FAT12 usable bytes */
-  return parts.map(function(part, i){
-    var files = i === 0 && extra ? [part].concat(extra) : [part];
-    var total = files.reduce(function(a, f){ return a + Math.ceil(f.data.length / 512) * 512; }, 0);
-    if (total > usable) throw { key: "errImgBig" };
-    var suffix = i < 9 ? String(i + 1) : String.fromCharCode(55 + i); /* 1..9,A.. */
+  function rounded(f){
+    return Math.max(512, Math.ceil(f.data.length / 512) * 512);
+  }
+  var extraFiles = extra || [];
+  var extraUsed = extraFiles.reduce(function(a, f){ return a + rounded(f); }, 0);
+  var disks = [], cur = null, curUsed = 0;
+  parts.forEach(function(part, i){
+    var need = rounded(part);
+    if (need > usable) throw { key: "errImgBig" };
+    if (!cur || curUsed + need > usable){
+      cur = []; disks.push(cur);
+      curUsed = disks.length === 1 ? extraUsed : 0;
+      if (curUsed + need > usable) throw { key: "errImgBig" };
+    }
+    cur.push(part);
+    curUsed += need;
+    if (i === 0) extraFiles.forEach(function(f){ cur.push(f); });
+  });
+  return disks.map(function(files, i){
+    var suffix = i < 9 ? String(i + 1) : String.fromCharCode(56 + i); /* 1..9,A.. */
     return { name: stem + suffix + ".IMG", data: makeFloppy(files), files: files };
   });
 }
@@ -2295,9 +2318,11 @@ function doConvert(kind){
       logLine(t("done") + ": " + res.parts.length + " " + t("parts") + " → " + zipName);
     } else {
       var imgs = packFloppies(res.parts, res.base, res.extra);
-      imgs.forEach(function(im){
+      imgs.forEach(function(im, di){
         addOutRow(im.name, im.data.length, im.data,
           im.files.map(function(f){ return f.name; }).join(", "));
+        logLine("  " + t("diskLine", di + 1, im.name,
+          im.files.map(function(f){ return f.name; }).join(", ")));
       });
       if (imgs.length === 1) download(imgs[0].name, imgs[0].data);
       else download(res.base + "_floppy.zip", makeZip(imgs), "application/zip");
@@ -2342,7 +2367,7 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.3.0 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.3.1 — " + t("ready"));
 $("disclaimerModal").hidden = false;
 </script>
 
