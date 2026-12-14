@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.2 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.2.1 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -104,7 +104,7 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.2</span>
+    <span class="ver">v1.2.1</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -2055,14 +2055,17 @@ function convertStarOcean(info, lang){
         if (lang === "auto" && idx + 1 < order.length) return attempt(idx + 1);
         throw { key: "soFail" };
       }
-      if (target.length !== 96 * MBIT) throw { key: "soFail" };
-      /* The patched image is already a GD3 file: split it directly into
-         12 x 8 Mbit parts, the first one carrying the GD3 header. */
+      /* Patch output is a GD3 image: 512-byte header + 96 Mbit payload. */
+      if (target.length !== 96 * MBIT + 512) throw { key: "soFail" };
+      /* Split directly: first part is 512 + 8 Mbit (header + payload),
+         the remaining 11 parts are 8 Mbit each, offsets shifted by the
+         header so reassembly is byte-identical with no dropped tail. */
       var base = which === "jpn" ? "SF96SON" : "SF96SOE";
       var parts = [];
       for (var i = 0; i < 12; i++)
         parts.push({ name: base + String.fromCharCode(65 + i) + ".078",
-                     data: target.slice(i * 8 * MBIT, (i + 1) * 8 * MBIT) });
+                     data: target.slice(i === 0 ? 0 : 512 + i * 8 * MBIT,
+                                        512 + (i + 1) * 8 * MBIT) });
       return { parts: parts, extra: [], base: base, format: "gd3",
                newsize: target.length,
                log: [{ msg: t("soOk", which === "jpn" ? t("soJpn") : t("soEng")) }] };
@@ -2144,7 +2147,7 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.2 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.2.1 — " + t("ready"));
 $("disclaimerModal").hidden = false;
 </script>
 </body>
