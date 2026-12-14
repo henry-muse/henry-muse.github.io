@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.0.1 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.1 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -70,13 +70,6 @@ label.opt .d{display:block;color:var(--muted);font-size:.88rem;margin-top:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .row label{font-weight:600}
 select{background:var(--inset);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
-.seg{display:flex;gap:0;flex-wrap:wrap}
-.seg label{border:2px outset var(--line);background:var(--btn);color:var(--btn-ink);
-  padding:8px 12px;cursor:pointer;font-weight:600;display:inline-flex;gap:7px;align-items:center;min-height:2.5rem}
-.seg label:first-child{border-radius:6px 0 0 6px}
-.seg label:last-child{border-radius:0 6px 6px 0}
-.seg input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
-.seg label:has(input:checked){background:var(--accent);color:#fff;border-style:inset}
 .outlist{list-style:none;margin:10px 0 0;padding:0}
 .outlist li{display:flex;gap:10px;align-items:center;padding:7px 6px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .outlist .nm{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}
@@ -106,7 +99,7 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.0.1</span>
+    <span class="ver">v1.1</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -166,15 +159,7 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
       <label class="opt"><input type="checkbox" id="optChk" checked>
         <span><span data-i18n="chk">修正 internal checksum</span>
         <span class="d" data-i18n="chkD">Patch 之後重新計算 checksum 同 inverse checksum（uCON64 -chk）</span></span></label>
-      <div class="row">
-        <label data-i18n="splitSize">斬件大小</label>
-        <div class="seg" id="splitSeg">
-          <label><input type="radio" name="split" value="4" checked><span data-i18n="split4">4 Mbit（每碟 2 份）</span></label>
-          <label><input type="radio" name="split" value="8"><span data-i18n="split8">8 Mbit（uCON64 原裝）</span></label>
-          <label><input type="radio" name="split" value="0"><span data-i18n="split0">唔斬件</span></label>
-        </div>
-      </div>
-      <p class="note" data-i18n="splitNote">Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇。uCON64 原裝斬件係 8 Mbit 一份；4 Mbit 一份就啱啱好一隻 1.44MB 碟放兩份。</p>
+      <p class="note" data-i18n="splitNote">斬件全自動，跟 uCON64 原裝邏輯：8 Mbit 一份（HiROM 16 Mbit 或以下分兩半）。Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇；Floppy IMG 一隻碟放一份，博士逐份叫換碟。</p>
       <div class="row">
         <button class="btn primary" id="btnZip" type="button" disabled data-i18n="dlZip">轉換並下載 ZIP</button>
         <button class="btn primary" id="btnImg" type="button" disabled data-i18n="dlImg">轉換並下載 Floppy IMG</button>
@@ -564,8 +549,7 @@ var I18N = {
     region:"Region fix", regionD:"移除 PAL/NTSC 地區保護碼，按 ROM 地區自動揀方向（uCON64 -f）",
     slow:"SlowROM fix", slowD:"FastROM 遊戲改用 SlowROM 時序（uCON64 -l）",
     chk:"修正 internal checksum", chkD:"Patch 之後重新計算 checksum 同 inverse checksum（uCON64 -chk）",
-    splitSize:"斬件大小", split4:"4 Mbit（每碟 2 份）", split8:"8 Mbit（uCON64 原裝）", split0:"唔斬件",
-    splitNote:"Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇。uCON64 原裝斬件係 8 Mbit 一份；4 Mbit 一份就啱啱好一隻 1.44MB 碟放兩份。",
+    splitNote:"斬件全自動，跟 uCON64 原裝邏輯：8 Mbit 一份（HiROM 16 Mbit 或以下分兩半）。Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇；Floppy IMG 一隻碟放一份，博士逐份叫換碟。",
     dlZip:"轉換並下載 ZIP", dlImg:"轉換並下載 Floppy IMG",
     foot1:"轉換邏輯移植自 uCON64 2.2.2（GPL v2 或之後版本），pattern 資料同樣來自 uCON64。",
     foot2:"同 Nintendo、Bung 及 uCON64 團隊冇任何關係。只供研究同個人備份用途，唔可以作商業用途。",
@@ -587,8 +571,7 @@ var I18N = {
     warnScore:"偵測信心低（score %n），請核對 Bank 類型同 header 設定",
     warnChk:"Internal checksum 同計算唔吻合，個 dump 可能有問題或者偵測錯咗",
     outZip:"ZIP（斬件檔案）", outImg:"Floppy IMG", download:"下載",
-    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL",
-    singleNote:"單一檔案（未斬件）；HiROM 要斬件先入到 Doctor，經 parallel port 傳送就唔使"
+    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL"
   },
   en: {
     title:"SNES Doctor Converter", dropBig:"Drop a SNES ROM here, or click to choose a file",
@@ -600,8 +583,7 @@ var I18N = {
     region:"Region fix", regionD:"Remove PAL/NTSC region protection; direction follows the ROM region (uCON64 -f)",
     slow:"SlowROM fix", slowD:"Make a FastROM game use SlowROM timing (uCON64 -l)",
     chk:"Fix internal checksum", chkD:"Recalculate checksum and inverse checksum after patching (uCON64 -chk)",
-    splitSize:"Split part size", split4:"4 Mbit (2 per disk)", split8:"8 Mbit (uCON64 original)", split0:"No split",
-    splitNote:"In Doctor (GD3) format only the first part carries the 512-byte header. uCON64 splits into 8 Mbit parts; 4 Mbit parts fit two to a 1.44MB floppy.",
+    splitNote:"Splitting is fully automatic, following uCON64: 8 Mbit parts (HiROM of 16 Mbit or less is split in halves). In Doctor (GD3) format only the first part carries the 512-byte header; each floppy IMG holds one part, and the Doctor prompts for a disk change per part.",
     dlZip:"Convert & download ZIP", dlImg:"Convert & download floppy IMG",
     foot1:"Conversion logic ported from uCON64 2.2.2 (GPL v2 or later); pattern data also from uCON64.",
     foot2:"No affiliation with Nintendo, Bung or the uCON64 team. For research and personal backup only; no commercial use.",
@@ -623,8 +605,7 @@ var I18N = {
     warnScore:"Low detection confidence (score %n); please check bank type and header settings",
     warnChk:"Internal checksum does not match the calculated one; the dump may be bad or detection wrong",
     outZip:"ZIP (split parts)", outImg:"Floppy IMG", download:"Download",
-    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL",
-    singleNote:"Single unsplit file; a HiROM must be split for the Doctor unless transferred over a parallel port"
+    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL"
   }
 };
 function t(key, a, b){
@@ -1199,11 +1180,12 @@ function convert(info, opts){
   var header = gd3Header(info, conv.total4Mbparts, srcHeader);
   var base = gdBaseName(info.filename, conv.newsize);
 
-  var partSize;
-  if (opts.splitMbit === 0) partSize = conv.newsize;
-  else if (opts.splitMbit === 8 && info.hirom && conv.newsize <= 16 * MBIT)
-    partSize = conv.newsize / 2; /* uCON64 snes_split_gd3() HiROM special case */
-  else partSize = opts.splitMbit * MBIT;
+  /* Auto-split exactly like uCON64 snes_split_gd3(): 8 Mbit parts, except
+     HiROM of 16 Mbit or less, which is split into two halves. The Doctor
+     does not support arbitrary part sizes (e.g. 4 Mbit). */
+  var partSize = (info.hirom && conv.newsize <= 16 * MBIT)
+    ? conv.newsize / 2
+    : 8 * MBIT;
   var nparts = Math.ceil(conv.newsize / partSize);
   if (nparts > 16) throw { key: "errTooMany" };
   var parts = [];
@@ -1217,7 +1199,6 @@ function convert(info, opts){
     else name = (base.length < 7 ? base + "X" : base) + String.fromCharCode(65 + i) + ".078";
     parts.push({ name: name, data: data });
   }
-  if (opts.splitMbit === 0 && info.hirom) log.push({ msg: t("singleNote"), cls: "warn" });
   return { parts: parts, base: base, log: log, newsize: conv.newsize };
 }
 
@@ -1320,19 +1301,13 @@ function makeFloppy(files){
   img.set(fat, fatOff + FLOPPY.spf * FLOPPY.bps);
   return img;
 }
-/* Pack parts onto 1.44MB disks in order, filling each disk by size. */
+/* One part per 1.44MB disk image: the Doctor prompts for a disk change
+   per part, so packing two parts on one disk gives a length error. */
 function packFloppies(parts, base){
-  var usable = 1457664, disks = [], cur = [], curSize = 0;
-  parts.forEach(function(p){
-    var need = Math.ceil(p.data.length / 512) * 512;
-    if (cur.length && curSize + need > usable){ disks.push(cur); cur = []; curSize = 0; }
-    cur.push(p); curSize += need;
-  });
-  if (cur.length) disks.push(cur);
   var stem = (base.length < 7 ? base + "X" : base);
-  return disks.map(function(files, i){
+  return parts.map(function(part, i){
     var suffix = i < 9 ? String(i + 1) : String.fromCharCode(55 + i); /* 1..9,A.. */
-    return { name: stem + suffix + ".IMG", data: makeFloppy(files), files: files };
+    return { name: stem + suffix + ".IMG", data: makeFloppy([part]), files: [part] };
   });
 }
 </script>
@@ -1457,8 +1432,7 @@ function doConvert(kind){
   if (!state.info) return;
   var opts = {
     crack: $("optCrack").checked, region: $("optRegion").checked,
-    slow: $("optSlow").checked, chk: $("optChk").checked,
-    splitMbit: parseInt(document.querySelector("input[name=split]:checked").value, 10)
+    slow: $("optSlow").checked, chk: $("optChk").checked
   };
   logLine(t("converting"));
   try {
@@ -1519,7 +1493,7 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.0.1 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.1 — " + t("ready"));
 $("disclaimerModal").hidden = false;
 </script>
 </body>
