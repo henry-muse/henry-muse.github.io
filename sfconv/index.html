@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.2.5 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.3.0 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -18,14 +18,14 @@
 -->
 <style>
 :root{
-  --bg:#c9c9d4; --panel:#dcdce4; --panel2:#cfcfda; --ink:#1d1d28; --muted:#4c4c5e;
+  --bg:#7fb2c9; --panel:rgba(222,222,231,.90); --panel2:rgba(205,205,218,.92); --panel-solid:#dcdce4; --ink:#1d1d28; --muted:#4c4c5e;
   --accent:#4b3f9e; --accent2:#6a5acd; --btn:#e8e8f0; --btn-ink:#1d1d28;
   --line:#8a8a9c; --inset:#f4f4f8; --log-bg:#191926; --log-ink:#c9f7c9;
   --warn:#8a4b00; --err:#a11212; --ok:#14661c;
 }
 @media (prefers-color-scheme: dark){
   :root{
-    --bg:#17171f; --panel:#23232f; --panel2:#1d1d28; --ink:#e8e8f2; --muted:#a5a5ba;
+    --bg:#0a2530; --panel:rgba(33,33,46,.90); --panel2:rgba(27,27,38,.92); --panel-solid:#23232f; --ink:#e8e8f2; --muted:#a5a5ba;
     --accent:#9d8fff; --accent2:#7a68e0; --btn:#33334a; --btn-ink:#f0f0fa;
     --line:#4c4c66; --inset:#14141c; --log-bg:#0d0d14; --log-ink:#a9e8a9;
     --warn:#ffb35c; --err:#ff8a8a; --ok:#7fe08a;
@@ -36,10 +36,11 @@ body{margin:0;background:var(--bg);color:var(--ink);
   font-family:"PingFang HK","PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
 button,select,input[type="text"]{min-height:2.25rem;font:inherit}
-.wrap{max-width:1080px;margin:0 auto;padding:14px 14px 28px}
+#cityBg{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+.wrap{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:14px 14px 28px}
 .topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.topbar h1{font-size:1.35rem;margin:0;letter-spacing:.02em}
-.ver{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;color:var(--muted);
+.topbar h1{font-size:1.35rem;margin:0;letter-spacing:.02em;background:var(--panel);border:2px outset var(--line);border-radius:8px;padding:5px 12px}
+.ver{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;color:var(--ink);
   border:1px solid var(--line);border-radius:4px;padding:2px 7px;background:var(--panel)}
 .spacer{flex:1}
 .langbtn,.btn{background:var(--btn);color:var(--btn-ink);border:2px outset var(--line);
@@ -57,7 +58,7 @@ button,select,input[type="text"]{min-height:2.25rem;font:inherit}
 @media (max-width:760px){.grid{grid-template-columns:1fr}}
 fieldset{border:2px groove var(--line);border-radius:8px;background:var(--panel);
   margin:0;padding:12px 14px 14px;min-width:0}
-legend{font-weight:700;padding:2px 8px;background:var(--panel);border-radius:4px}
+legend{font-weight:700;padding:2px 8px;background:var(--panel-solid);border-radius:4px}
 table.info{width:100%;border-collapse:collapse;font-size:.95rem}
 table.info td{padding:4px 6px;vertical-align:top;border-bottom:1px solid var(--line)}
 table.info td:first-child{color:var(--muted);white-space:nowrap;width:42%}
@@ -80,11 +81,11 @@ select{background:var(--inset);color:var(--ink);border:1px solid var(--line);bor
   font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86rem;line-height:1.55;
   white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto;margin-top:14px}
 .log .warn{color:#ffd27f}.log .err{color:#ff9a9a}
-footer{margin-top:18px;color:var(--muted);font-size:.88rem;line-height:1.7}
+footer{margin-top:18px;color:var(--ink);font-size:.88rem;line-height:1.7;background:var(--panel);border:2px groove var(--line);border-radius:8px;padding:10px 14px}
 footer button{background:none;border:none;color:var(--accent);text-decoration:underline;cursor:pointer;padding:6px 2px;font:inherit}
 .modal{position:fixed;inset:0;background:rgba(10,10,18,.66);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
 .modal[hidden]{display:none}
-.sheet{background:var(--panel);color:var(--ink);border:2px outset var(--line);border-radius:10px;
+.sheet{background:var(--panel-solid);color:var(--ink);border:2px outset var(--line);border-radius:10px;
   max-width:640px;width:100%;max-height:88vh;overflow:auto;padding:20px 22px}
 .sheet h2{margin:0 0 12px;font-size:1.2rem}
 .sheet p{line-height:1.75;margin:0 0 10px}
@@ -98,13 +99,89 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
 .warnbox[hidden]{display:none}
 .sobox{border:2px solid var(--accent);border-radius:8px;padding:10px 12px;margin-top:10px;line-height:1.65}
 .sobox[hidden]{display:none}
+
+/* ===== iOS 26 liquid-glass frames over the city ===== */
+:root{
+  --glass-bg:linear-gradient(135deg,rgba(255,255,255,.62),rgba(255,255,255,.34) 42%,rgba(196,222,255,.42) 78%,rgba(255,255,255,.5));
+  --glass-edge:rgba(255,255,255,.72);
+  --glass-spec:rgba(255,255,255,.9);
+  --glass-shadow:0 10px 34px rgba(4,18,38,.28);
+  --glass-inset:inset 0 1px 0 var(--glass-spec),inset 0 -1px 0 rgba(255,255,255,.28),inset 1px 0 0 rgba(255,255,255,.35),inset -1px 0 0 rgba(160,195,235,.3);
+  --glass-btn:linear-gradient(135deg,rgba(255,255,255,.72),rgba(255,255,255,.4));
+  --glass-field:rgba(255,255,255,.78);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --glass-bg:linear-gradient(135deg,rgba(58,64,92,.62),rgba(34,38,58,.5) 45%,rgba(46,70,104,.55) 80%,rgba(70,76,108,.58));
+    --glass-edge:rgba(210,228,255,.5);
+    --glass-spec:rgba(235,245,255,.65);
+    --glass-shadow:0 10px 34px rgba(0,0,10,.45);
+    --glass-btn:linear-gradient(135deg,rgba(92,100,140,.6),rgba(52,58,88,.5));
+    --glass-field:rgba(16,18,28,.72);
+  }
+}
+.drop,fieldset,.topbar h1,.ver,footer,.sheet,legend{
+  background:var(--panel); /* fallback where backdrop-filter is unsupported */
+  border:1px solid var(--glass-edge);
+  box-shadow:var(--glass-inset),var(--glass-shadow);
+}
+.drop{border:1.5px dashed var(--glass-edge);border-radius:24px}
+.drop.over{border-style:solid}
+fieldset{border-radius:22px}
+legend{border-radius:999px;padding:3px 12px}
+.topbar h1{border-radius:16px}
+.ver{border-radius:999px;padding:4px 10px}
+footer{border-radius:20px}
+.sheet{border-radius:26px}
+.log{border:1px solid rgba(190,230,255,.35);border-radius:20px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),var(--glass-shadow)}
+.langbtn,.btn{border:1px solid var(--glass-edge);border-radius:999px;
+  box-shadow:inset 0 1px 0 var(--glass-spec),0 4px 14px rgba(4,18,38,.22)}
+.btn.primary{border-color:rgba(255,255,255,.55)}
+select{background:var(--glass-field);border:1px solid var(--glass-edge);border-radius:12px;
+  box-shadow:inset 0 1px 0 var(--glass-spec)}
+.warnbox,.sobox{border-radius:16px;background:var(--glass-field)}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .drop,fieldset,.topbar h1,.ver,footer,legend{
+    background:var(--glass-bg);
+    -webkit-backdrop-filter:blur(16px) saturate(170%);
+    backdrop-filter:blur(16px) saturate(170%);
+  }
+  .sheet{
+    background:var(--glass-bg);
+    -webkit-backdrop-filter:blur(26px) saturate(190%);
+    backdrop-filter:blur(26px) saturate(190%);
+  }
+  .log{
+    background:rgba(16,20,34,.72);
+    -webkit-backdrop-filter:blur(14px) saturate(150%);
+    backdrop-filter:blur(14px) saturate(150%);
+  }
+  .langbtn,.btn:not(.primary){
+    background:var(--glass-btn);
+    -webkit-backdrop-filter:blur(12px) saturate(170%);
+    backdrop-filter:blur(12px) saturate(170%);
+  }
+  .btn.primary{
+    background:linear-gradient(135deg,rgba(122,104,224,.88),rgba(75,63,158,.82));
+    -webkit-backdrop-filter:blur(12px) saturate(170%);
+    backdrop-filter:blur(12px) saturate(170%);
+  }
+}
+@media (prefers-reduced-transparency: reduce){
+  .drop,fieldset,.topbar h1,.ver,footer,.sheet,legend{
+    background:var(--panel-solid);
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+  }
+}
 </style>
 </head>
 <body>
+<canvas id="cityBg" aria-hidden="true"></canvas>
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.2.5</span>
+    <span class="ver">v1.3.0</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -2265,8 +2342,309 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.2.5 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.3.0 — " + t("ready"));
 $("disclaimerModal").hidden = false;
+</script>
+
+<script>
+"use strict";
+/* ===== 16-bit pixel city background (original artwork) =====
+   Two parallax building layers scrolling slowly, a dawn/noon/dusk/night
+   cycle and sunny/rainy weather, all drawn procedurally. Buildings in
+   both layers are always taller than 70% of the viewport height. */
+(function(){
+  var canvas = document.getElementById("cityBg");
+  if (!canvas || !canvas.getContext) return;
+  var ctx = canvas.getContext("2d");
+  var U = 4;               /* one "pixel" of the artwork, in CSS px */
+  var STRIP = 640;         /* building strip width, in artwork pixels */
+  var W = 0, H = 0, dpr = 1;
+
+  function rng(seed){
+    var a = seed >>> 0;
+    return function(){
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hash(n){ var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+  /* --- building strips (heights are fractions of viewport height, all > 0.70) --- */
+  function makeLayer(seed, wMin, wMax, hMin, hMax, gapMax, signAt){
+    var r = rng(seed), list = [], x = 0, i = 0;
+    while (x < STRIP){
+      var w = Math.round(wMin + r() * (wMax - wMin));
+      var b = {
+        x: x, w: w,
+        h: hMin + r() * (hMax - hMin),
+        tone: r(),                 /* per-building shade variation */
+        antenna: r() < 0.35,
+        beacon: r() < 0.45,
+        seed: seed + i * 977,
+        sign: false
+      };
+      if (signAt && !list.some(function(q){ return q.sign; }) && x + w > signAt){
+        b.sign = true; b.h = Math.max(b.h, 0.94); b.w = Math.max(b.w, 62);
+      }
+      list.push(b);
+      x += b.w + Math.round(r() * gapMax);
+      i++;
+    }
+    return list;
+  }
+  var backLayer  = makeLayer(1234567, 30, 56, 0.715, 0.92, 4, 0);
+  var frontLayer = makeLayer(7654321, 38, 68, 0.745, 1.0, 8, 360);
+
+  /* --- palettes: dawn, noon, dusk, night --- */
+  function C(hex){ return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)]; }
+  var KEYS = [
+    { /* dawn 早 */
+      sky:["#3a5a8c","#7fa8c8","#f2c184"], back:["#5d7ba6","#3d5578"], front:["#42557e","#26334f"],
+      glass:"#bcd6e8", lit:"#ffd98a", litRatio:0.35, stars:0.15, sun:"#ffdf9e", sunY:0.20, moon:0,
+      cloud:"#e8d9c8", cloudA:0.55, signBg:"#274069", signTx:"#cfe8ff", beacon:"#ff9a5c" },
+    { /* noon 午 */
+      sky:["#2e7fd6","#6db9ec","#c4e8f7"], back:["#7d9cc4","#55749e"], front:["#4d6694","#31456b"],
+      glass:"#dff2fd", lit:"#fff3c4", litRatio:0.04, stars:0, sun:"#fff6cf", sunY:0.07, moon:0,
+      cloud:"#ffffff", cloudA:0.8, signBg:"#1d4e89", signTx:"#eaf6ff", beacon:"#ff7a4d" },
+    { /* dusk 晚 */
+      sky:["#2c2a5e","#8a4a72","#f08a4b"], back:["#4a4478","#2e2a52"], front:["#332e5c","#1d1a38"],
+      glass:"#8fa3cc", lit:"#ffcf7d", litRatio:0.55, stars:0.35, sun:"#ffb066", sunY:0.24, moon:0.25,
+      cloud:"#c98a8a", cloudA:0.5, signBg:"#1c2450", signTx:"#ffe9b0", beacon:"#ff8a5c" },
+    { /* night 夜 */
+      sky:["#02141c","#07303a","#0d4a4a"], back:["#14365e","#0b2242"], front:["#10294e","#071631"],
+      glass:"#274b73", lit:"#ffe9a8", litRatio:0.72, stars:1, sun:"#000000", sunY:0.30, moon:1,
+      cloud:"#12333e", cloudA:0.45, signBg:"#0a1e52", signTx:"#bfe6ff", beacon:"#ffb35c" }
+  ];
+  KEYS.forEach(function(k){
+    k.sky = k.sky.map(C); k.back = k.back.map(C); k.front = k.front.map(C);
+    ["glass","lit","sun","cloud","signBg","signTx","beacon"].forEach(function(f){ k[f] = C(k[f]); });
+  });
+  function mix(a, b, t){ return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
+  function css(c, a){
+    return "rgba(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + "," + (a === undefined ? 1 : a) + ")";
+  }
+  function paletteAt(phase){
+    var pos = ((phase % 1) + 1) % 1 * 4;
+    var i = Math.floor(pos) % 4, j = (i + 1) % 4;
+    var f = pos - Math.floor(pos);
+    f = f * f * (3 - 2 * f);
+    var A = KEYS[i], B = KEYS[j], out = { sky:[], back:[], front:[] };
+    for (var s = 0; s < 3; s++) out.sky[s] = mix(A.sky[s], B.sky[s], f);
+    for (var s2 = 0; s2 < 2; s2++){ out.back[s2] = mix(A.back[s2], B.back[s2], f); out.front[s2] = mix(A.front[s2], B.front[s2], f); }
+    ["glass","lit","sun","cloud","signBg","signTx","beacon"].forEach(function(k){ out[k] = mix(A[k], B[k], f); });
+    ["litRatio","stars","sunY","moon","cloudA"].forEach(function(k){ out[k] = A[k] + (B[k] - A[k]) * f; });
+    return out;
+  }
+
+  /* --- weather: sunny / rainy, easing between the two --- */
+  function rainAt(t){
+    var cyc = t % 56;                       /* 26s sun, 5s in, 20s rain, 5s out */
+    if (cyc < 26) return 0;
+    if (cyc < 31) { var a = (cyc - 26) / 5; return a * a * (3 - 2 * a); }
+    if (cyc < 51) return 1;
+    var b = (cyc - 51) / 5; return 1 - b * b * (3 - 2 * b);
+  }
+
+  var clouds = [], stars = [], drops = [], cr = rng(424242);
+  for (var ci = 0; ci < 14; ci++) clouds.push({ x: cr(), y: 0.02 + cr() * 0.16, w: 26 + cr() * 46, v: 0.6 + cr() * 0.9 });
+  for (var si = 0; si < 110; si++) stars.push({ x: cr(), y: cr() * 0.27, tw: cr() * 6.28 });
+  for (var di = 0; di < 170; di++) drops.push({ x: cr(), y: cr(), v: 0.55 + cr() * 0.5 });
+
+  function bandRect(x, y, w, h, top, bot, bands){
+    for (var i = 0; i < bands; i++){
+      var y0 = y + Math.floor(h * i / bands), y1 = y + Math.floor(h * (i + 1) / bands);
+      ctx.fillStyle = css(mix(top, bot, bands === 1 ? 0 : i / (bands - 1)));
+      ctx.fillRect(x, y0, w, Math.max(1, y1 - y0));
+    }
+  }
+
+  function drawLayer(layer, offset, pal, isFront, time, rain){
+    var cols = isFront ? pal.front : pal.back;
+    var stripPx = STRIP * U;
+    var start = -(((offset % stripPx) + stripPx) % stripPx);
+    for (var rep = start - stripPx; rep < W + stripPx; rep += stripPx){
+      for (var bi = 0; bi < layer.length; bi++){
+        var b = layer[bi];
+        var bx = Math.round(rep + b.x * U), bw = b.w * U;
+        if (bx + bw < 0 || bx > W) continue;
+        var bh = Math.round(b.h * H), by = H - bh;
+        var shade = 0.88 + b.tone * 0.24;
+        var top = cols[0].map(function(v){ return Math.min(255, v * shade); });
+        var bot = cols[1].map(function(v){ return Math.min(255, v * shade); });
+        bandRect(bx, by, bw, bh, top, bot, 14);
+        /* darker side face + lit top edge: the two-tone 16-bit shading */
+        ctx.fillStyle = "rgba(0,0,10,0.34)";
+        ctx.fillRect(bx + Math.floor(bw * 0.72), by, bw - Math.floor(bw * 0.72), bh);
+        ctx.fillStyle = "rgba(255,255,255,0.28)";
+        ctx.fillRect(bx, by, bw, U);
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillRect(bx, by, U, bh);
+        if (b.antenna){
+          ctx.fillStyle = css(bot);
+          ctx.fillRect(bx + Math.floor(bw / 2), by - 6 * U, U, 6 * U);
+        }
+        /* windows */
+        var litRatio = Math.min(0.92, pal.litRatio + rain * 0.25);
+        var colsW = Math.floor((b.w - 6) / 5), rowsW = Math.floor((bh / U - 8) / 7);
+        for (var cx = 0; cx < colsW; cx++){
+          for (var ry = 0; ry < rowsW; ry++){
+            var hsh = hash(b.seed + cx * 131 + ry * 17);
+            var wx = bx + (4 + cx * 5) * U, wy = by + (6 + ry * 7) * U;
+            if (b.sign && ry < 3) continue;      /* keep the sign board clear */
+            if (hsh < litRatio){
+              var warm = hash(b.seed + cx * 57 + ry * 91);
+              ctx.fillStyle = css(mix(pal.lit, [255, 170, 90], warm * 0.55), isFront ? 0.96 : 0.8);
+            } else {
+              ctx.fillStyle = css(pal.glass, isFront ? 0.5 : 0.38);
+            }
+            ctx.fillRect(wx, wy, 2 * U, 3 * U);
+          }
+        }
+        /* rooftop beacon / sparkle */
+        if (b.beacon && pal.stars > 0.05){
+          var blink = 0.35 + 0.65 * Math.abs(Math.sin(time * 1.4 + b.seed));
+          var px = bx + Math.floor(bw / 2), py = by - (b.antenna ? 7 * U : 2 * U);
+          ctx.fillStyle = css(pal.beacon, pal.stars * blink);
+          ctx.fillRect(px - U, py, 3 * U, U);
+          ctx.fillRect(px, py - U, U, 3 * U);
+        }
+        /* rooftop sign (our own wording, no borrowed logo) */
+        if (b.sign){
+          var sw = bw - 6 * U, sh = 11 * U, sx = bx + 3 * U, sy = by + 3 * U;
+          ctx.fillStyle = css(pal.signBg);
+          ctx.fillRect(sx, sy, sw, sh);
+          ctx.strokeStyle = css(pal.signTx, 0.55 + pal.stars * 0.45);
+          ctx.lineWidth = U;
+          ctx.strokeRect(sx + U / 2, sy + U / 2, sw - U, sh - U);
+          ctx.fillStyle = css(pal.signTx);
+          ctx.font = "bold " + (6 * U) + "px ui-monospace, Menlo, Consolas, monospace";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("sfconv", sx + sw / 2, sy + sh / 2 + 1);
+        }
+      }
+    }
+  }
+
+  function draw(time){
+    var phase = (time % 150) / 150;          /* full 早→午→晚→夜 cycle: 150s */
+    var pal = paletteAt(phase + 0.72);       /* start near dusk/night, like the reference */
+    var rain = rainAt(time);
+    var grey = [96, 108, 118];
+    if (rain > 0){
+      pal.sky = pal.sky.map(function(c){ return mix(c, grey.map(function(v){ return v * 0.62; }), rain * 0.55); });
+      pal.back = pal.back.map(function(c){ return mix(c, grey, rain * 0.28); });
+      pal.front = pal.front.map(function(c){ return mix(c, grey, rain * 0.2); });
+      pal.cloud = mix(pal.cloud, [70, 80, 92], rain * 0.75);
+      pal.cloudA = Math.min(0.95, pal.cloudA + rain * 0.45);
+      pal.stars *= (1 - rain);
+    }
+
+    /* sky in dithered bands */
+    var skyH = Math.ceil(H * 0.34);
+    var bands = 18;
+    for (var i = 0; i < bands; i++){
+      var f = i / (bands - 1);
+      var col = f < 0.5 ? mix(pal.sky[0], pal.sky[1], f * 2) : mix(pal.sky[1], pal.sky[2], (f - 0.5) * 2);
+      ctx.fillStyle = css(col);
+      ctx.fillRect(0, Math.floor(skyH * i / bands), W, Math.ceil(skyH / bands) + 1);
+    }
+    ctx.fillStyle = css(pal.sky[2]);
+    ctx.fillRect(0, skyH, W, H - skyH);
+
+    /* stars */
+    if (pal.stars > 0.02){
+      for (var s = 0; s < stars.length; s++){
+        var st = stars[s];
+        var a = pal.stars * (0.45 + 0.55 * Math.abs(Math.sin(time * 0.9 + st.tw)));
+        ctx.fillStyle = "rgba(255,255,240," + a.toFixed(3) + ")";
+        ctx.fillRect(Math.floor(st.x * W / U) * U, Math.floor(st.y * H / U) * U, U, U);
+      }
+    }
+
+    /* sun (day) and moon (night), low over the rooftops */
+    var sunX = W * (0.18 + 0.64 * ((phase + 0.72) % 1));
+    if (pal.moon < 0.85 && rain < 0.8){
+      var sunY = H * pal.sunY, r = 7 * U;
+      ctx.fillStyle = css(pal.sun, (1 - pal.moon) * (1 - rain * 0.85));
+      for (var yy = -r; yy <= r; yy += U){
+        var half = Math.floor(Math.sqrt(Math.max(0, r * r - yy * yy)) / U) * U;
+        ctx.fillRect(Math.round(sunX - half), Math.round(sunY + yy), half * 2, U);
+      }
+    }
+    if (pal.moon > 0.05){
+      var mx = W * 0.8, my = H * 0.1, mr = 5 * U;
+      ctx.fillStyle = "rgba(240,244,220," + (pal.moon * (1 - rain * 0.8)).toFixed(3) + ")";
+      for (var myy = -mr; myy <= mr; myy += U){
+        var mhalf = Math.floor(Math.sqrt(Math.max(0, mr * mr - myy * myy)) / U) * U;
+        ctx.fillRect(Math.round(mx - mhalf), Math.round(my + myy), mhalf * 2, U);
+      }
+      ctx.fillStyle = css(mix(pal.sky[0], pal.sky[1], 0.35), pal.moon * (1 - rain * 0.8));
+      for (var cy2 = -mr; cy2 <= mr; cy2 += U){
+        var chalf = Math.floor(Math.sqrt(Math.max(0, mr * mr - cy2 * cy2)) / U) * U;
+        ctx.fillRect(Math.round(mx + 3 * U - chalf), Math.round(my + cy2 - U), chalf * 2, U);
+      }
+    }
+
+    /* clouds drifting very slowly */
+    for (var c = 0; c < clouds.length; c++){
+      var cl = clouds[c];
+      var cxp = (((cl.x * (W + 60 * U) + time * cl.v * U * 0.55) % (W + 60 * U)) + W + 60 * U) % (W + 60 * U) - 30 * U;
+      var cyp = cl.y * H, cw = cl.w * U;
+      ctx.fillStyle = css(pal.cloud, pal.cloudA);
+      ctx.fillRect(cxp, cyp, cw, 3 * U);
+      ctx.fillRect(cxp + cw * 0.18, cyp - 2 * U, cw * 0.55, 2 * U);
+      ctx.fillRect(cxp + cw * 0.1, cyp + 3 * U, cw * 0.7, 2 * U);
+    }
+
+    /* the two building layers: slow parallax (back ~5px/s, front ~11px/s) */
+    drawLayer(backLayer, time * 5, pal, false, time, rain);
+    /* haze between the layers */
+    ctx.fillStyle = css(pal.sky[2], 0.16 + rain * 0.14);
+    ctx.fillRect(0, H * 0.08, W, H * 0.92);
+    drawLayer(frontLayer, time * 11, pal, true, time, rain);
+
+    /* rain streaks */
+    if (rain > 0.02){
+      ctx.strokeStyle = "rgba(190,215,235," + (0.5 * rain).toFixed(3) + ")";
+      ctx.lineWidth = Math.max(1, U / 2);
+      ctx.beginPath();
+      var n = Math.floor(drops.length * rain);
+      for (var d = 0; d < n; d++){
+        var dr = drops[d];
+        var dx = ((dr.x + time * 0.03) % 1) * (W + 80) - 40;
+        var dy = ((dr.y + time * dr.v) % 1) * (H + 60) - 30;
+        ctx.moveTo(dx, dy);
+        ctx.lineTo(dx - 3 * U * 0.6, dy + 5 * U);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "rgba(40,55,70," + (0.12 * rain).toFixed(3) + ")";
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function resize(){
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (reduced) draw(staticTime);
+  }
+
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var now = new Date();
+  var staticTime = ((now.getHours() + now.getMinutes() / 60) / 24) * 150 + 40;
+  var t0 = performance.now();
+  function frame(nowMs){
+    draw((nowMs - t0) / 1000);
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+  if (reduced) draw(staticTime);
+  else requestAnimationFrame(frame);
+})();
 </script>
 </body>
 </html>
