@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.2.1 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.2.2 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -104,7 +104,7 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.2.1</span>
+    <span class="ver">v1.2.2</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -612,9 +612,13 @@ var I18N = {
     soPatch:"Star Ocean 96 Mbit patch（移除 S-DD1 依賴）",
     soPatchD:"偵測到 Star Ocean（S-DD1）。Patch 會喺轉換時先載入，套用後變成 96 Mbit GD3 影像，斬成 12 份 8 Mbit，俾博士 7（128 Mbit）用。來源 ROM 會用 patch 內置 checksum 核對，唔啱版本會報錯，唔會出錯檔。",
     soLang:"Patch 版本", soAuto:"自動（用 checksum 認來源）", soJpn:"日文版", soEng:"英文版",
-    soLoading:"載入 Star Ocean patch 緊…", soTrying:"試緊 %s patch（來源 CRC32 %s）…",
-    soOk:"Star Ocean patch 成功（%s）：96 Mbit GD3，斬成 12 份 8 Mbit。",
-    soFail:"Star Ocean patch 唔啱呢個來源 ROM（checksum 唔吻合）。請確認係啱版本嘅 48 Mbit Star Ocean ROM，或者取消 patch 選項。",
+    soLoading:"載入 Star Ocean patch 緊…", soTrying:"試緊 %s patch（原檔 CRC32 %s）…",
+    soExpect:"Patch 預期來源長度 %s bytes；逐個試來源變體，checksum 吻合先接受。",
+    soVariant:"  試來源變體：%s（%s bytes，CRC32 %s）",
+    soVarAsIs:"原檔（照入）", soVarStripped:"剝走 512-byte header",
+    soVarPrepended:"加返 512-byte header", soVarDeint:"De-interleave 之後",
+    soOk:"Star Ocean patch 成功（%s，來源變體：%s）：96 Mbit GD3，斬成 12 份 8 Mbit。",
+    soFail:"Star Ocean patch 唔啱呢個來源 ROM（原檔、剝 header、加 header 變體 checksum 都唔吻合）。請確認係 patch 對應版本嘅 48 Mbit Star Ocean ROM，或者取消 patch 選項。",
     soLoadFail:"載入唔到 Star Ocean patch 檔案：%s",
     noteHiromSplit:"NOTE: HiROM 必須斬件先可以喺博士行（除非用 parallel port 傳輸）；本頁已自動斬件。",
     noteHiromSplitUfo:"NOTE: HiROM 必須斬件先可以喺 UFO Super Drive 行；本頁已自動斬件。",
@@ -666,9 +670,13 @@ var I18N = {
     soPatch:"Star Ocean 96 Mbit patch (removes S-DD1 dependency)",
     soPatchD:"Star Ocean (S-DD1) detected. The patch is loaded only when converting; the result is a 96 Mbit GD3 image split into 12 x 8 Mbit parts for the Doctor 7 (128 Mbit). The source ROM is verified against the patch checksum; a wrong version is reported instead of producing a bad file.",
     soLang:"Patch version", soAuto:"Auto (identify source by checksum)", soJpn:"Japanese", soEng:"English",
-    soLoading:"Loading Star Ocean patch…", soTrying:"Trying %s patch (source CRC32 %s)…",
-    soOk:"Star Ocean patch applied (%s): 96 Mbit GD3, split into 12 x 8 Mbit parts.",
-    soFail:"The Star Ocean patch does not match this source ROM (checksum mismatch). Please check it is the correct 48 Mbit Star Ocean ROM, or untick the patch option.",
+    soLoading:"Loading Star Ocean patch…", soTrying:"Trying %s patch (original file CRC32 %s)…",
+    soExpect:"Patch expects a %s-byte source; trying each source variant, accepting only a checksum match.",
+    soVariant:"  Trying source variant: %s (%s bytes, CRC32 %s)",
+    soVarAsIs:"file as-is", soVarStripped:"512-byte header stripped",
+    soVarPrepended:"512-byte header prepended", soVarDeint:"de-interleaved",
+    soOk:"Star Ocean patch applied (%s, source variant: %s): 96 Mbit GD3, split into 12 x 8 Mbit parts.",
+    soFail:"The Star Ocean patch does not match this source ROM (as-is, header-stripped and header-prepended variants all fail the checksum). Please check it is the 48 Mbit Star Ocean ROM version this patch was made for, or untick the patch option.",
     soLoadFail:"Could not load the Star Ocean patch file: %s",
     noteHiromSplit:"NOTE: This HiROM has to be split to work with a Game Doctor (unless transferred over a parallel port); this page has split it automatically.",
     noteHiromSplitUfo:"NOTE: This HiROM has to be split to work with a UFO Super Drive; this page has split it automatically.",
@@ -681,12 +689,14 @@ var I18N = {
     fmtNote:"Formats follow uCON64 logic; except UFOSD (single file), ROMs over 8 Mbit are split automatically (HiROM of 16 Mbit or less in halves; UFO HiROM follows the uCON64 split table)."
   }
 };
-function t(key, a, b){
+function t(key){
   var s = (I18N[LANG] && I18N[LANG][key]) || I18N.zh[key] || key;
-  if (a !== undefined) s = s.replace("%d", a).replace("%s", a);
-  if (b !== undefined) s = s.replace("%n", b);
-  else if (a !== undefined) s = s.replace("%n", a);
-  return s;
+  var args = Array.prototype.slice.call(arguments, 1), i = 0;
+  /* Fill %s / %d / %n placeholders in order, one argument each, so a
+     string with two %s gets both values instead of leaving "%s". */
+  return s.replace(/%[sdn]/g, function(m){
+    return i < args.length ? String(args[i++]) : m;
+  });
 }
 function applyLang(){
   document.documentElement.lang = LANG === "zh" ? "zh-Hant" : "en";
@@ -1012,6 +1022,7 @@ function analyze(bytes, filename, ov){
   }
   var info = {
     filename: filename, fsize: fsize, backupLen: backupLen, copier: copier, nsrt: nsrt,
+    bytes: bytes,
     rom: rom, size: size, srcHeader: bytes.subarray(0, 512), hirom: !!hirom, hiromKnown: hiromKnown, headerBase: headerBase,
     headerStart: headerStart, interleaved: interleaved, score: score, hdr: hdr,
     sramSize: sramSize, sfxSramSize: sfxSramSize
@@ -1786,6 +1797,31 @@ function xdeltaDecode(source, patch){
   outChunks.forEach(function(c){ out.set(c, off); off += c.length; });
   return out;
 }
+/* Source length the patch was made against (first window's source
+   length + position), for diagnostics; null if it cannot be read. */
+function xdeltaSourceLength(patch){
+  try {
+    if (patch.length < 5 || patch[0] !== 0xD6 || patch[1] !== 0xC3 ||
+        patch[2] !== 0xC4 || patch[3] !== 0x00) return null;
+    var pos = 4;
+    function varint(){
+      var v = 0;
+      while (true){
+        var b = patch[pos++];
+        v = v * 128 + (b & 0x7F);
+        if (!(b & 0x80)) return v;
+      }
+    }
+    var hind = patch[pos++];
+    if (hind & 1) pos++;               /* secondary compressor id */
+    if (hind & 2) return null;         /* custom code table */
+    if (hind & 4){ var appLen = varint(); pos += appLen; } /* app header */
+    var winInd = patch[pos++];
+    if (!(winInd & 3)) return 0;
+    var srcLen = varint(), srcPos = varint();
+    return srcPos + srcLen;
+  } catch (e) { return null; }
+}
 
 /* ================= ZIP (store, no compression) ================= */
 function makeZip(files){
@@ -2041,22 +2077,67 @@ function loadSoPatch(which){
     return bytes;
   }).catch(function(e){ throw { key: "soLoadFail", arg: e.message }; });
 }
+function crcHex(bytes){
+  return ("00000000" + crc32(bytes).toString(16)).slice(-8);
+}
+/* The patch may have been made against the ROM with its 512-byte copier
+   header, without it, or the file at hand may carry the opposite form,
+   so try every distinct variant and let the patch's Adler-32 window
+   checksum decide; a wrong variant is rejected, never written out. */
+function soSourceVariants(info){
+  var original = info.bytes || info.rom;
+  /* info.rom is already header-normalized (analyze strips backupLen
+     bytes). Never derive "stripped" as original.subarray(512): for a
+     headerless ROM that would cut the first 512 ROM bytes, and the
+     prepended variant would then be missing them. */
+  var stripped = info.rom;
+  var header = new Uint8Array(512);
+  var units = Math.floor(stripped.length / 8192);
+  header[0] = units & 0xFF; header[1] = (units >> 8) & 0xFF;
+  var prepended = new Uint8Array(512 + stripped.length);
+  prepended.set(header, 0); prepended.set(stripped, 512);
+  var list = [
+    { key: "soVarAsIs", data: original },
+    { key: "soVarStripped", data: stripped },
+    { key: "soVarPrepended", data: prepended }
+  ];
+  if (info.interleaved)
+    list.push({ key: "soVarDeint", data: romForChecksum(info) });
+  var seen = {}, out = [];
+  list.forEach(function(v){
+    v.crc = crcHex(v.data);
+    var id = v.data.length + ":" + v.crc;
+    if (!seen[id]){ seen[id] = true; out.push(v); }
+  });
+  return out;
+}
 function convertStarOcean(info, lang){
   var order = lang === "auto" ? ["jpn", "eng"] : [lang];
-  var srcCrc = ("00000000" + crc32(info.rom).toString(16)).slice(-8);
+  var variants = soSourceVariants(info);
+  var srcCrc = crcHex(info.bytes || info.rom);
   function attempt(idx){
     if (idx >= order.length) throw { key: "soFail" };
     var which = order[idx];
     logLine(t("soTrying", which === "jpn" ? t("soJpn") : t("soEng"), srcCrc));
     return loadSoPatch(which).then(function(patch){
-      var target;
-      try { target = xdeltaDecode(info.rom, patch); }
-      catch (e) {
+      var expect = xdeltaSourceLength(patch);
+      if (expect !== null) logLine(t("soExpect", expect.toLocaleString("en-US")));
+      var target = null, matched = null;
+      for (var v = 0; v < variants.length; v++){
+        logLine(t("soVariant", t(variants[v].key),
+                  variants[v].data.length.toLocaleString("en-US"), variants[v].crc));
+        try {
+          var decoded = xdeltaDecode(variants[v].data, patch);
+          /* Patch output is a GD3 image: 512-byte header + 96 Mbit. */
+          if (decoded.length !== 96 * MBIT + 512) continue;
+          target = decoded; matched = variants[v];
+          break;
+        } catch (e) { /* checksum mismatch: try the next variant */ }
+      }
+      if (!target){
         if (lang === "auto" && idx + 1 < order.length) return attempt(idx + 1);
         throw { key: "soFail" };
       }
-      /* Patch output is a GD3 image: 512-byte header + 96 Mbit payload. */
-      if (target.length !== 96 * MBIT + 512) throw { key: "soFail" };
       /* Split directly: first part is 512 + 8 Mbit (header + payload),
          the remaining 11 parts are 8 Mbit each, offsets shifted by the
          header so reassembly is byte-identical with no dropped tail. */
@@ -2068,7 +2149,8 @@ function convertStarOcean(info, lang){
                                         512 + (i + 1) * 8 * MBIT) });
       return { parts: parts, extra: [], base: base, format: "gd3",
                newsize: target.length,
-               log: [{ msg: t("soOk", which === "jpn" ? t("soJpn") : t("soEng")) }] };
+               log: [{ msg: t("soOk", which === "jpn" ? t("soJpn") : t("soEng"),
+                              t(matched.key)) }] };
     });
   }
   return attempt(0);
@@ -2147,7 +2229,7 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.2.1 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.2.2 — " + t("ready"));
 $("disclaimerModal").hidden = false;
 </script>
 </body>
