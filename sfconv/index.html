@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.1 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.2 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -93,13 +93,18 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
   padding:12px;border-radius:8px;max-height:50vh;overflow:auto}
 .sheet .row{justify-content:flex-end}
 .note{font-size:.88rem;color:var(--muted);line-height:1.65;margin-top:8px}
+.warnbox{border:2px solid var(--warn);border-radius:8px;padding:10px 12px;margin-top:10px;
+  line-height:1.65;font-weight:600;color:var(--warn)}
+.warnbox[hidden]{display:none}
+.sobox{border:2px solid var(--accent);border-radius:8px;padding:10px 12px;margin-top:10px;line-height:1.65}
+.sobox[hidden]{display:none}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.1</span>
+    <span class="ver">v1.2</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -123,6 +128,20 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
     <fieldset>
       <legend data-i18n="infoLegend">ROM 資料</legend>
       <div id="infoBox"><div class="empty" data-i18n="noFile">未揀檔案。</div></div>
+      <div class="warnbox" id="chipWarn" hidden></div>
+      <div class="sobox" id="soBox" hidden>
+        <label class="opt"><input type="checkbox" id="optSO" checked>
+          <span><span data-i18n="soPatch">Star Ocean 96 Mbit patch（移除 S-DD1 依賴）</span>
+          <span class="d" data-i18n="soPatchD">偵測到 Star Ocean（S-DD1）。Patch 會喺轉換時先載入，套用後變成 96 Mbit GD3 影像，斬成 12 份 8 Mbit，俾博士 7（128 Mbit）用。來源 ROM 會用 patch 內置 checksum 核對，唔啱版本會報錯，唔會出錯檔。</span></span></label>
+        <div class="row">
+          <label for="soLang" data-i18n="soLang">Patch 版本</label>
+          <select id="soLang">
+            <option value="auto" data-i18n="soAuto">自動（用 checksum 認來源）</option>
+            <option value="jpn" data-i18n="soJpn">日文版</option>
+            <option value="eng" data-i18n="soEng">英文版</option>
+          </select>
+        </div>
+      </div>
       <div class="row">
         <label for="ovMap" data-i18n="ovMap">Bank 類型</label>
         <select id="ovMap">
@@ -147,6 +166,20 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
 
     <fieldset>
       <legend data-i18n="optLegend">轉換選項</legend>
+      <div class="row">
+        <label for="fmtSelect" data-i18n="fmt">輸出格式</label>
+        <select id="fmtSelect">
+          <option value="gd3" selected>GD3 — Game Doctor SF3/SF6/SF7</option>
+          <option value="swc">SWC — Super Wild Card</option>
+          <option value="smc">SMC — Super Magicom</option>
+          <option value="fig">FIG — Pro Fighter</option>
+          <option value="ufo">UFO — Super UFO Super Drive</option>
+          <option value="ufosd">UFOSD — Super UFO Pro 8 SD</option>
+          <option value="mgd">MGD — Multi Game Doctor 2</option>
+          <option value="mgh">MGH — Multi Game Hunter</option>
+          <option value="ic2">IC2 — Super Magicom IC2</option>
+        </select>
+      </div>
       <label class="opt"><input type="checkbox" id="optCrack" checked>
         <span><span data-i18n="crack">Copy protection crack</span>
         <span class="d" data-i18n="crackD">移除 SRAM 大小偵測等保護碼（uCON64 -k pattern）</span></span></label>
@@ -549,7 +582,7 @@ var I18N = {
     region:"Region fix", regionD:"移除 PAL/NTSC 地區保護碼，按 ROM 地區自動揀方向（uCON64 -f）",
     slow:"SlowROM fix", slowD:"FastROM 遊戲改用 SlowROM 時序（uCON64 -l）",
     chk:"修正 internal checksum", chkD:"Patch 之後重新計算 checksum 同 inverse checksum（uCON64 -chk）",
-    splitNote:"斬件全自動，跟 uCON64 原裝邏輯：8 Mbit 一份（HiROM 16 Mbit 或以下分兩半）。Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇；Floppy IMG 一隻碟放一份，博士逐份叫換碟。",
+    splitNote:"斬件全自動，跟 uCON64 原裝邏輯：8 Mbit 一份（HiROM 16 Mbit 或以下分兩半）。Doctor 格式（GD3）第一份檔案帶 512-byte header，其餘冇；Floppy IMG 一隻碟放一份，博士逐份叫換碟。其他格式同樣跟 uCON64 轉換同斬件邏輯（UFOSD 係單一檔案）。",
     dlZip:"轉換並下載 ZIP", dlImg:"轉換並下載 Floppy IMG",
     foot1:"轉換邏輯移植自 uCON64 2.2.2（GPL v2 或之後版本），pattern 資料同樣來自 uCON64。",
     foot2:"同 Nintendo、Bung 及 uCON64 團隊冇任何關係。只供研究同個人備份用途，唔可以作商業用途。",
@@ -571,7 +604,27 @@ var I18N = {
     warnScore:"偵測信心低（score %n），請核對 Bank 類型同 header 設定",
     warnChk:"Internal checksum 同計算唔吻合，個 dump 可能有問題或者偵測錯咗",
     outZip:"ZIP（斬件檔案）", outImg:"Floppy IMG", download:"下載",
-    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL"
+    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL",
+    fmt:"輸出格式", fChip:"特殊晶片", chipNone:"冇",
+    chipDsp:"警告：呢隻 game 用 DSP 晶片，博士要加藍色插腳（DSP connector）先行到。",
+    chipUnsupported:"警告：呢隻 game 用 %s 特殊晶片，博士唔支援，轉咗都行唔到，唔好轉。",
+    chipStarOcean:"呢隻係 Star Ocean（S-DD1）。可以用下面 96 Mbit patch 移除 S-DD1 依賴，俾博士 7 行。",
+    soPatch:"Star Ocean 96 Mbit patch（移除 S-DD1 依賴）",
+    soPatchD:"偵測到 Star Ocean（S-DD1）。Patch 會喺轉換時先載入，套用後變成 96 Mbit GD3 影像，斬成 12 份 8 Mbit，俾博士 7（128 Mbit）用。來源 ROM 會用 patch 內置 checksum 核對，唔啱版本會報錯，唔會出錯檔。",
+    soLang:"Patch 版本", soAuto:"自動（用 checksum 認來源）", soJpn:"日文版", soEng:"英文版",
+    soLoading:"載入 Star Ocean patch 緊…", soTrying:"試緊 %s patch（來源 CRC32 %s）…",
+    soOk:"Star Ocean patch 成功（%s）：96 Mbit GD3，斬成 12 份 8 Mbit。",
+    soFail:"Star Ocean patch 唔啱呢個來源 ROM（checksum 唔吻合）。請確認係啱版本嘅 48 Mbit Star Ocean ROM，或者取消 patch 選項。",
+    soLoadFail:"載入唔到 Star Ocean patch 檔案：%s",
+    noteHiromSplit:"NOTE: HiROM 必須斬件先可以喺博士行（除非用 parallel port 傳輸）；本頁已自動斬件。",
+    noteHiromSplitUfo:"NOTE: HiROM 必須斬件先可以喺 UFO Super Drive 行；本頁已自動斬件。",
+    noteHiromSplitMgh:"NOTE: HiROM 必須斬件先可以喺 MGH 行；本頁已自動斬件。",
+    noteSmcFast:"NOTE: 呢隻係 FastROM game，Super Magicom 可能行唔到。",
+    errUfosdBig:"ROM 大過 32 Mbit，UFOSD 轉唔到",
+    errIc2Lo:"IC2 只支援 HiROM，呢隻唔係 HiROM，轉唔到",
+    errIc2Big:"ROM 大過 16 Mbit，IC2 轉唔到",
+    errImgBig:"檔案大過 1.44MB floppy 容量，入唔到 IMG；請改用 ZIP 下載",
+    fmtNote:"格式跟 uCON64 邏輯；除 UFOSD（單一檔案）外，大過 8 Mbit 會自動斬件（HiROM 16 Mbit 或以下分兩半，UFO HiROM 跟 uCON64 斬件表）。"
   },
   en: {
     title:"SNES Doctor Converter", dropBig:"Drop a SNES ROM here, or click to choose a file",
@@ -583,7 +636,7 @@ var I18N = {
     region:"Region fix", regionD:"Remove PAL/NTSC region protection; direction follows the ROM region (uCON64 -f)",
     slow:"SlowROM fix", slowD:"Make a FastROM game use SlowROM timing (uCON64 -l)",
     chk:"Fix internal checksum", chkD:"Recalculate checksum and inverse checksum after patching (uCON64 -chk)",
-    splitNote:"Splitting is fully automatic, following uCON64: 8 Mbit parts (HiROM of 16 Mbit or less is split in halves). In Doctor (GD3) format only the first part carries the 512-byte header; each floppy IMG holds one part, and the Doctor prompts for a disk change per part.",
+    splitNote:"Splitting is fully automatic, following uCON64: 8 Mbit parts (HiROM of 16 Mbit or less is split in halves). In Doctor (GD3) format only the first part carries the 512-byte header; each floppy IMG holds one part, and the Doctor prompts for a disk change per part. Other formats likewise follow uCON64 conversion and splitting logic (UFOSD is a single file).",
     dlZip:"Convert & download ZIP", dlImg:"Convert & download floppy IMG",
     foot1:"Conversion logic ported from uCON64 2.2.2 (GPL v2 or later); pattern data also from uCON64.",
     foot2:"No affiliation with Nintendo, Bung or the uCON64 team. For research and personal backup only; no commercial use.",
@@ -605,7 +658,27 @@ var I18N = {
     warnScore:"Low detection confidence (score %n); please check bank type and header settings",
     warnChk:"Internal checksum does not match the calculated one; the dump may be bad or detection wrong",
     outZip:"ZIP (split parts)", outImg:"Floppy IMG", download:"Download",
-    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL"
+    regionPal:"PAL → NTSC", regionNtsc:"NTSC → PAL",
+    fmt:"Output format", fChip:"Special chip", chipNone:"None",
+    chipDsp:"Warning: this game uses a DSP chip. The Doctor needs the blue DSP connector to run it.",
+    chipUnsupported:"Warning: this game uses the %s special chip, which the Doctor does not support. Do not convert it; it will not run.",
+    chipStarOcean:"This is Star Ocean (S-DD1). The 96 Mbit patch below removes the S-DD1 dependency for the Doctor 7.",
+    soPatch:"Star Ocean 96 Mbit patch (removes S-DD1 dependency)",
+    soPatchD:"Star Ocean (S-DD1) detected. The patch is loaded only when converting; the result is a 96 Mbit GD3 image split into 12 x 8 Mbit parts for the Doctor 7 (128 Mbit). The source ROM is verified against the patch checksum; a wrong version is reported instead of producing a bad file.",
+    soLang:"Patch version", soAuto:"Auto (identify source by checksum)", soJpn:"Japanese", soEng:"English",
+    soLoading:"Loading Star Ocean patch…", soTrying:"Trying %s patch (source CRC32 %s)…",
+    soOk:"Star Ocean patch applied (%s): 96 Mbit GD3, split into 12 x 8 Mbit parts.",
+    soFail:"The Star Ocean patch does not match this source ROM (checksum mismatch). Please check it is the correct 48 Mbit Star Ocean ROM, or untick the patch option.",
+    soLoadFail:"Could not load the Star Ocean patch file: %s",
+    noteHiromSplit:"NOTE: This HiROM has to be split to work with a Game Doctor (unless transferred over a parallel port); this page has split it automatically.",
+    noteHiromSplitUfo:"NOTE: This HiROM has to be split to work with a UFO Super Drive; this page has split it automatically.",
+    noteHiromSplitMgh:"NOTE: This HiROM has to be split to work with an MGH; this page has split it automatically.",
+    noteSmcFast:"NOTE: This is a FastROM game; it may not work with a Super Magicom.",
+    errUfosdBig:"ROM is larger than 32 Mbit; UFOSD cannot convert it",
+    errIc2Lo:"IC2 only supports HiROM; this ROM is not HiROM",
+    errIc2Big:"ROM is larger than 16 Mbit; IC2 cannot convert it",
+    errImgBig:"File is larger than a 1.44MB floppy image; please use the ZIP download instead",
+    fmtNote:"Formats follow uCON64 logic; except UFOSD (single file), ROMs over 8 Mbit are split automatically (HiROM of 16 Mbit or less in halves; UFO HiROM follows the uCON64 split table)."
   }
 };
 function t(key, a, b){
@@ -1147,8 +1220,37 @@ function gdBaseName(filename, newsize){
   }
   return out;
 }
-function convert(info, opts){
-  var log = [];
+/* ================= special chips ================= */
+/* rom_type values as in uCON64 snes_ufosd() special-chip list. */
+function chipInfo(hdr){
+  var rt = hdr.romType;
+  if (rt === 0x03 || rt === 0x05) return { name: "DSP", kind: "dsp" };
+  var names = {
+    0x13: "Super FX", 0x14: "Super FX", 0x15: "Super FX", 0x1A: "Super FX",
+    0x25: "OBC1", 0x34: "SA-1", 0x35: "SA-1", 0x43: "S-DD1", 0x45: "S-DD1",
+    0x55: "S-RTC", 0xE3: "Game Boy data", 0xF3: "Cx4", 0xF6: "Seta DSP",
+    0xF9: "SPC7110 + RTC"
+  };
+  if (rt === 0xF5) return { name: hdr.mapType === 0x30 ? "Seta RISC" : "SPC7110", kind: "unsupported" };
+  if (names[rt]) return { name: names[rt], kind: "unsupported" };
+  if ((rt & 0x0F) >= 3 || rt > 0x0F) return { name: "Unknown (rom_type 0x" + rt.toString(16) + ")", kind: "unsupported" };
+  return null;
+}
+function isStarOcean(info){
+  return !!info && info.size === 48 * MBIT &&
+    (info.hdr.romType === 0x43 || info.hdr.romType === 0x45) &&
+    /STAR OCEAN/i.test(info.hdr.name || "");
+}
+function chipWarning(info){
+  if (isStarOcean(info)) return { msg: t("chipStarOcean"), cls: "warn" };
+  var chip = chipInfo(info.hdr);
+  if (!chip) return null;
+  if (chip.kind === "dsp") return { msg: t("chipDsp"), cls: "warn" };
+  return { msg: t("chipUnsupported", chip.name), cls: "warn" };
+}
+
+/* ================= conversion core ================= */
+function prepareRom(info, opts, log){
   var rom = new Uint8Array(info.rom); /* work on a copy */
   if (info.interleaved){
     rom = deinterleave(rom, info.hirom ? HIROM_OFF : 0, info.hiromKnown,
@@ -1167,39 +1269,522 @@ function convert(info, opts){
   if (opts.chk){
     var calc = snesChecksum(info, rom);
     var hs = info.headerStart;
-    /* uCON64 update_chksum(): account for the old checksum bytes */
     calc = (calc - (rom[hs + 44] + rom[hs + 45] + rom[hs + 46] + rom[hs + 47]) + 2 * 0xFF) & 0xFFFF;
     var inv = (~calc) & 0xFFFF;
     rom[hs + 44] = inv & 0xFF; rom[hs + 45] = inv >> 8;
     rom[hs + 46] = calc & 0xFF; rom[hs + 47] = calc >> 8;
     log.push({ msg: t("chkFixed", "0x" + ("0000" + calc.toString(16)).slice(-4)) });
   } else log.push({ msg: t("chkKept") });
-
-  var conv = gdConvertData(info, rom, log);
-  var srcHeader = info.backupLen ? info.srcHeader : null;
-  var header = gd3Header(info, conv.total4Mbparts, srcHeader);
-  var base = gdBaseName(info.filename, conv.newsize);
-
-  /* Auto-split exactly like uCON64 snes_split_gd3(): 8 Mbit parts, except
-     HiROM of 16 Mbit or less, which is split into two halves. The Doctor
-     does not support arbitrary part sizes (e.g. 4 Mbit). */
-  var partSize = (info.hirom && conv.newsize <= 16 * MBIT)
-    ? conv.newsize / 2
-    : 8 * MBIT;
-  var nparts = Math.ceil(conv.newsize / partSize);
+  return rom;
+}
+function stemName(filename){
+  return filename.split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
+}
+function resetHeader(info){
+  /* uCON64 reset_header(): zero, preserving an NSRT block if present */
+  var header = new Uint8Array(512);
+  if (info.nsrt && info.srcHeader){
+    header.set(info.srcHeader.subarray(0x1D0, 0x1F0), 0x1D0);
+    header[0x1EC] = 22;
+    var sum = -1;
+    for (var i = 0x1D0; i <= 0x1ED; i++) sum += header[i];
+    header[0x1EE] = sum & 0xFF; header[0x1EF] = (~sum) & 0xFF;
+  }
+  return header;
+}
+function joinHeader(header, data){
+  var out = new Uint8Array(512 + data.length);
+  out.set(header); out.set(data, 512);
+  return out;
+}
+/* Split converted data into 8 Mbit parts (HiROM <= 16 Mbit in halves),
+   like uCON64 snes_split_gd3(). header (if any) goes on the first part only.
+   nameFn(i, nparts) returns the part filename. */
+function splitGdStyle(info, data, header, nameFn){
+  var partSize = (info.hirom && data.length <= 16 * MBIT) ? data.length / 2 : 8 * MBIT;
+  var nparts = Math.ceil(data.length / partSize);
   if (nparts > 16) throw { key: "errTooMany" };
   var parts = [];
   for (var i = 0; i < nparts; i++){
-    var chunk = conv.data.subarray(i * partSize, Math.min(conv.newsize, (i + 1) * partSize));
-    var data;
-    if (i === 0){ data = new Uint8Array(512 + chunk.length); data.set(header); data.set(chunk, 512); }
-    else data = new Uint8Array(chunk);
-    var name;
-    if (nparts === 1) name = base + ".078";
-    else name = (base.length < 7 ? base + "X" : base) + String.fromCharCode(65 + i) + ".078";
-    parts.push({ name: name, data: data });
+    var chunk = data.subarray(i * partSize, Math.min(data.length, (i + 1) * partSize));
+    parts.push({ name: nameFn(i, nparts),
+                 data: (i === 0 && header) ? joinHeader(header, chunk) : new Uint8Array(chunk) });
   }
-  return { parts: parts, base: base, log: log, newsize: conv.newsize };
+  return parts;
+}
+function gdPartName(base){
+  return function(i, nparts){
+    if (nparts === 1) return base + ".078";
+    return (base.length < 7 ? base + "X" : base) + String.fromCharCode(65 + i) + ".078";
+  };
+}
+/* uCON64 mgd_make_name() for SNES */
+function mgdMakeName(filename, size){
+  var suffix = ".048", sizeMbit;
+  if (size <= 1 * MBIT) sizeMbit = 1;
+  else if (size <= 2 * MBIT) sizeMbit = 2;
+  else if (size <= 4 * MBIT) sizeMbit = 4;
+  else if (size <= 8 * MBIT){ sizeMbit = 8; suffix = ".058"; }
+  else {
+    suffix = ".078";
+    if (size <= 10 * MBIT) sizeMbit = 10;
+    else if (size <= 12 * MBIT) sizeMbit = 12;
+    else if (size <= 16 * MBIT) sizeMbit = 16;
+    else if (size <= 20 * MBIT) sizeMbit = 20;
+    else if (size <= 24 * MBIT) sizeMbit = 24;
+    else sizeMbit = 32;
+  }
+  var fname = filename.split(/[\\/]/).pop();
+  var name = ("SF" + sizeMbit + fname.substring(0, 3) + "XX").substring(0, 7);
+  if (name.substring(0, size < 10 * MBIT ? 3 : 4).toLowerCase() ===
+      fname.substring(0, size < 10 * MBIT ? 3 : 4).toLowerCase())
+    name = (fname + "XXX").substring(0, 7);
+  var n = size < 10 * MBIT ? 6 : 7;
+  name = name.substring(0, n) + "0";
+  var out = "";
+  for (var i = 0; i < name.length; i++)
+    out += (i >= 3 && (name[i] === " " || name[i] === ".")) ? "X" : name[i];
+  out = out.toUpperCase();
+  ["SF", "MD", "PC", "GG", "GB"].forEach(function(id){
+    var tail = out.substring(3).split(id).join("XX");
+    out = out.substring(0, 3) + tail;
+  });
+  return out + suffix;
+}
+function mgdIndexFile(names){
+  var text = names.map(function(n){ return n.replace(/\.[^.]*$/, ""); }).join("\r\n") + "\r\n";
+  return { name: "MULTI-GD", data: new TextEncoder().encode(text) };
+}
+/* uCON64 mgh_make_name() for SNES */
+function mghMakeName(filename, size){
+  var fname = filename.split(/[\\/]/).pop();
+  var name = ("SF" + fname.substring(0, 6));
+  if (name.substring(0, 2).toLowerCase() === fname.substring(0, 2).toLowerCase())
+    name = fname.substring(0, 8);
+  var dot = name.indexOf(".");
+  if (dot >= 0) name = name.substring(0, dot);
+  name = name.toUpperCase();
+  if (name.length === 8 && name[7] === "A") name = name.substring(0, 7);
+  var out = "";
+  for (var i = 0; i < name.length; i++)
+    out += (i >= 2 && (name[i] === " " || name[i] === ".")) ? "_" : name[i];
+  var suffix = "." + ("00" + Math.floor(size / MBIT)).slice(-3);
+  return out + suffix;
+}
+function mghNameFile(info, name){
+  var data = new Uint8Array(32);
+  data.set([0x4D, 0x47, 0x48, 0x1A]); /* "MGH\x1a" */
+  var romName = info.hdr.name || "";
+  for (var i = 0; i < 15; i++){
+    var c = i < romName.length ? romName.charCodeAt(i) : 0x20;
+    data[16 + i] = (c >= 0x20 && c <= 0x7E) ? c : 0x2E;
+  }
+  data[31] = 0xFF;
+  return { name: name, data: data };
+}
+/* SWC/SMC header (uCON64 snes_ffe) */
+function ffeHeader(info, size){
+  var header = resetHeader(info);
+  header[0] = (size / 8192) & 0xFF;
+  header[1] = ((size / 8192) >> 8) & 0xFF;
+  header[2] = info.hirom ? 0x30 : 0;
+  if (info.sramSize === 8 * 1024) header[2] |= 0x04;
+  else if (info.sramSize === 2 * 1024) header[2] |= 0x08;
+  else if (info.sramSize === 0) header[2] |= 0x0C;
+  header[8] = 0xAA; header[9] = 0xBB; header[10] = 4;
+  return header;
+}
+/* FIG header (uCON64 snes_set_fig_header) */
+function figHeader(info, size){
+  var header = resetHeader(info);
+  header[0] = (size / 8192) & 0xFF;
+  header[1] = ((size / 8192) >> 8) & 0xFF;
+  header[3] = info.hirom ? 0x80 : 0;
+  if ((info.hdr.romType & 0xF0) === 0x10){
+    header[4] = 0x11; header[5] = 0x02;
+  } else {
+    var usesDsp = info.hdr.romType === 3 || info.hdr.romType === 5 || info.hdr.romType === 0xF6;
+    if (info.sramSize === 8 * 1024 || info.sramSize === 2 * 1024) header[5] = 0x80;
+    else if (info.sramSize === 0){ header[4] = 0x77; header[5] = 0x83; }
+    if (info.hirom){
+      header[5] |= 2;
+      if (usesDsp) header[4] |= 0xF0;
+      if (info.sramSize) header[4] |= 0xDD;
+    } else if (usesDsp){
+      header[4] &= 0x0F;
+      header[4] |= 0x40;
+    }
+  }
+  return header;
+}
+/* Split SWC/SMC/FIG like uCON64 snes_split_smc(): 8 Mbit parts, header on
+   every part with size fields and multi bit (0x40) except on the last. */
+function splitSmcStyle(stem, header, data){
+  var partSize = 8 * MBIT;
+  var nparts = Math.ceil(data.length / partSize);
+  if (nparts === 1) return null;
+  if (nparts > 9) throw { key: "errTooMany" };
+  var parts = [];
+  for (var i = 0; i < nparts; i++){
+    var chunk = data.subarray(i * partSize, Math.min(data.length, (i + 1) * partSize));
+    var h = new Uint8Array(header);
+    h[0] = (chunk.length / 8192) & 0xFF;
+    h[1] = ((chunk.length / 8192) >> 8) & 0xFF;
+    if (i < nparts - 1) h[2] |= 0x40; else h[2] &= ~0x40;
+    parts.push({ name: stem + "." + (i + 1), data: joinHeader(h, chunk) });
+  }
+  return parts;
+}
+function convert(info, opts, format){
+  format = format || "gd3";
+  var log = [];
+  var warn = chipWarning(info);
+  if (warn) log.push(warn);
+  var rom = prepareRom(info, opts, log);
+  var stem = stemName(info.filename);
+  var parts = [], extra = [], base = stem, newsize = rom.length;
+
+  if (format === "gd3" || format === "mgd" || format === "mgh"){
+    var conv = gdConvertData(info, rom, log);
+    newsize = conv.newsize;
+    if (format === "gd3"){
+      var header = gd3Header(info, conv.total4Mbparts, info.backupLen ? info.srcHeader : null);
+      base = gdBaseName(info.filename, conv.newsize);
+      parts = splitGdStyle(info, conv.data, header, gdPartName(base));
+      if (info.hirom) log.push({ msg: t("noteHiromSplit"), cls: "warn" });
+    } else if (format === "mgd"){
+      var mgdName = mgdMakeName(info.filename, conv.newsize);
+      base = mgdName.replace(/\.[^.]*$/, "");
+      var splitBase = gdBaseName(mgdName, conv.newsize);
+      parts = splitGdStyle(info, conv.data, null, function(i, nparts){
+        return nparts === 1 ? mgdName
+          : (splitBase.length < 7 ? splitBase + "X" : splitBase) + String.fromCharCode(65 + i) + ".078";
+      });
+      extra = [mgdIndexFile(parts.map(function(p){ return p.name; }))];
+    } else { /* mgh */
+      var mghName = mghMakeName(info.filename, conv.newsize);
+      var mghStem = mghName.replace(/\.[^.]*$/, "");
+      var mghSuffix = mghName.substring(mghStem.length);
+      base = mghStem;
+      /* uCON64 snes_smgh() naming: pad stem to 7 chars, then A, B, ... */
+      var pStem = mghStem;
+      if (pStem.length <= 7) pStem = pStem + "_______".substring(0, 7 - pStem.length);
+      else pStem = pStem.substring(0, 7);
+      parts = splitGdStyle(info, conv.data, null, function(i, nparts){
+        return nparts === 1 ? mghName : pStem + String.fromCharCode(65 + i) + mghSuffix;
+      });
+      var nameFileName = parts.length === 1 ? mghStem + ".MGH" : pStem + "A.MGH";
+      extra = [mghNameFile(info, nameFileName)];
+      if (info.hirom) log.push({ msg: t("noteHiromSplitMgh"), cls: "warn" });
+    }
+    return { parts: parts, extra: extra, base: base, log: log, newsize: newsize, format: format };
+  }
+
+  if (format === "swc" || format === "smc" || format === "fig"){
+    if (format === "smc" && (info.hdr.mapType & 0x10))
+      log.push({ msg: t("noteSmcFast"), cls: "warn" });
+    var h2 = format === "fig" ? figHeader(info, rom.length) : ffeHeader(info, rom.length);
+    parts = splitSmcStyle(stem, h2, rom) ||
+      [{ name: stem + "." + format, data: joinHeader(h2, rom) }];
+    return { parts: parts, extra: extra, base: base, log: log, newsize: newsize, format: format };
+  }
+
+  if (format === "ufo"){
+    var uh = resetHeader(info);
+    var magic = "SUPERUFO";
+    for (var m = 0; m < 8; m++) uh[8 + m] = magic.charCodeAt(m);
+    uh[0x10] = info.sramSize ? 1 : 0;
+    uh[0x12] = info.hirom ? 0 : 1;
+    uh[0x13] = info.sramSize > 32 * 1024 ? 8 : info.sramSize > 8 * 1024 ? 3 :
+               info.sramSize > 2 * 1024 ? 2 : info.sramSize > 0 ? 1 : 0;
+    uh[0x17] = info.hirom ? 0 : 3;
+    var udata;
+    if (info.hirom){
+      var usize = (rom.length >= 10 * MBIT && rom.length <= 12 * MBIT)
+        ? 12 * MBIT : ((rom.length + MBIT - 1) & ~(MBIT - 1));
+      var half = usize / 2, pad = (usize - rom.length) / 2;
+      udata = new Uint8Array(usize);
+      intBlocks(rom, 0, udata, half, 0, Math.floor(rom.length / 0x10000));
+      if (pad > 0){
+        var half4 = Math.floor(rom.length / 2) & ~(4 * MBIT - 1);
+        var half1 = (Math.floor(rom.length / 2) + MBIT - 1) & ~(MBIT - 1);
+        mirror(udata, half4, half1, half);
+        mirror(udata, half + half4, half + half1, usize);
+      }
+      uh[0] = (usize / 8192) & 0xFF; uh[1] = ((usize / 8192) >> 8) & 0xFF;
+      uh[0x11] = Math.floor(usize / MBIT);
+      if (info.sramSize) uh[0x15] = 0x0C;
+      uh[0x16] = 2;
+      newsize = usize;
+    } else {
+      udata = rom;
+      uh[0] = (rom.length / 8192) & 0xFF; uh[1] = ((rom.length / 8192) >> 8) & 0xFF;
+      uh[0x11] = Math.floor(rom.length / MBIT);
+      if (info.sramSize === 0){
+        if (info.hdr.romType === 3 || info.hdr.romType === 5 || info.hdr.romType === 0xF6){
+          uh[0x14] = 1; uh[0x15] = 0x0C;
+        } else { uh[0x16] = 2; uh[0x17] = 0; }
+      } else { uh[0x14] = 2; uh[0x15] = 0x0F; uh[0x16] = 3; }
+    }
+    parts = splitUfoStyle(info, stem, uh, udata);
+    if (info.hirom) log.push({ msg: t("noteHiromSplitUfo"), cls: "warn" });
+    return { parts: parts, extra: extra, base: base, log: log, newsize: newsize, format: format };
+  }
+
+  if (format === "ufosd"){
+    if (rom.length > 32 * MBIT) throw { key: "errUfosdBig" };
+    var sizes = [4, 8, 10, 12, 16, 20, 24, 32], ufosdSize = 0;
+    for (var si = 0; si < sizes.length; si++)
+      if (rom.length <= sizes[si] * MBIT){ ufosdSize = sizes[si] * MBIT; break; }
+    var padded = new Uint8Array(ufosdSize);
+    padded.set(rom);
+    /* uCON64 always fixes the checksum for UFOSD, based on the original ROM */
+    var calc2 = snesChecksum(info, rom);
+    var hs2 = info.headerStart;
+    calc2 = (calc2 - (rom[hs2 + 44] + rom[hs2 + 45] + rom[hs2 + 46] + rom[hs2 + 47]) + 2 * 0xFF) & 0xFFFF;
+    var inv2 = (~calc2) & 0xFFFF;
+    padded[hs2 + 44] = inv2 & 0xFF; padded[hs2 + 45] = inv2 >> 8;
+    padded[hs2 + 46] = calc2 & 0xFF; padded[hs2 + 47] = calc2 >> 8;
+    var fh = resetHeader(info);
+    fh[0] = Math.floor(ufosdSize / MBIT);
+    fh[2] = info.hirom ? 0 : 1;
+    var magic2 = "SFCUFOSD";
+    for (var m2 = 0; m2 < 8; m2++) fh[8 + m2] = magic2.charCodeAt(m2);
+    var internalSize = info.hdr.romSizeByte ? Math.min(128, (1 << info.hdr.romSizeByte) >> 7) : 0;
+    fh[0x11] = internalSize;
+    var chip2 = chipInfo(info.hdr);
+    if (chip2) fh[0x19] = 0xFF;
+    if (!chip2 || info.hdr.romType === 3 || info.hdr.romType === 5 || info.hdr.romType === 0xF6){
+      fh[0x12] = info.sramSize > 32 * 1024 ? 7 : info.sramSize > 8 * 1024 ? 3 :
+                 info.sramSize > 2 * 1024 ? 2 : info.sramSize > 0 ? 1 : 0;
+    }
+    if (info.hirom){
+      var mcHi = { 4: [0x09], 8: [0x25], 10: [0x37], 12: [0x3D], 16: [0x95],
+                   20: [0xF5], 24: [0xF5], 32: [0x55, 0x00, 0x80] }[ufosdSize / MBIT] || [];
+      fh.set(mcHi, 0x13);
+      fh[0x16] = info.sramSize ? 0x2C : 0;
+      if (ufosdSize === 32 * MBIT && info.sramSize) fh[0x16] = 0x2C;
+    } else {
+      var mbit = ufosdSize / MBIT;
+      if (mbit === 4) fh.set([0x05, 0x2A], 0x13);
+      else if (mbit === 8) fh.set([0x15, 0x28], 0x13);
+      else {
+        if (mbit === 10 || mbit === 12 || mbit === 16) fh[0x14] = 0x20;
+        fh[0x13] = 0x55;
+      }
+      if (info.sramSize){
+        fh[0x15] = ufosdSize > 16 * MBIT ? 0x60 : info.sramSize <= 32 * 1024 ? 0x10 : 0x20;
+        fh[0x16] = 0x3F;
+      }
+    }
+    fh[0x17] = info.hirom ? 0 : 1;
+    fh[0x18] = (info.hdr.country === 0 || info.hdr.country === 1) ? 0 : 2;
+    fh.set(padded.subarray(hs2 + 16, hs2 + 48), 0x20);
+    parts = [{ name: stem + ".ufo", data: joinHeader(fh, padded) }];
+    return { parts: parts, extra: extra, base: base, log: log, newsize: ufosdSize, format: format };
+  }
+
+  if (format === "ic2"){
+    if (!info.hirom) throw { key: "errIc2Lo" };
+    if (rom.length > 16 * MBIT) throw { key: "errIc2Big" };
+    var ih1 = resetHeader(info), ih2 = resetHeader(info);
+    ih1[0] = (8 * MBIT / 8192) & 0xFF; ih1[2] = 0x40;
+    ih1[8] = 0xAA; ih1[9] = 0xBB; ih1[10] = 4;
+    ih2[0] = Math.floor(rom.length / (8192 * 2)) & 0xFF; ih2[2] = 0;
+    ih2[8] = 0xAA; ih2[9] = 0xBB; ih2[10] = 4;
+    var halfSize = Math.ceil(rom.length / 2);
+    var file1 = new Uint8Array(Math.max(halfSize, 8 * MBIT));
+    var file2 = new Uint8Array(halfSize);
+    /* uCON64 snes_ic2(): 32 kB blocks alternate, block 0 goes to the second
+       file, block 1 to the first, and so on; first file padded to 8 Mbit. */
+    for (var b = 0; b * 32768 < rom.length; b++){
+      var chunk2 = rom.subarray(b * 32768, Math.min(rom.length, (b + 1) * 32768));
+      var dest = (b & 1) ? file1 : file2;
+      dest.set(chunk2, Math.floor(b / 2) * 32768);
+    }
+    parts = [
+      { name: stem + ".1", data: joinHeader(ih1, file1) },
+      { name: stem + ".2", data: joinHeader(ih2, file2) }
+    ];
+    return { parts: parts, extra: extra, base: base, log: log, newsize: newsize, format: format };
+  }
+
+  throw { key: "errGeneric", arg: format };
+}
+/* Split UFO like uCON64 snes_split_ufo(). Single file if it fits one part
+   under the same rules (LoROM <= 8 Mbit; HiROM always split when > 1 part
+   in the table, matching the merged convert+split behaviour). */
+function splitUfoStyle(info, stem, header, data){
+  var size = data.length;
+  if (!info.hirom && size <= 8 * MBIT)
+    return [{ name: stem + ".ufo", data: joinHeader(header, data) }];
+  var partSizes, flags;
+  if (info.hirom){
+    if (size > 32 * MBIT) throw { key: "errHiBig" };
+    var x = Math.floor(size / MBIT);
+    var sizeTable = { 2: [1, 1], 4: [2, 2], 12: [4, 2, 4, 2], 20: [4, 4, 2, 4, 4, 2] };
+    var flagTable = { 2: [0x10, 0], 4: [0x10, 0], 8: [0x10, 0],
+      12: [0x40, 0x10, 0x10, 0], 16: [0x40, 0x10, 0x10, 0],
+      20: [0x40, 0x40, 0x10, 0x10, 0x10, 0], 24: [0x40, 0x40, 0x10, 0x10, 0x10, 0],
+      32: [0x40, 0x40, 0x40, 0x10, 0x10, 0x10, 0x10, 0] };
+    if (sizeTable[x]) partSizes = sizeTable[x].map(function(v){ return v * MBIT; });
+    else {
+      partSizes = [];
+      var remaining = size;
+      while (remaining > 0){ partSizes.push(Math.min(4 * MBIT, remaining)); remaining -= 4 * MBIT; }
+    }
+    flags = flagTable[x] || flagTable[32];
+    if (partSizes.length === 1)
+      return [{ name: stem + ".ufo", data: joinHeader(header, data) }];
+  } else {
+    partSizes = [];
+    var rem = size;
+    while (rem > 0){ partSizes.push(Math.min(8 * MBIT, rem)); rem -= 8 * MBIT; }
+    flags = partSizes.map(function(_, i){ return i < partSizes.length - 1 ? 0x40 : 0; });
+  }
+  if (partSizes.length > 9) throw { key: "errTooMany" };
+  var parts = [], offset = 0;
+  for (var i = 0; i < partSizes.length; i++){
+    var chunk = data.subarray(offset, offset + partSizes[i]);
+    var h = new Uint8Array(header);
+    h[0] = (partSizes[i] / 8192) & 0xFF;
+    h[1] = ((partSizes[i] / 8192) >> 8) & 0xFF;
+    h[2] = flags[i] || 0;
+    if (i === partSizes.length - 1) h[2] = 0;
+    parts.push({ name: stem + "." + (i + 1) + "gm", data: joinHeader(h, chunk) });
+    offset += partSizes[i];
+  }
+  return parts;
+}
+
+/* ================= xdelta3 / VCDIFF decoder =================
+   Default code table (RFC 3284): RUN, ADD 0/1-17, COPY modes 0-8 with
+   sizes 0/4-18, ADD+COPY (mode 0-5, copy 4-7, add 1-3), ADD+ADD,
+   COPY 4 + ADD 1 (modes 0-8). Address cache: 4 near slots (rotating),
+   3x256 same slots. Adler-32 window checksum is verified, so a wrong
+   source ROM is rejected instead of producing a corrupt output. */
+function adler32(bytes){
+  var a = 1, b = 0;
+  for (var i = 0; i < bytes.length; i++){
+    a = (a + bytes[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+var VCD_TABLE = null;
+function vcdiffTable(){
+  if (VCD_TABLE) return VCD_TABLE;
+  var NOOP = 0, ADD = 1, RUN = 2, COPY = 3, t = [], i, mode, s;
+  t.push([[RUN, 0, 0], [NOOP, 0, 0]]);
+  t.push([[ADD, 0, 0], [NOOP, 0, 0]]);
+  for (i = 1; i <= 17; i++) t.push([[ADD, i, 0], [NOOP, 0, 0]]);
+  var copySizes = [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+  for (mode = 0; mode < 9; mode++)
+    for (i = 0; i < copySizes.length; i++) t.push([[COPY, copySizes[i], mode], [NOOP, 0, 0]]);
+  for (mode = 0; mode < 6; mode++)
+    for (s = 4; s <= 7; s++)
+      for (i = 1; i <= 3; i++) t.push([[ADD, i, 0], [COPY, s, mode]]);
+  for (i = 1; i <= 3; i++)
+    for (s = 1; s <= 4; s++) t.push([[ADD, i, 0], [ADD, s, 0]]);
+  for (mode = 0; mode < 9; mode++) t.push([[COPY, 4, mode], [ADD, 1, 0]]);
+  VCD_TABLE = t;
+  return t;
+}
+function xdeltaDecode(source, patch){
+  var NOOP = 0, ADD = 1, RUN = 2, COPY = 3;
+  if (patch.length < 5 || patch[0] !== 0xD6 || patch[1] !== 0xC3 ||
+      patch[2] !== 0xC4 || patch[3] !== 0x00)
+    throw new Error("not an xdelta3 patch");
+  var pos = 4;
+  function varint(buf, p){
+    var v = 0;
+    while (true){
+      if (p >= buf.length) throw new Error("xdelta: unexpected end of patch");
+      var b = buf[p++];
+      v = v * 128 + (b & 0x7F);
+      if (!(b & 0x80)) break;
+    }
+    return [v, p];
+  }
+  var hind = patch[pos++];
+  var r;
+  if (hind & 1){ r = varint(patch, pos); pos = r[1] + r[0]; }
+  if (hind & 2) throw new Error("xdelta: custom code table not supported");
+  if (hind & 4){ r = varint(patch, pos); pos = r[1] + r[0]; }
+  var table = vcdiffTable();
+  var outChunks = [], totalOut = 0;
+  while (pos < patch.length){
+    var winInd = patch[pos++];
+    var srcLen = 0, srcPos = 0;
+    if (winInd & 3){
+      r = varint(patch, pos); srcLen = r[0]; pos = r[1];
+      r = varint(patch, pos); srcPos = r[0]; pos = r[1];
+    }
+    r = varint(patch, pos); var deltaLen = r[0]; pos = r[1];
+    var deltaStart = pos;
+    r = varint(patch, pos); var tgtLen = r[0]; pos = r[1];
+    var deltaInd = patch[pos++];
+    if (deltaInd & 7) throw new Error("xdelta: secondary compression not supported");
+    r = varint(patch, pos); var dataLen = r[0]; pos = r[1];
+    r = varint(patch, pos); var instLen = r[0]; pos = r[1];
+    r = varint(patch, pos); var addrLen = r[0]; pos = r[1];
+    var checksum = null;
+    if (winInd & 4){
+      checksum = ((patch[pos] << 24) | (patch[pos + 1] << 16) |
+                  (patch[pos + 2] << 8) | patch[pos + 3]) >>> 0;
+      pos += 4;
+    }
+    var data = patch.subarray(pos, pos + dataLen);
+    var inst = patch.subarray(pos + dataLen, pos + dataLen + instLen);
+    var addr = patch.subarray(pos + dataLen + instLen, pos + dataLen + instLen + addrLen);
+    var tgt = new Uint8Array(tgtLen);
+    var ip = 0, ap = 0, dp = 0, tp = 0;
+    var near = [0, 0, 0, 0], same = new Uint32Array(768), nextNear = 0;
+    while (ip < inst.length){
+      var op = inst[ip++];
+      var entry = table[op];
+      for (var e = 0; e < 2; e++){
+        var typ = entry[e][0], size = entry[e][1], mode = entry[e][2];
+        if (typ === NOOP) continue;
+        if (size === 0){ r = varint(inst, ip); size = r[0]; ip = r[1]; }
+        if (tp + size > tgtLen) throw new Error("xdelta: target window overflow");
+        if (typ === ADD){
+          if (dp + size > data.length) throw new Error("xdelta: data section overflow");
+          tgt.set(data.subarray(dp, dp + size), tp);
+          dp += size; tp += size;
+        } else if (typ === RUN){
+          if (dp >= data.length) throw new Error("xdelta: data section overflow");
+          tgt.fill(data[dp++], tp, tp + size);
+          tp += size;
+        } else if (typ === COPY){
+          var here = srcLen + tp, a;
+          if (mode === 0){ r = varint(addr, ap); a = r[0]; ap = r[1]; }
+          else if (mode === 1){ r = varint(addr, ap); a = here - r[0]; ap = r[1]; }
+          else if (mode < 6){ r = varint(addr, ap); a = near[mode - 2] + r[0]; ap = r[1]; }
+          else {
+            if (ap >= addr.length) throw new Error("xdelta: address section overflow");
+            a = same[(mode - 6) * 256 + addr[ap++]];
+          }
+          if (a < 0 || a >= here) throw new Error("xdelta: copy address out of range");
+          for (var i = 0; i < size; i++){
+            var p2 = a + i;
+            tgt[tp + i] = p2 < srcLen ? source[srcPos + p2] : tgt[p2 - srcLen];
+          }
+          near[nextNear] = a; nextNear = (nextNear + 1) % 4;
+          same[a % 768] = a;
+          tp += size;
+        }
+      }
+    }
+    if (tp !== tgtLen) throw new Error("xdelta: target window length mismatch");
+    if (checksum !== null && adler32(tgt) !== checksum)
+      throw new Error("xdelta: checksum mismatch (wrong source ROM?)");
+    outChunks.push(tgt); totalOut += tgtLen;
+    pos = deltaStart + deltaLen;
+  }
+  var out = new Uint8Array(totalOut), off = 0;
+  outChunks.forEach(function(c){ out.set(c, off); off += c.length; });
+  return out;
 }
 
 /* ================= ZIP (store, no compression) ================= */
@@ -1262,6 +1847,7 @@ function makeFloppy(files){
   dv.setUint16(17, FLOPPY.rootEntries, true); dv.setUint16(19, FLOPPY.totalSectors, true);
   img[21] = FLOPPY.media; dv.setUint16(22, FLOPPY.spf, true);
   dv.setUint16(24, FLOPPY.spt, true); dv.setUint16(26, FLOPPY.heads, true);
+  img[510] = 0x55; img[511] = 0xAA; /* boot sector signature */
 
   var fatOff = FLOPPY.reserved * FLOPPY.bps;
   var rootOff = (FLOPPY.reserved + FLOPPY.nfats * FLOPPY.spf) * FLOPPY.bps;
@@ -1303,11 +1889,15 @@ function makeFloppy(files){
 }
 /* One part per 1.44MB disk image: the Doctor prompts for a disk change
    per part, so packing two parts on one disk gives a length error. */
-function packFloppies(parts, base){
+function packFloppies(parts, base, extra){
   var stem = (base.length < 7 ? base + "X" : base);
+  var usable = 1457664; /* 1.44MB FAT12 usable bytes */
   return parts.map(function(part, i){
+    var files = i === 0 && extra ? [part].concat(extra) : [part];
+    var total = files.reduce(function(a, f){ return a + Math.ceil(f.data.length / 512) * 512; }, 0);
+    if (total > usable) throw { key: "errImgBig" };
     var suffix = i < 9 ? String(i + 1) : String.fromCharCode(55 + i); /* 1..9,A.. */
-    return { name: stem + suffix + ".IMG", data: makeFloppy([part]), files: [part] };
+    return { name: stem + suffix + ".IMG", data: makeFloppy(files), files: files };
   });
 }
 </script>
@@ -1344,7 +1934,8 @@ function overrides(){
 function renderInfo(){
   var box = $("infoBox"), info = state.info;
   if (!info){ box.innerHTML = ""; var d = document.createElement("div");
-    d.className = "empty"; d.textContent = t("noFile"); box.appendChild(d); return; }
+    d.className = "empty"; d.textContent = t("noFile"); box.appendChild(d);
+    $("chipWarn").hidden = true; $("soBox").hidden = true; return; }
   var hdr = info.hdr;
   var internalMbit = hdr.romSizeByte ? Math.min(128, (1 << hdr.romSizeByte) >> 7) : 0;
   var rows = [
@@ -1356,6 +1947,7 @@ function renderInfo(){
     [t("fName"), hdr.name || "—"],
     [t("fMapType"), hex(hdr.mapType, 2)],
     [t("fRomType"), "(" + hdr.romType.toString(16) + ") " + romTypeName(hdr)],
+    [t("fChip"), chipInfo(hdr) ? chipInfo(hdr).name : t("chipNone")],
     [t("fInternalSize"), internalMbit + " Mbit"],
     [t("fCountry"), COUNTRIES[Math.min(hdr.country, 13)] + " (" + hdr.country + ")"],
     [t("fSram"), info.sramSize || info.sfxSramSize
@@ -1373,6 +1965,10 @@ function renderInfo(){
     tr.appendChild(a); tr.appendChild(b); table.appendChild(tr);
   });
   box.innerHTML = ""; box.appendChild(table);
+  var warn = chipWarning(info);
+  $("chipWarn").hidden = !warn;
+  $("chipWarn").textContent = warn ? warn.msg : "";
+  $("soBox").hidden = !isStarOcean(info);
   var ntscGame = hdr.country === 0 || hdr.country === 1;
   $("regionDir").textContent = "(" + (ntscGame ? t("regionNtsc") : t("regionPal")) + ")";
 }
@@ -1387,6 +1983,8 @@ function reanalyze(announce){
         (i.headerBase === EROM_OFF ? " Extended" : "") + ", " +
         (i.backupLen ? i.copier + " header " + i.backupLen : "no header") +
         (i.interleaved ? ", interleaved" : "") + ", " + fmtSize(i.size));
+      var cw = chipWarning(i);
+      if (cw) logLine(cw.msg, "warn");
       if (i.score < 8) logLine(t("warnScore", i.score), "warn");
       if (i.calcChecksum !== i.hdr.checksum) logLine(t("warnChk"), "warn");
     }
@@ -1428,26 +2026,77 @@ function addOutRow(name, size, data, note){
   li.appendChild(nm); li.appendChild(sz); li.appendChild(a);
   $("outList").appendChild(li);
 }
+var soPatchCache = {};
+function loadSoPatch(which){
+  if (soPatchCache[which]) return Promise.resolve(soPatchCache[which]);
+  logLine(t("soLoading"));
+  return fetch("assets/so-" + which + ".b64.txt").then(function(r){
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.text();
+  }).then(function(text){
+    var bin = atob(text.replace(/\s+/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    soPatchCache[which] = bytes;
+    return bytes;
+  }).catch(function(e){ throw { key: "soLoadFail", arg: e.message }; });
+}
+function convertStarOcean(info, lang){
+  var order = lang === "auto" ? ["jpn", "eng"] : [lang];
+  var srcCrc = ("00000000" + crc32(info.rom).toString(16)).slice(-8);
+  function attempt(idx){
+    if (idx >= order.length) throw { key: "soFail" };
+    var which = order[idx];
+    logLine(t("soTrying", which === "jpn" ? t("soJpn") : t("soEng"), srcCrc));
+    return loadSoPatch(which).then(function(patch){
+      var target;
+      try { target = xdeltaDecode(info.rom, patch); }
+      catch (e) {
+        if (lang === "auto" && idx + 1 < order.length) return attempt(idx + 1);
+        throw { key: "soFail" };
+      }
+      if (target.length !== 96 * MBIT) throw { key: "soFail" };
+      /* The patched image is already a GD3 file: split it directly into
+         12 x 8 Mbit parts, the first one carrying the GD3 header. */
+      var base = which === "jpn" ? "SF96SON" : "SF96SOE";
+      var parts = [];
+      for (var i = 0; i < 12; i++)
+        parts.push({ name: base + String.fromCharCode(65 + i) + ".078",
+                     data: target.slice(i * 8 * MBIT, (i + 1) * 8 * MBIT) });
+      return { parts: parts, extra: [], base: base, format: "gd3",
+               newsize: target.length,
+               log: [{ msg: t("soOk", which === "jpn" ? t("soJpn") : t("soEng")) }] };
+    });
+  }
+  return attempt(0);
+}
 function doConvert(kind){
   if (!state.info) return;
   var opts = {
     crack: $("optCrack").checked, region: $("optRegion").checked,
     slow: $("optSlow").checked, chk: $("optChk").checked
   };
+  var format = $("fmtSelect").value;
   logLine(t("converting"));
-  try {
-    var res = convert(state.info, opts);
+  $("btnZip").disabled = true; $("btnImg").disabled = true;
+  var job;
+  if (isStarOcean(state.info) && $("optSO").checked)
+    job = convertStarOcean(state.info, $("soLang").value);
+  else
+    job = Promise.resolve().then(function(){ return convert(state.info, opts, format); });
+  job.then(function(res){
     res.log.forEach(function(l){ logLine("  " + l.msg, l.cls); });
     $("outList").innerHTML = "";
     res.parts.forEach(function(p){ addOutRow(p.name, p.data.length, p.data); });
+    (res.extra || []).forEach(function(p){ addOutRow(p.name, p.data.length, p.data); });
     if (kind === "zip"){
-      var zipName = res.base + "_gd3.zip";
-      var zip = makeZip(res.parts);
+      var zipName = res.base + "_" + res.format + ".zip";
+      var zip = makeZip(res.parts.concat(res.extra || []));
       addOutRow(zipName, zip.length, zip, t("outZip"));
       download(zipName, zip, "application/zip");
       logLine(t("done") + ": " + res.parts.length + " " + t("parts") + " → " + zipName);
     } else {
-      var imgs = packFloppies(res.parts, res.base);
+      var imgs = packFloppies(res.parts, res.base, res.extra);
       imgs.forEach(function(im){
         addOutRow(im.name, im.data.length, im.data,
           im.files.map(function(f){ return f.name; }).join(", "));
@@ -1457,9 +2106,11 @@ function doConvert(kind){
       logLine(t("done") + ": " + res.parts.length + " " + t("parts") + " → " +
               imgs.length + " " + t("disks") + " (1.44MB FAT12 IMG)");
     }
-  } catch (e) {
+  }).catch(function(e){
     logLine(t(e.key || "errGeneric", e.arg || e.message || ""), "err");
-  }
+  }).then(function(){
+    $("btnZip").disabled = false; $("btnImg").disabled = false;
+  });
 }
 
 var drop = $("drop"), fileInput = $("file");
@@ -1493,7 +2144,7 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.1 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.2 — " + t("ready"));
 $("disclaimerModal").hidden = false;
 </script>
 </body>
