@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <title>超任 Doctor 轉換</title>
 <!--
-  超任 Doctor 轉換 v1.0 — SNES ROM to Game Doctor SF (GD3) converter.
+  超任 Doctor 轉換 v1.0.1 — SNES ROM to Game Doctor SF (GD3) converter.
   Conversion, detection and pattern-patch logic ported from uCON64 2.2.2
   (src/console/snes.c, src/misc/misc.c), Copyright (c) 1999-2002 NoisyB,
   2001-2005, 2015-2021 dbjh, 2002-2003 John Weidman, 2004 JohnDie.
@@ -106,7 +106,7 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
 <div class="wrap">
   <div class="topbar">
     <h1 data-i18n="title">超任 Doctor 轉換</h1>
-    <span class="ver">v1.0</span>
+    <span class="ver">v1.0.1</span>
     <span class="spacer"></span>
     <button class="langbtn" id="langBtn" type="button">EN</button>
   </div>
@@ -193,7 +193,7 @@ footer button{background:none;border:none;color:var(--accent);text-decoration:un
   </footer>
 </div>
 
-<div class="modal" id="disclaimerModal" hidden>
+<div class="modal" id="disclaimerModal">
   <div class="sheet" role="dialog" aria-modal="true">
     <h2>免責聲明 / Disclaimer</h2>
     <p>呢個工具只供研究同個人備份用途。請只轉換你自己合法擁有、親自 dump 嘅遊戲檔案。轉換、散佈或者使用你冇權擁有嘅遊戲檔案，可能違反你所在地嘅法律，後果自負。</p>
@@ -1519,7 +1519,7 @@ $("btnLicenceClose").addEventListener("click", function(){ $("licenceModal").hid
 
 applyLang();
 renderInfo();
-logLine("超任 Doctor 轉換 v1.0 — " + t("ready"));
+logLine("超任 Doctor 轉換 v1.0.1 — " + t("ready"));
 $("disclaimerModal").hidden = false;
 </script>
 </body>
