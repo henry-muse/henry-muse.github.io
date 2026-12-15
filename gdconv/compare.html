@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gdconv 對照測試 · v3.3</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0e13;color:#e8ecf3;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:#9aa7ba;font-size:14px;margin:0 0 14px;line-height:1.6}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.panel{background:#141a24;border:1px solid #263146;border-radius:14px;padding:12px}
+.panel h2{font-size:16px;margin:0 0 8px}
+canvas{width:100%;aspect-ratio:256/240;background:#000;border-radius:8px;image-rendering:pixelated;display:block}
+.drop{border:1.5px dashed #3a4a66;border-radius:10px;padding:14px;text-align:center;color:#9aa7ba;font-size:14px;margin-bottom:10px;cursor:pointer}
+.drop.over{border-color:#ffd60a;color:#ffd60a}
+.status{font-size:13px;color:#9aa7ba;margin-top:8px;min-height:18px;word-break:break-all}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+button{background:#1d2738;color:#e8ecf3;border:1px solid #33445f;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:#ffd60a;color:#111;border-color:#ffd60a;font-weight:700}
+#frameInfo{font-variant-numeric:tabular-nums;color:#ffd60a;font-size:15px}
+.pad{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.pad button{padding:12px 14px;touch-action:none;user-select:none;-webkit-user-select:none}
+.note{color:#9aa7ba;font-size:13px;line-height:1.7}
+</style>
+</head>
+<body>
+<h1>對照測試（左右同步）</h1>
+<p class="sub">左右各拖入一組磁碟檔（例如轉換版 vs 歷史版）。兩邊用同一個 clock、逐 frame 一齊行，同一控制同時畀兩邊，唔會 desync。靜音。</p>
+<div class="grid">
+  <section class="panel">
+    <h2>左邊（Left）</h2>
+    <div class="drop" id="dropL">拖磁碟檔到呢度，或撳嚟揀檔<input type="file" id="fileL" multiple hidden></div>
+    <canvas id="screenL" width="256" height="240"></canvas>
+    <div class="status" id="statusL">未載入</div>
+  </section>
+  <section class="panel">
+    <h2>右邊（Right）</h2>
+    <div class="drop" id="dropR">拖磁碟檔到呢度，或撳嚟揀檔<input type="file" id="fileR" multiple hidden></div>
+    <canvas id="screenR" width="256" height="240"></canvas>
+    <div class="status" id="statusR">未載入</div>
+  </section>
+</div>
+<div class="bar">
+  <button id="pauseBtn" disabled>暫停</button>
+  <button id="stepBtn" disabled>逐 frame 行一步</button>
+  <button id="resetBtn" disabled>兩邊一齊 Reset</button>
+  <button id="dumpBtn" class="primary" disabled>下載兩邊 Memory Dump（一個 zip）</button>
+  <span id="frameInfo">Frame 0</span>
+</div>
+<div class="pad" id="pad">
+  <button data-btn="16">↑</button><button data-btn="32">↓</button>
+  <button data-btn="64">←</button><button data-btn="128">→</button>
+  <button data-btn="2">B</button><button data-btn="1">A</button>
+  <button data-btn="4">Select</button><button data-btn="8">Start</button>
+</div>
+<p class="note">鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select，兩邊同時收到。Dump zip 入面有 left/ 同 right/ 兩個 folder，manifest.json 會逐個 region 講明兩邊相同定唔同。</p>
+<script src="tester-core.js"></script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var sides={L:null,R:null}, cores={L:null,R:null}, names={L:[],R:[]};
+var running=false, paused=false, buttons=0, frame=0, acc=0, lastT=0;
+var imgL=$("screenL").getContext("2d").createImageData(256,240);
+var imgR=$("screenR").getContext("2d").createImageData(256,240);
+
+function sortFiles(files){
+  return files.sort(function(a,b){
+    var ea=a.name.split(".").pop().toUpperCase(), eb=b.name.split(".").pop().toUpperCase();
+    return ea<eb?-1:ea>eb?1:a.name.localeCompare(b.name);
+  });
+}
+function readFiles(files){
+  return Promise.all(sortFiles(files).map(function(f){
+    return f.arrayBuffer().then(function(buf){return {name:f.name,bytes:new Uint8Array(buf)};});
+  }));
+}
+function loadSide(which,list){
+  sides[which]=list; names[which]=list.map(function(s){return s.name;});
+  return createGD().then(function(m){
+    m._gd_init(); m._gd_clear_sides();
+    list.forEach(function(s){
+      var p=m._malloc(s.bytes.length); m.HEAPU8.set(s.bytes,p);
+      m._gd_add_side(p,s.bytes.length); m._free(p);
+    });
+    var ok=m._gd_load_sides();
+    cores[which]=ok?m:null;
+    $("status"+which).textContent=ok
+      ? names[which].join(", ")+" — "+m.UTF8ToString(m._gd_status())
+      : "載入失敗："+(m.UTF8ToString(m._gd_error())||"");
+    maybeStart();
+  });
+}
+function maybeStart(){
+  if(cores.L&&cores.R){
+    /* both loaded: reset together so frame counters start aligned */
+    cores.L._gd_reset(); cores.R._gd_reset();
+    frame=0; acc=0; paused=false; running=true;
+    $("pauseBtn").disabled=false; $("stepBtn").disabled=false;
+    $("resetBtn").disabled=false; $("dumpBtn").disabled=false;
+    $("pauseBtn").textContent="暫停";
+    drawBoth(); updateFrame();
+  }
+}
+function drawOne(which,img,ctxId){
+  var m=cores[which]; if(!m)return;
+  var fb=m._gd_framebuffer();
+  img.data.set(m.HEAPU8.subarray(fb,fb+256*240*4));
+  $(ctxId).getContext("2d").putImageData(img,0,0);
+}
+function drawBoth(){ drawOne("L",imgL,"screenL"); drawOne("R",imgR,"screenR"); }
+function updateFrame(){
+  var fl=cores.L?cores.L._gd_frame_count():0, fr=cores.R?cores.R._gd_frame_count():0;
+  $("frameInfo").textContent="Frame "+frame+"（左 "+fl+" / 右 "+fr+"）"+(fl===fr?"":" ⚠ 唔同步");
+}
+function stepFrame(){
+  /* frame-level sync: same buttons, then exactly one frame each, interleaved */
+  cores.L._gd_set_buttons(0,buttons); cores.R._gd_set_buttons(0,buttons);
+  cores.L._gd_run_frame(); cores.R._gd_run_frame();
+  frame++;
+}
+function loop(now){
+  requestAnimationFrame(loop);
+  if(!running||paused||!cores.L||!cores.R){lastT=now;return;}
+  if(!lastT)lastT=now;
+  acc+=Math.min(now-lastT,100); lastT=now;
+  var frameMs=1000/60.0988, n=0;
+  while(acc>=frameMs&&n<4){ stepFrame(); acc-=frameMs; n++; }
+  if(n===4)acc=0;
+  if(n){ drawBoth(); updateFrame(); }
+}
+requestAnimationFrame(loop);
+
+$("pauseBtn").addEventListener("click",function(){
+  paused=!paused; $("pauseBtn").textContent=paused?"繼續":"暫停";
+});
+$("stepBtn").addEventListener("click",function(){
+  if(!cores.L||!cores.R)return;
+  paused=true; $("pauseBtn").textContent="繼續";
+  stepFrame(); drawBoth(); updateFrame();
+});
+$("resetBtn").addEventListener("click",function(){
+  if(!cores.L||!cores.R)return;
+  cores.L._gd_reset(); cores.R._gd_reset();
+  frame=0; acc=0; drawBoth(); updateFrame();
+});
+
+["L","R"].forEach(function(which){
+  var drop=$("drop"+which), input=$("file"+which);
+  drop.addEventListener("click",function(){input.click();});
+  input.addEventListener("change",function(){
+    var files=Array.prototype.slice.call(input.files); input.value="";
+    if(files.length)readFiles(files).then(function(list){loadSide(which,list);});
+  });
+  ["dragenter","dragover"].forEach(function(ev){
+    drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("over");});
+  });
+  ["dragleave","drop"].forEach(function(ev){
+    drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("over");});
+  });
+  drop.addEventListener("drop",function(e){
+    var files=Array.prototype.slice.call(e.dataTransfer.files);
+    if(files.length)readFiles(files).then(function(list){loadSide(which,list);});
+  });
+});
+
+var keyMap={ArrowUp:16,KeyW:16,ArrowDown:32,KeyS:32,ArrowLeft:64,KeyA:64,
+  ArrowRight:128,KeyD:128,KeyX:1,KeyK:1,KeyZ:2,KeyJ:2,Enter:8,ShiftLeft:4,ShiftRight:4};
+document.addEventListener("keydown",function(e){
+  var b=keyMap[e.code]; if(b){buttons|=b;e.preventDefault();}
+});
+document.addEventListener("keyup",function(e){
+  var b=keyMap[e.code]; if(b){buttons&=~b;e.preventDefault();}
+});
+Array.prototype.forEach.call(document.querySelectorAll("#pad button"),function(btn){
+  var bit=Number(btn.getAttribute("data-btn"));
+  function on(e){e.preventDefault();buttons|=bit;}
+  function off(e){e.preventDefault();buttons&=~bit;}
+  btn.addEventListener("pointerdown",on);
+  btn.addEventListener("pointerup",off);
+  btn.addEventListener("pointercancel",off);
+  btn.addEventListener("pointerleave",off);
+});
+
+/* ---- dual dump: one zip, left/ + right/ folders, self-describing manifest ---- */
+function crc32(bytes){
+  var table=crc32.table;
+  if(!table){table=crc32.table=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;table[n]=c>>>0;}}
+  var crc=0xFFFFFFFF;
+  for(var i=0;i<bytes.length;i++)crc=table[(crc^bytes[i])&0xFF]^(crc>>>8);
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function zipStore(files){
+  var enc=new TextEncoder(),chunks=[],central=[],offset=0;
+  files.forEach(function(f){
+    var name=enc.encode(f.name),crc=crc32(f.bytes),size=f.bytes.length;
+    var h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);
+    h.setUint32(14,crc,true);h.setUint32(18,size,true);h.setUint32(22,size,true);
+    h.setUint16(26,name.length,true);
+    chunks.push(new Uint8Array(h.buffer),name,f.bytes);
+    var c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);
+    c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);
+    c.setUint32(20,size,true);c.setUint32(24,size,true);c.setUint16(28,name.length,true);
+    c.setUint32(42,offset,true);
+    central.push(new Uint8Array(c.buffer),name);
+    offset+=30+name.length+size;
+  });
+  var centralSize=central.reduce(function(a,b){return a+b.length;},0);
+  var end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);
+  end.setUint16(10,files.length,true);end.setUint32(12,centralSize,true);
+  end.setUint32(16,offset,true);
+  return new Blob(chunks.concat(central,[new Uint8Array(end.buffer)]),{type:"application/zip"});
+}
+function sha256Hex(bytes){
+  if(!crypto.subtle)return Promise.resolve("");
+  return crypto.subtle.digest("SHA-256",bytes).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf),function(b){
+      return ("0"+b.toString(16)).slice(-2);
+    }).join("");
+  }).catch(function(){return "";});
+}
+function dumpSide(which){
+  var m=cores[which];
+  var len=m._gd_dump_build(); if(!len)return null;
+  var ptr=m._gd_dump_data();
+  var raw=m.HEAPU8.slice(ptr,ptr+len);
+  var headText=new TextDecoder("iso-8859-1").decode(raw);
+  var re=/\n== ([A-Z_]+) (\d+) bytes ==\n/g,mm,marks=[];
+  while((mm=re.exec(headText))!==null)
+    marks.push({name:mm[1],size:Number(mm[2]),start:mm.index+mm[0].length});
+  var header=marks.length?new TextDecoder().decode(raw.subarray(0,marks[0].start)).trim():"";
+  var regions=marks.map(function(mk){
+    return {name:mk.name,file:mk.name.toLowerCase()+".bin",size:mk.size,
+            bytes:raw.slice(mk.start,mk.start+mk.size)};
+  });
+  return {frame:m._gd_frame_count(),
+          pc:"0x"+m._gd_pc().toString(16).toUpperCase().padStart(4,"0"),
+          doctorMode:m._gd_mode(),header:header,regions:regions};
+}
+$("dumpBtn").addEventListener("click",function(){
+  if(!cores.L||!cores.R)return;
+  var wasPaused=paused; paused=true;
+  var L=dumpSide("L"), R=dumpSide("R");
+  paused=wasPaused;
+  if(!L||!R)return;
+  var all=L.regions.concat(R.regions);
+  Promise.all(all.map(function(r){return sha256Hex(r.bytes);})).then(function(hashes){
+    var lh=hashes.slice(0,L.regions.length), rh=hashes.slice(L.regions.length);
+    function sideManifest(d,hs,sideNames){
+      return {sides:sideNames,frame:d.frame,pc:d.pc,doctorMode:d.doctorMode,header:d.header,
+        regions:d.regions.map(function(r,i){
+          return {name:r.name,file:r.file,size:r.size,sha256:hs[i]};})};
+    }
+    var diff=L.regions.map(function(r,i){
+      var j=R.regions.findIndex(function(x){return x.name===r.name;});
+      return {region:r.name,file:r.file,
+              leftSha256:lh[i],rightSha256:j>=0?rh[j]:null,
+              identical:j>=0&&lh[i]===rh[j]};
+    });
+    var manifest={format:"gdconv-compare-memdump",version:1,gdconv:"v3.3",
+      frame:frame,synced:L.frame===R.frame,
+      left:sideManifest(L,lh,names.L),right:sideManifest(R,rh,names.R),
+      regionDiff:diff};
+    var readme="gdconv compare memory dump (left vs right, frame-synced)\n"+
+      "==========================================================\n"+
+      "Frame: "+frame+"  Synced: "+manifest.synced+"\n"+
+      "Left sides: "+names.L.join(", ")+"  PC "+L.pc+"  mode "+L.doctorMode+"\n"+
+      "Right sides: "+names.R.join(", ")+"  PC "+R.pc+"  mode "+R.doctorMode+"\n\n"+
+      "Region comparison (identical = same sha256 both sides):\n"+
+      diff.map(function(d){return "- "+d.file+": "+(d.identical?"IDENTICAL":"DIFFERENT");}).join("\n")+
+      "\n\nleft/ and right/ folders each contain: cpu_ram.bin (NES 2KB RAM), "+
+      "wram.bin (Doctor WRAM 32KB), prgram.bin (Doctor PRG RAM 512KB), "+
+      "chrram.bin (Doctor CHR RAM 256KB), vram_nt.bin (PPU nametables 4KB), "+
+      "oam.bin, palette.bin, framebuffer_rgba.bin (256x240 RGBA).\n"+
+      "manifest.json has full header/register state and sha256 per region per side.\n\n"+
+      "--- Left header ---\n"+L.header+"\n\n--- Right header ---\n"+R.header+"\n";
+    var enc=new TextEncoder();
+    var files=[{name:"README.txt",bytes:enc.encode(readme)},
+               {name:"manifest.json",bytes:enc.encode(JSON.stringify(manifest,null,2))}];
+    L.regions.forEach(function(r){files.push({name:"left/"+r.file,bytes:r.bytes});});
+    R.regions.forEach(function(r){files.push({name:"right/"+r.file,bytes:r.bytes});});
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(zipStore(files));
+    a.download="gdconv-compare-memdump-f"+frame+".zip";
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+  });
+});
+})();
+</script>
+</body>
+</html>

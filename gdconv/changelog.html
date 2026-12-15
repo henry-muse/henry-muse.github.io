@@ -29,13 +29,13 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.2）。</p>
+  <p class="sub">只顯示最新一次更新（v3.3）。</p>
 
   <div class="card">
-    <h2>v3.2 更新內容</h2>
+    <h2>v3.3 更新內容</h2>
     <ul>
-      <li>測試器同預覽框加「下載 Memory Dump」掣：一撳下載成份記憶體 dump（CPU RAM、WRAM、PRG RAM、CHR RAM、VRAM、OAM、palette、framebuffer，連 PC／register／Doctor 狀態），方便對照歷史版查 jam／花畫面。</li>
-      <li>Dump 嗰陣會自動暫停一瞬，唔影響轉換輸出。</li>
+      <li>新增左右對照測試頁：備註打 TEST_MODE_2 開。左右各載入一組磁碟檔，兩個模擬器用同一個 clock 逐 frame 同步行，同一控制同時畀兩邊，有暫停／逐 frame／一齊 Reset。</li>
+      <li>對照頁一撳下載兩邊 Memory Dump（一個 zip，left/ 同 right/ folder，manifest 逐個 region 講明相同定唔同），方便轉換版對歷史版查 jam。</li>
     </ul>
     <p class="note">轉換輸出同上一版 byte-identical，冇改動。</p>
   </div>
