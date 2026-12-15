@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.0</title>
+<title>gdconv 更新紀錄 v3.1</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,41 +29,17 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.0）。</p>
+  <p class="sub">只顯示最新一次更新（v3.1）。</p>
 
   <div class="card">
-    <h2>v3.0 更新內容</h2>
+    <h2>v3.1 更新內容</h2>
     <ul>
-      <li>更新紀錄頁換咗復古電視特備節目風格動畫背景，同底部 VintageGadgetHK 發光描邊字。</li>
-      <li>轉換功能同上一版相同，冇改動輸出。</li>
+      <li>修復 Mapper 4 CHR RAM game 花畫面：CHR RAM 改放 device page $78–$7F（跟歷史轉換檔做法），唔再放低位 $00–$07。</li>
+      <li>Rockman 4 過片頭之後唔再花，入到第一關；其他 Mapper 4 CHR RAM game 同一修復。</li>
+      <li>轉換完成後會彈出預覽框，自動靜音行一次轉好嘅 game（唔使撳掣，左上角 ✕ 閂）。</li>
+      <li>支援清單重新產生：Rockman 4／Mega Man IV 標做已驗證（已驗證共 16 隻）。</li>
     </ul>
-  </div>
-
-  <div class="card">
-    <h2>v2.8 更新內容</h2>
-    <ul>
-      <li>Mapper 4：支援 PRG mode 1、scattered／跳表寫法同 CHR RAM 版本。</li>
-      <li>Mapper 23：冇位放 stub 時改用 trainer fallback。</li>
-      <li>Mapper 16：認多幾種 write 形式。</li>
-      <li>Mapper 1：支援 inline serial 寫法。</li>
-      <li>加咗 WRAM-clear 守衛：會清走 trainer 嘅 game（例如 SMB3）會明確拒絕，唔會出壞檔。</li>
-      <li>支援清單重新產生：可行／測試多咗 11 隻。</li>
-    </ul>
-  </div>
-
-  <div class="card">
-    <h2>新增可以試嘅 game</h2>
-    <ul class="games">
-      <li>Ninja Ryuukenden 2</li>
-      <li>Rockman 4</li>
-      <li>Getsufuu Maden</li>
-      <li>Jarinko Chie</li>
-      <li>Jetman</li>
-      <li>Hook</li>
-      <li>Famicom Jump</li>
-      <li>SD Gundam</li>
-    </ul>
-    <p class="note">新路徑暫時係 emulator 驗證，未經真機確認，歡迎試完回報。</p>
+    <p class="note">其他 game 輸出同上一版 byte-identical，冇改動。</p>
   </div>
 </div>
 <footer class="brand">VintageGadgetHK</footer>

@@ -203,6 +203,15 @@
   .tester-mid{display:flex;flex-direction:column;gap:10px}
   .tester-mid button{font-size:12px;padding:9px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
   .tester-licence{color:var(--sub);font-size:13px;line-height:1.7;margin-top:18px}
+  .adpop{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.55)}
+  .adpop[hidden]{display:none}
+  .adpop-frame{position:relative;width:min(480px,100%);background:#111;border:3px solid #ffd60a;border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.6);animation:adpopIn .28s ease-out}
+  @keyframes adpopIn{from{transform:scale(.82);opacity:0}to{transform:scale(1);opacity:1}}
+  .adpop-tag{position:absolute;top:10px;right:12px;z-index:2;background:#ffd60a;color:#111;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;letter-spacing:.08em}
+  .adpop-close{position:absolute;top:8px;left:8px;z-index:3;width:38px;height:38px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(0,0,0,.65);color:#fff;font-size:20px;line-height:1;cursor:pointer}
+  .adpop-close:hover{background:#c00}
+  .adpop canvas{width:100%;display:block;aspect-ratio:256/240;background:#000;image-rendering:pixelated}
+  .adpop-caption{color:#eee;font-size:14px;text-align:center;padding:10px 14px 12px;background:#111}
   .tester-licence a{color:var(--blue)}
   @media (max-width:560px){
     main{padding:36px 18px 32px}
@@ -466,9 +475,18 @@
     </section>
   </div>
 
+  <div class="adpop" id="adPop" hidden>
+    <div class="adpop-frame" role="dialog" aria-label="Preview">
+      <button type="button" class="adpop-close" id="adPopClose" aria-label="Close">✕</button>
+      <span class="adpop-tag">PREVIEW</span>
+      <canvas id="adPopScreen" width="256" height="240"></canvas>
+      <div class="adpop-caption" id="adPopCaption"></div>
+    </div>
+  </div>
+
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.0">· v3.0</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.1">· v3.1</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -6088,7 +6106,11 @@ if (typeof module !== "undefined" && module.exports) {
            "LDA #$00", "STA LATCH", "STA EN", "STA PEND", "STA REF", "STA R6SH"]
         : ["LDA #$00", "STA SEL", "STA LATCH", "STA EN", "STA PEND", "STA REF"]),
       "LDX #$07",
-      "initchr: TXA", "STA $4400,X", "DEX", "BPL initchr",
+      /* CHR RAM lives on device pages $78-$7F (historical
+         Rockman 4); low pages $00-$07 garble after intro on
+         real hardware. CHR ROM keeps its loaded pages. */
+      "initchr: TXA", ...(p.chrRam ? ["ORA #$78"] : []),
+      "STA $4400,X", "DEX", "BPL initchr",
       ...(p.dynamic && p.assumedMode
         ? ["LDA #$" + hex(p.fixedC, 2), "STA $8000", "LDA #$04", "STA $A000",
            "LDA #$00", "STA $C000"]
@@ -6124,10 +6146,12 @@ if (typeof module !== "undefined" && module.exports) {
          CHR; historical conversion duplicated CHR to upper 128K).
          Mask by CHR size in the vnext trainer (CHR RAM = 8K). */
       "AND #$" + hex(p.dynamic ? ((p.chrMask || 0xFF) & 0xFE) : 0xFE, 2),
+      ...(p.chrRam ? ["ORA #$78"] : []),
       "STA $4400,X", "ORA #$01", "INX", "STA $4400,X",
       "JMP restore",
       ...(p.dynamic
         ? ["chrsingle: AND #$" + hex(p.chrMask || 0xFF, 2),
+           ...(p.chrRam ? ["ORA #$78"] : []),
            "STA $4400,X", "JMP restore"]
         : ["chrsingle: STA $4400,X", "JMP restore"]),
       "normtbl: .byte $00,$02,$04,$05,$06,$07",
@@ -8794,6 +8818,7 @@ var GD = (function () {
       GD.zipStore(entries), "application/zip");
     renderRecords();
     setStatus(esc(allVariants ? t().doneAll : t().doneConvert));
+    if (!allVariants && state.lastSides) showAdPop(state.lastSides);
   }
   function doReport(works) {
     var p = state.pendingReport;
@@ -8919,6 +8944,28 @@ var GD = (function () {
   var testerButtons = 0, testerSideNames = [], testerSideIndex = 0;
   var testerAudioCtx = null, testerGain = null, testerNextAudioTime = 0;
   var testerCanvas = $("testerScreen"), testerCtx = testerCanvas.getContext("2d");
+  var adPopOpen = false;
+  var adPopCtx = $("adPopScreen").getContext("2d");
+  function showAdPop(sides) {
+    adPopOpen = true;
+    testerButtons = 0;
+    $("adPopCaption").textContent = state.lastBaseName || "";
+    $("adPop").hidden = false;
+    loadTesterSides(sides, { preview: true }).then(function (ok) {
+      if (!ok && adPopOpen) {
+        $("adPopCaption").textContent = t().testerLoadFail;
+      }
+    }).catch(function () {
+      if (adPopOpen) $("adPopCaption").textContent = t().testerLoadFail;
+    });
+  }
+  function closeAdPop() {
+    adPopOpen = false;
+    $("adPop").hidden = true;
+    testerButtons = 0;
+    if ($("testerView").hidden) testerRunning = false;
+  }
+  $("adPopClose").addEventListener("click", closeAdPop);
   var testerImage = testerCtx.createImageData(256, 240);
 
   function renderTesterLabels() {
@@ -8968,9 +9015,9 @@ var GD = (function () {
       testerNextAudioTime = testerAudioCtx.currentTime + 0.05;
     } catch (e) { testerAudioCtx = null; }
   }
-  function loadTesterSides(list) {
+  function loadTesterSides(list, opts) {
     return ensureTesterCore().then(function (m) {
-      testerEnsureAudio();
+      if (!opts || !opts.preview) testerEnsureAudio();
       $("testerError").textContent = "";
       m._gd_clear_sides();
       testerSideNames = [];
@@ -9074,7 +9121,8 @@ var GD = (function () {
   var testerLastT = 0, testerAcc = 0;
   function testerLoop(now) {
     requestAnimationFrame(testerLoop);
-    if (!testerCore || !testerRunning || testerPaused || $("testerView").hidden) {
+    if (!testerCore || !testerRunning || testerPaused ||
+        ($("testerView").hidden && !adPopOpen)) {
       testerLastT = now;
       return;
     }
@@ -9083,7 +9131,7 @@ var GD = (function () {
     testerLastT = now;
     var frameMs = 1000 / 60.0988, n = 0;
     while (testerAcc >= frameMs && n < 4) {
-      testerCore._gd_set_buttons(0, testerButtons);
+      testerCore._gd_set_buttons(0, adPopOpen ? 0 : testerButtons);
       testerCore._gd_run_frame();
       testerAcc -= frameMs;
       n++;
@@ -9092,8 +9140,9 @@ var GD = (function () {
     if (n) {
       var fb = testerCore._gd_framebuffer();
       testerImage.data.set(testerCore.HEAPU8.subarray(fb, fb + 256 * 240 * 4));
-      testerCtx.putImageData(testerImage, 0, 0);
-      testerPumpAudio();
+      if (adPopOpen) adPopCtx.putImageData(testerImage, 0, 0);
+      else testerCtx.putImageData(testerImage, 0, 0);
+      if (!adPopOpen) testerPumpAudio(); /* popup preview is muted */
     }
   }
   var testerKeyMap = {
