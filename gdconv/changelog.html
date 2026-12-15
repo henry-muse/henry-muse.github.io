@@ -3,27 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄</title>
+<title>gdconv 更新紀錄 v3.0</title>
 <style>
-:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--ink:#171a1f;--muted:#6b7280;--line:#e3e6ea;--accent:#0b5cad}
-@media (prefers-color-scheme:dark){:root{--bg:#101216;--card:#1a1d23;--ink:#eceef1;--muted:#9aa3af;--line:#2a2e36;--accent:#5aa9e6}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
-.wrap{max-width:760px;margin:0 auto;padding:20px 14px 48px}
-h1{font-size:22px;margin:4px 0 2px}
-.sub{color:var(--muted);font-size:13.5px;line-height:1.55;margin:0 0 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
-h2{font-size:16px;margin:0 0 10px}
+html,body{margin:0;min-height:100%}
+body{background:#020604;color:#eef7f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%;overflow-x:hidden}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.55) 100%)}
+.wrap{position:relative;z-index:2;max-width:760px;margin:0 auto;padding:28px 14px 30px}
+h1{font-size:26px;margin:4px 0 2px;letter-spacing:.04em;text-shadow:0 0 14px rgba(80,255,170,.55),0 2px 18px rgba(0,0,0,.8)}
+.sub{color:#b9d8c4;font-size:13.5px;line-height:1.55;margin:0 0 16px;text-shadow:0 1px 8px #000}
+.card{background:rgba(4,18,12,.62);border:1px solid rgba(120,255,190,.28);border-radius:14px;padding:16px 18px;margin-bottom:14px;backdrop-filter:blur(7px) saturate(1.3);-webkit-backdrop-filter:blur(7px) saturate(1.3);box-shadow:0 0 24px rgba(0,255,150,.10),inset 0 0 18px rgba(0,120,255,.06)}
+h2{font-size:16px;margin:0 0 10px;color:#c9ffe0}
 ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 .games{columns:2;column-gap:28px}
 @media (max-width:560px){.games{columns:1}}
-.note{color:var(--muted);font-size:13.5px;line-height:1.6}
+.note{color:#a9c8b4;font-size:13.5px;line-height:1.6}
+.brand{position:relative;z-index:2;text-align:center;padding:26px 10px 44px;font-family:"Arial Black","Helvetica Neue",Arial,sans-serif;font-weight:900;font-size:clamp(26px,7vw,54px);letter-spacing:.06em;color:transparent;-webkit-text-stroke:2px rgba(190,255,220,.92);text-shadow:0 0 6px rgba(120,255,190,.85),0 0 18px rgba(40,220,140,.65),0 0 42px rgba(0,160,255,.45),3px 3px 0 rgba(255,120,40,.35);animation:brandGlow 3.2s ease-in-out infinite alternate}
+@keyframes brandGlow{from{filter:brightness(.92)}to{filter:brightness(1.18)}}
+@media (prefers-reduced-motion:reduce){.brand{animation:none}}
 </style>
 </head>
 <body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v2.8，現行版本 v2.9）。</p>
+  <p class="sub">只顯示最新一次更新（v3.0）。</p>
+
+  <div class="card">
+    <h2>v3.0 更新內容</h2>
+    <ul>
+      <li>更新紀錄頁換咗復古電視特備節目風格動畫背景，同底部 VintageGadgetHK 發光描邊字。</li>
+      <li>轉換功能同上一版相同，冇改動輸出。</li>
+    </ul>
+  </div>
 
   <div class="card">
     <h2>v2.8 更新內容</h2>
@@ -52,5 +66,34 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
     <p class="note">新路徑暫時係 emulator 驗證，未經真機確認，歡迎試完回報。</p>
   </div>
 </div>
+<footer class="brand">VintageGadgetHK</footer>
+<script>
+(function(){
+var cv=document.getElementById('bg'),ctx=cv.getContext('2d'),W,H,blobs=[],t=0;
+var cols=[[40,255,140],[30,200,255],[255,140,40],[120,255,90],[0,140,255]];
+function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight}
+resize();addEventListener('resize',resize);
+for(var i=0;i<26;i++){blobs.push({x:Math.random(),y:Math.random(),r:.08+Math.random()*.28,c:cols[i%cols.length],p:Math.random()*6.28,s:.15+Math.random()*.5,a:.10+Math.random()*.22})}
+var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(){
+  t+=0.008;
+  ctx.fillStyle='#020604';ctx.fillRect(0,0,W,H);
+  ctx.globalCompositeOperation='lighter';
+  for(var i=0;i<blobs.length;i++){var b=blobs[i];
+    var x=(b.x+Math.sin(t*b.s+b.p)*.06)*W, y=(b.y+Math.cos(t*b.s*.8+b.p)*.05)*H, r=b.r*Math.max(W,H);
+    var g=ctx.createRadialGradient(x,y,0,x,y,r);
+    var a=b.a*(0.75+0.25*Math.sin(t*1.7+b.p));
+    g.addColorStop(0,'rgba('+b.c[0]+','+b.c[1]+','+b.c[2]+','+a+')');
+    g.addColorStop(0.45,'rgba('+b.c[0]+','+b.c[1]+','+b.c[2]+','+(a*.35)+')');
+    g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.save();ctx.translate(x,y);ctx.rotate(b.p+t*.05);ctx.scale(1.9,.55);ctx.translate(-x,-y);
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,6.29);ctx.fill();ctx.restore();
+  }
+  ctx.globalCompositeOperation='source-over';
+  if(!reduce)requestAnimationFrame(frame);
+}
+frame();
+})();
+</script>
 </body>
 </html>
