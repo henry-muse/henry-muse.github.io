@@ -448,6 +448,7 @@
         <button type="button" class="btn secondary" id="testerPauseBtn" disabled data-i18n="testerPause"></button>
         <button type="button" class="btn secondary" id="testerMuteBtn" data-i18n="testerMute"></button>
         <button type="button" class="btn secondary" id="testerFullBtn" data-i18n="testerFull"></button>
+        <button type="button" class="btn secondary" id="testerDumpBtn" disabled data-i18n="testerDump"></button>
         <span id="testerSides"></span>
         <button type="button" class="btn secondary" id="testerPrevBtn" disabled>◀</button>
         <button type="button" class="btn secondary" id="testerNextBtn" disabled>▶</button>
@@ -480,13 +481,13 @@
       <button type="button" class="adpop-close" id="adPopClose" aria-label="Close">✕</button>
       <span class="adpop-tag">PREVIEW</span>
       <canvas id="adPopScreen" width="256" height="240"></canvas>
-      <div class="adpop-caption" id="adPopCaption"></div>
+      <div class="adpop-caption"><span id="adPopCaption"></span> <button type="button" id="adPopDumpBtn" style="margin-left:8px;padding:6px 12px;border-radius:999px;border:1px solid #555;background:#222;color:#eee;cursor:pointer" data-i18n="testerDump"></button></div>
     </div>
   </div>
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.1">· v3.1</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.2">· v3.2</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -8221,6 +8222,7 @@ var GD = (function () {
       testerMute: "靜音",
       testerUnmute: "開聲",
       testerFull: "全螢幕",
+      testerDump: "下載 Memory Dump",
       testerKeys: "鍵盤：方向鍵 / WASD 移動 · X = A · Z = B · Enter = Start · Shift = Select。所有磁碟面會一次過載入，唔使換面；◀ ▶ 只係檢查載入咗邊啲檔案。",
       testerLoading: "載入測試核心中…",
       testerReady: "準備好。",
@@ -8350,6 +8352,7 @@ var GD = (function () {
       testerMute: "Mute",
       testerUnmute: "Unmute",
       testerFull: "Fullscreen",
+      testerDump: "Download Memory Dump",
       testerKeys: "Keyboard: arrows / WASD to move · X = A · Z = B · Enter = Start · Shift = Select. All disk sides load at once, so no side swapping is needed; ◀ ▶ only inspect which files were loaded.",
       testerLoading: "Loading tester core…",
       testerReady: "Ready.",
@@ -9037,6 +9040,7 @@ var GD = (function () {
         $("testerDrop").classList.add("hide");
         $("testerResetBtn").disabled = false;
         $("testerPauseBtn").disabled = false;
+        $("testerDumpBtn").disabled = false;
         $("testerStatus").textContent = m.UTF8ToString(m._gd_status());
         renderTesterLabels();
       } else {
@@ -9100,6 +9104,98 @@ var GD = (function () {
     if (document.fullscreenElement) document.exitFullscreen();
     else if (testerBox.requestFullscreen) testerBox.requestFullscreen();
   });
+  function crc32(bytes) {
+    var table = crc32.table;
+    if (!table) { table = crc32.table = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; table[n] = c >>> 0; } }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) crc = table[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(files) { /* files: [{name, bytes}] stored, no compression */
+    var enc = new TextEncoder(), chunks = [], central = [], offset = 0;
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), crc = crc32(f.bytes), size = f.bytes.length;
+      var h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+      h.setUint32(14, crc, true); h.setUint32(18, size, true); h.setUint32(22, size, true);
+      h.setUint16(26, name.length, true);
+      chunks.push(new Uint8Array(h.buffer), name, f.bytes);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true);
+      c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true);
+      c.setUint32(20, size, true); c.setUint32(24, size, true); c.setUint16(28, name.length, true);
+      c.setUint32(42, offset, true);
+      central.push(new Uint8Array(c.buffer), name);
+      offset += 30 + name.length + size;
+    });
+    var centralSize = central.reduce(function (a, b) { return a + b.length; }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true); end.setUint32(12, centralSize, true);
+    end.setUint32(16, offset, true);
+    return new Blob(chunks.concat(central, [new Uint8Array(end.buffer)]), { type: "application/zip" });
+  }
+  function sha256Hex(bytes) {
+    if (!crypto.subtle) return Promise.resolve("");
+    return crypto.subtle.digest("SHA-256", bytes).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ("0" + b.toString(16)).slice(-2);
+      }).join("");
+    }).catch(function () { return ""; });
+  }
+  function downloadMemDump() {
+    if (!testerCore || !testerCore._gd_dump_build) return;
+    var wasPaused = testerPaused; testerPaused = true;
+    var len = testerCore._gd_dump_build();
+    if (!len) { testerPaused = wasPaused; return; }
+    var ptr = testerCore._gd_dump_data();
+    var raw = testerCore.HEAPU8.slice(ptr, ptr + len);
+    var frame = testerCore._gd_frame_count(), pc = testerCore._gd_pc(), mode = testerCore._gd_mode();
+    testerPaused = wasPaused;
+    /* split core dump: text header, then "\n== NAME N bytes ==\n" sections */
+    var text = new TextDecoder("utf-8", { fatal: false }).decode(raw.subarray(0, Math.min(raw.length, 4096)));
+    var regions = [], re = /\n== ([A-Z_]+) (\d+) bytes ==\n/g, m, marks = [];
+    var headText = new TextDecoder("iso-8859-1").decode(raw); /* latin1 keeps byte offsets */
+    while ((m = re.exec(headText)) !== null) marks.push({ name: m[1], size: Number(m[2]), start: m.index + m[0].length });
+    var headerText = marks.length ? new TextDecoder().decode(raw.subarray(0, marks[0].start)) : text;
+    marks.forEach(function (mk) {
+      regions.push({ name: mk.name, file: mk.name.toLowerCase() + ".bin", size: mk.size,
+                     bytes: raw.slice(mk.start, mk.start + mk.size) });
+    });
+    Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
+      var manifest = {
+        format: "gdconv-memdump", version: 1, gdconv: "v3.2",
+        game: state.lastBaseName || "", sides: testerSideNames.slice(),
+        frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
+        doctorMode: mode, header: headerText.trim(),
+        regions: regions.map(function (r, i) {
+          return { name: r.name, file: r.file, size: r.size, sha256: hashes[i] };
+        })
+      };
+      var readme = "gdconv memory dump\n==================\n" +
+        "Game: " + manifest.game + "\nFrame: " + frame + "  PC: " + manifest.pc +
+        "  Doctor mode: " + mode + "\n\n" + headerText.trim() + "\n\nFiles:\n" +
+        manifest.regions.map(function (r) {
+          return "- " + r.file + " (" + r.size + " bytes, sha256 " + r.sha256 + ")";
+        }).join("\n") +
+        "\n- manifest.json (machine-readable copy of the above)\n" +
+        "\nRegions: cpu_ram.bin = NES internal 2KB RAM; wram.bin = Doctor WRAM 32KB ($6000 trainer/save area);" +
+        " prgram.bin = Doctor PRG RAM 512KB; chrram.bin = Doctor CHR RAM 256KB;" +
+        " vram_nt.bin = PPU nametables 4KB; oam.bin = sprite OAM 256B;" +
+        " palette.bin = PPU palette 32B; framebuffer_rgba.bin = 256x240 RGBA frame.\n";
+      var enc = new TextEncoder();
+      var files = [{ name: "README.txt", bytes: enc.encode(readme) },
+                   { name: "manifest.json", bytes: enc.encode(JSON.stringify(manifest, null, 2)) }]
+        .concat(regions.map(function (r) { return { name: r.file, bytes: r.bytes }; }));
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(zipStore(files));
+      a.download = (state.lastBaseName || "gdconv") + "-memdump-f" + frame + ".zip";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    });
+  }
+  $("testerDumpBtn").addEventListener("click", downloadMemDump);
+  $("adPopDumpBtn").addEventListener("click", downloadMemDump);
   function testerPumpAudio() {
     if (!testerAudioCtx || !testerCore) return;
     var len = testerCore._gd_audio_length();

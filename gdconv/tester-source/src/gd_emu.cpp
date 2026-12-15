@@ -1181,6 +1181,43 @@ void gd_debug_state() {
           Doctor::chrTGD[4], Doctor::chrTGD[5], Doctor::chrTGD[6], Doctor::chrTGD[7],
           Doctor::latchGD, Doctor::chrGD);
 }
+
+static std::vector<uint8_t> dumpBuf;
+static void dumpSection(const char* name, const uint8_t* data, size_t len) {
+  char hdr[64]; int n = snprintf(hdr, sizeof(hdr), "\n== %s %zu bytes ==\n", name, len);
+  dumpBuf.insert(dumpBuf.end(), hdr, hdr + n);
+  dumpBuf.insert(dumpBuf.end(), data, data + len);
+}
+int gd_dump_build() {
+  dumpBuf.clear();
+  if (!machineReady) return 0;
+  auto* cpu = CPU::CPU[0]; auto* ppu = PPU::PPU[0];
+  char info[1024];
+  int n = snprintf(info, sizeof(info),
+    "gdconv memory dump\nframe=%u pc=%04X A=%02X X=%02X Y=%02X SP=%02X P=%02X cycles=%llu\n"
+    "PPU ctrl=%02X mask=%02X status=%02X VRAMAddr=%04X\n"
+    "Doctor mode=%d mirror=%d chrMode=%d prgTGD=%d latch=%02X chrGD=%d\n"
+    "prgMC=%d,%d,%d,%d chrTGD=%d,%d,%d,%d,%d,%d,%d,%d\n",
+    GFX::frameCount, cpu->PC, cpu->A, cpu->X, cpu->Y, cpu->SP, cpu->P,
+    (unsigned long long)cpu->CycleCount,
+    ppu->Reg2000, ppu->Reg2001, ppu->Reg2002, (unsigned)ppu->VRAMAddr,
+    Doctor::modeGD, Doctor::mirroring, Doctor::chrModeTGD, Doctor::prgModeTGD,
+    Doctor::latchGD, Doctor::chrGD,
+    Doctor::prgMC[0], Doctor::prgMC[1], Doctor::prgMC[2], Doctor::prgMC[3],
+    Doctor::chrTGD[0], Doctor::chrTGD[1], Doctor::chrTGD[2], Doctor::chrTGD[3],
+    Doctor::chrTGD[4], Doctor::chrTGD[5], Doctor::chrTGD[6], Doctor::chrTGD[7]);
+  dumpBuf.insert(dumpBuf.end(), info, info + n);
+  dumpSection("CPU_RAM", cpu->RAM, cpu->RAMSize > 0 ? cpu->RAMSize : 2048);
+  dumpSection("WRAM", Doctor::wram, sizeof(Doctor::wram));
+  dumpSection("PRGRAM", Doctor::prgram, sizeof(Doctor::prgram));
+  dumpSection("CHRRAM", Doctor::chrram, sizeof(Doctor::chrram));
+  dumpSection("VRAM_NT", &ppu->VRAM[0][0], 4 * 1024);
+  dumpSection("OAM", ppu->Sprite, 256);
+  dumpSection("PALETTE", ppu->Palette, 32);
+  dumpSection("FRAMEBUFFER_RGBA", rgba, sizeof(rgba));
+  return (int)dumpBuf.size();
+}
+const uint8_t* gd_dump_data() { return dumpBuf.data(); }
 int gd_peek_cpu(int addr) {
   if (!machineReady) return 0;
   int bank = (addr >> 12) & 0xF;
