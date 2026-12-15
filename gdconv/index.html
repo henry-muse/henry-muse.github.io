@@ -468,7 +468,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.8">· v2.8</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.9">· v2.9</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -8885,6 +8885,12 @@ var GD = (function () {
       $("commentText").value = "";
       $("commentStatus").textContent = "";
       window.open("demo.html", "_blank");
+      return;
+    }
+    if (commentHash(value) === 8228044992724235) {
+      $("commentText").value = "";
+      $("commentStatus").textContent = "";
+      window.open("changelog.html", "_blank");
       return;
     }
     if (commentHash(value) === 8392340285055953) {

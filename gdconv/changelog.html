@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>gdconv 更新紀錄</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--ink:#171a1f;--muted:#6b7280;--line:#e3e6ea;--accent:#0b5cad}
+@media (prefers-color-scheme:dark){:root{--bg:#101216;--card:#1a1d23;--ink:#eceef1;--muted:#9aa3af;--line:#2a2e36;--accent:#5aa9e6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:760px;margin:0 auto;padding:20px 14px 48px}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:13.5px;line-height:1.55;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 10px}
+ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
+.games{columns:2;column-gap:28px}
+@media (max-width:560px){.games{columns:1}}
+.note{color:var(--muted);font-size:13.5px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>gdconv 更新紀錄</h1>
+  <p class="sub">只顯示最新一次更新（v2.8，現行版本 v2.9）。</p>
+
+  <div class="card">
+    <h2>v2.8 更新內容</h2>
+    <ul>
+      <li>Mapper 4：支援 PRG mode 1、scattered／跳表寫法同 CHR RAM 版本。</li>
+      <li>Mapper 23：冇位放 stub 時改用 trainer fallback。</li>
+      <li>Mapper 16：認多幾種 write 形式。</li>
+      <li>Mapper 1：支援 inline serial 寫法。</li>
+      <li>加咗 WRAM-clear 守衛：會清走 trainer 嘅 game（例如 SMB3）會明確拒絕，唔會出壞檔。</li>
+      <li>支援清單重新產生：可行／測試多咗 11 隻。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>新增可以試嘅 game</h2>
+    <ul class="games">
+      <li>Ninja Ryuukenden 2</li>
+      <li>Rockman 4</li>
+      <li>Getsufuu Maden</li>
+      <li>Jarinko Chie</li>
+      <li>Jetman</li>
+      <li>Hook</li>
+      <li>Famicom Jump</li>
+      <li>SD Gundam</li>
+    </ul>
+    <p class="note">新路徑暫時係 emulator 驗證，未經真機確認，歡迎試完回報。</p>
+  </div>
+</div>
+</body>
+</html>
