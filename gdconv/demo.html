@@ -102,7 +102,10 @@ h1{font-size:clamp(22px,4vw,34px);margin:4px 0 6px;line-height:1.25}
 .controls button.play{background:var(--accent);color:#fff;border-color:var(--accent)}
 .progress{height:8px;background:var(--chip);border-radius:99px;overflow:hidden;margin-top:14px}
 .progress i{display:block;height:100%;background:var(--accent2);width:0;transition:width .5s}
-.steplist{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px}
+.steplist{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;max-height:62vh;overflow-y:auto}
+.steplist .secHead{font-size:13px;font-weight:800;color:var(--accent2);padding:14px 10px 4px}
+.steplist .secHead:first-child{padding-top:6px}
+@media(min-width:901px){aside{position:sticky;top:12px}}
 .steplist button{display:flex;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:9px;padding:10px;color:var(--ink);align-items:center}
 .steplist button.on{background:var(--chip);font-weight:700}
 .steplist .n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--chip);border:1px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:700}
@@ -133,7 +136,7 @@ tr.hlrow td{background:var(--warn-bg)}
 <body>
 <main class="wrap">
   <h1>Dragon Ball Z II 手動轉換 — HxD 互動示範</h1>
-  <p class="sub">淨係示範呢一隻 game：mapper 16（protect 類）、8 面碟。用古董 HxD 中文版介面重現，滑鼠 cursor 會自己郁去撳邊個位、鍵盤打咩字，跟住一步步睇就明成個流程。畫面入面嘅 hex 係示範假數據，唔係遊戲內容。</p>
+  <p class="sub">淨係示範呢一隻 game：mapper 16（protect 類）、8 面碟。用古董 HxD 中文版介面重現，滑鼠 cursor 會自己郁去撳邊個位、鍵盤打咩字，跟住一步步睇就明成個流程；後半部逐隻碟 Side A 到 Side H 分開講，每一面點選取、點複製、點另存新檔都唔跳步。畫面入面嘅 hex 係示範假數據，唔係遊戲內容。</p>
   <div class="badges">
     <span class="badge hot">Mapper 16 · Protect</span>
     <span class="badge">PRG 256K</span><span class="badge">CHR 256K</span>
@@ -245,11 +248,12 @@ function renderHex(mode){
 /* ---- overlays ---- */
 function menuHTML(kind){
   if(kind==="file")return '<div class="dropdown"><div>新建(N)<small>Ctrl+N</small></div><div class="on">開啟(O)…<small>Ctrl+O</small></div><hr><div>儲存(S)<small>Ctrl+S</small></div><div>另存新檔(A)…</div><hr><div>結束(X)</div></div>';
+  if(kind==="fileSave")return '<div class="dropdown"><div>新建(N)<small>Ctrl+N</small></div><div>開啟(O)…<small>Ctrl+O</small></div><hr><div>儲存(S)<small>Ctrl+S</small></div><div class="on">另存新檔(A)…</div><hr><div>結束(X)</div></div>';
   if(kind==="edit")return '<div class="dropdown" style="left:70px"><div>復原(U)<small>Ctrl+Z</small></div><hr><div>剪下(T)<small>Ctrl+X</small></div><div class="on">複製(C)<small>Ctrl+C</small></div><div>貼上(P)<small>Ctrl+V</small></div><hr><div class="on">選取區塊(L)…</div><div>填滿選取範圍…</div></div>';
   if(kind==="search")return '<div class="dropdown" style="left:140px"><div class="on">尋找(F)…<small>Ctrl+F</small></div><div>尋找下一個<small>F3</small></div><div>取代(R)…<small>Ctrl+R</small></div><hr><div>移至(G)…<small>Ctrl+G</small></div></div>';
   return "";
 }
-function dialogHTML(kind,typed){
+function dialogHTML(kind,typed,extra){
   if(kind==="open")return '<div class="dialog"><div class="winbox"><div class="t"><span>開啟</span><span>✕</span></div><div class="body">'
     +'<div class="filelist"><div class="on"><span>📄 DragonBallZ2.nes</span><small>524,304 bytes</small></div><div><span>📁 備份</span><small>資料夾</small></div></div>'
     +'<div class="fieldrow"><label>檔案名稱(N):</label><div class="field">'+typed+'<span class="caret"></span></div><button class="winbtn primary" type="button">開啟(O)</button></div>'
@@ -261,16 +265,25 @@ function dialogHTML(kind,typed){
     +'<div class="fieldrow"><label>結束偏移量:</label><div class="field">800F</div></div>'
     +'<div class="fieldrow" style="justify-content:flex-end"><button class="winbtn primary" type="button">確定</button><button class="winbtn" type="button">取消</button></div>'
     +'</div></div></div>';
+  if(kind==="select2")return '<div class="dialog"><div class="winbox"><div class="t"><span>選取區塊</span><span>✕</span></div><div class="body">'
+    +'<div class="radio"><label><input type="radio" checked> 十六進位</label><label><input type="radio"> 十進位</label></div>'
+    +'<div class="fieldrow"><label>起始偏移量:</label><div class="field">'+typed+(extra==="start"?'<span class="caret"></span>':'')+'</div></div>'
+    +'<div class="fieldrow"><label>結束偏移量:</label><div class="field">'+(extra==="end"||extra==="done"?arguments[3]:"")+(extra==="end"?'<span class="caret"></span>':'')+'</div></div>'
+    +'<div class="fieldrow" style="justify-content:flex-end"><button class="winbtn primary" type="button">確定</button><button class="winbtn" type="button">取消</button></div>'
+    +'</div></div></div>';
   if(kind==="find")return '<div class="dialog"><div class="winbox"><div class="t"><span>尋找</span><span>✕</span></div><div class="body">'
     +'<div class="radio"><label><input type="radio"> 文字字串</label><label><input type="radio" checked> 十六進位值</label></div>'
     +'<div class="fieldrow"><label>尋找:</label><div class="field">'+typed+'<span class="caret"></span></div></div>'
     +'<div class="radio"><label><input type="radio" checked> 全部</label><label><input type="radio"> 向下</label><label><input type="radio"> 向上</label></div>'
     +'<div class="fieldrow" style="justify-content:flex-end"><button class="winbtn primary" type="button">確定</button><button class="winbtn" type="button">取消</button></div>'
     +'</div></div></div>';
-  if(kind==="save")return '<div class="dialog"><div class="winbox"><div class="t"><span>另存新檔</span><span>✕</span></div><div class="body">'
-    +'<div class="filelist"><div><span>📄 SideA</span><small>已儲存</small></div><div class="on"><span>📄 SideB</span><small>準備儲存</small></div><div><span>📄 SideC – SideH</span><small>逐面重複</small></div></div>'
+  if(kind==="save"){var curSide=extra||"B",ci=SIDES.indexOf(curSide);
+    var done=ci>0?('<div><span>📄 SideA'+(ci>1?" – Side"+SIDES[ci-1]:"")+'</span><small>已儲存</small></div>'):"";
+    var rest=ci<7?('<div><span>📄 Side'+SIDES[ci+1]+(ci<6?" – SideH":"")+'</span><small>未做，唔好跳</small></div>'):'<div><span>📄 8 面齊晒</span><small>存完呢面就檢查</small></div>';
+    return '<div class="dialog"><div class="winbox"><div class="t"><span>另存新檔</span><span>✕</span></div><div class="body">'
+    +'<div class="filelist">'+done+'<div class="on"><span>📄 Side'+curSide+'</span><small>而家存呢面</small></div>'+rest+'</div>'
     +'<div class="fieldrow"><label>檔案名稱(N):</label><div class="field">'+typed+'<span class="caret"></span></div><button class="winbtn primary" type="button">儲存(S)</button></div>'
-    +'</div></div></div>';
+    +'</div></div></div>';}
   return "";
 }
 
@@ -297,21 +310,66 @@ var STEPS=[
  {t:"Protect patch：逐處搵 register 寫入",b:"呢隻 game 原本寫去 $8000–$800D 嘅 mapper register，喺博士上面要改去博士自己嘅 latch / trainer 入口。撳「搜尋(S)」→「尋找」，揀十六進位值，打 8D 08 80（即係 STA $8008）逐處搵、逐處判斷點改。",
   note:"千祈唔好用「全部取代」：數據入面都會撞到相同 byte 組合，改錯一處就死機。呢隻 game 大約要改百幾 bytes，係成個流程最花時間嘅部分。",
   keys:["Ctrl","F"],type:"8D 08 80",dialog:"find",menu:"search",hex:"patch",tab:"DragonBallZ2.nes",cur:[70,78],click:true,st:["偏移量：0001C016","選取：3 bytes"]},
- {t:"另存新檔，逐面存 A–H",b:"一面砌好就「文件」→「另存新檔」，打 SideA 存低。跟住重複選取、複製、配對、儲存，逐面做 SideB、SideC……去到 SideH。檔名跟次序，唔好調亂，入碟嗰陣先唔會撈亂。",
+ {t:"跟住逐隻碟做：Side A 到 Side H",b:"上面係成個概念。跟住唔好自己估、唔好跳步：下面 Side A、Side B、Side C、Side D、Side E、Side F、Side G、Side H 逐面分開講，每一面都由選取 PRG 開始，到撳「文件」→「另存新檔」、打啱檔名、撳「儲存」為止。做完一面，先好做下一面。",
   note:"每存一面就對一次切割表：PRG 位置同 CHR 位置有冇配錯面。錯面嘅症狀通常係入到 game 但畫面花晒。",
-  keys:[],type:"SideB",dialog:"save",hex:"data",tab:"未命名1",cur:[76,72],click:true,st:["偏移量：00000000","選取：—"],hlRow:"B"},
+  keys:[],type:"SideA",dialog:"save",saveSide:"A",menu:"file",hex:"data",tab:"未命名1",cur:[76,72],click:true,st:["偏移量：00000000","選取：—"],hlRow:"A"},
  {t:"完成檢查",b:"8 面齊晒之後逐面檢查：檔案大細合唔合理、次序啱唔啱、原檔備份仲喺唔喺度。跟住先至寫入碟、入博士試。第一次試唔得唔好即刻亂改，返去對切割表同 patch 位置，通常都係嗰兩度出事。",
   note:"手動轉一次就知點解要自動化：切割唔難，難係 protect patch 逐處核實。呢個示範就係俾大家睇清楚成個流程有幾多步。",
   keys:[],hex:"data",tab:"SideH",cur:[50,50],st:["偏移量：00000000","選取：—"],hlRow:"H"}
 ];
 
-var cur=0,playing=false,timer=null,typeTimer=null;
-var steplist=$("steplist");
+
+/* ---- per-disk explicit steps: Side A-H, 6 sub-steps each, nothing combined ---- */
+function off(n){return n.toString(16).toUpperCase()}
+var DISK=[];
+SIDES.forEach(function(sd,i){
+  var p0=0x10+i*0x8000,p1=p0+0x7FFF,c0=0x40010+i*0x8000,c1=c0+0x7FFF;
+  var P0=off(p0),P1=off(p1),C0=off(c0),C1=off(c1),unnamed="未命名"+(i+1);
+  var next=i<7?("Side "+SIDES[i+1]):"最後檢查";
+  DISK.push(
+   {sec:"Side "+sd,sub:"1/6",t:"Side "+sd+"（1/6）：選取 PRG "+P0+"–"+P1,
+    b:"撳返「DragonBallZ2.nes」分頁。滑鼠撳「編輯(E)」→「選取區塊(L)…」。彈出對話框之後，揀「十六進位」，喺「起始偏移量」打 "+P0+"，撳 Tab 跳去「結束偏移量」打 "+P1+"，最後撳「確定」。HxD 入面淨係打 "+P0+" 同 "+P1+"，唔好打 0x，唔好加空格。",
+    note:"撳完確定，望下底 status bar：「選取」要係 32,768 bytes。唔係 32,768 就停低，重新選過，唔好照複製。",
+    keys:[],keyText:P0+" → Tab → "+P1+" → Enter",dialog:"select2",selStart:P0,selEnd:P1,menu:"edit",hex:"select",tab:"DragonBallZ2.nes",cur:[9,11],click:true,st:["偏移量："+p0.toString(16).toUpperCase().padStart(8,"0"),"選取：32,768 bytes"],hlRow:sd},
+   {sec:"Side "+sd,sub:"2/6",t:"Side "+sd+"（2/6）：複製 PRG，開新檔貼上",
+    b:"PRG 仲反白選取緊嗰陣，鍵盤撳 Ctrl+C 複製。跟住撳 Ctrl+N 開一個新檔（分頁會叫「"+unnamed+"」），再撳 Ctrl+V 貼上。貼完之後，新檔入面應該得頭先嗰 32K PRG，唔多唔少。",
+    note:"次序唔好亂：先 Ctrl+C，後 Ctrl+N，最後 Ctrl+V。未複製就開新檔，剪貼簿入面就唔係 PRG。",
+    keys:["Ctrl","C","Ctrl","N","Ctrl","V"],hex:"select",tab:unnamed,cur:[12,15],curPath:[[12,15,0,true],[3,15,1500,true],[16,15,3000,true]],st:["偏移量：00000000","選取：32,768 bytes"],hlRow:sd},
+   i===0?
+   {sec:"Side A",sub:"3/6",t:"Side A（3/6）：加 Trainer 同 Doctor Header",
+    b:"仲喺「"+unnamed+"」分頁。撳 Ctrl+Home 跳去檔案最頭，將已驗證嘅 trainer（512 bytes）貼喺最前，跟住貼 Doctor Header。砌好嘅次序要係：Trainer → Doctor Header → PRG 32K。Trainer 淨係 Side A 要加，B 到 H 唔使。",
+    note:"Trainer 同 Header 內容唔可以自己亂打、唔可以照抄示範假數據，要用已驗證嗰份。貼之前確認剪貼簿入面真係 trainer／header，唔係啱啱複製嘅 PRG。",
+    keys:["Ctrl","Home","Ctrl","V","Ctrl","V"],hex:"data",tab:unnamed,cur:[16,34],click:true,diagram:true,st:["偏移量：00000000","選取：—"],hlRow:sd}
+   :
+   {sec:"Side "+sd,sub:"3/6",t:"Side "+sd+"（3/6）：加 Doctor Header（唔加 Trainer）",
+    b:"仲喺「"+unnamed+"」分頁。撳 Ctrl+Home 跳去檔案最頭，將已驗證嘅 Doctor Header 貼喺 PRG 前面。砌好嘅次序要係：Doctor Header → PRG 32K。記住：Side "+sd+" 唔使加 trainer，trainer 淨係 Side A 先有，唔好每面都加。",
+    note:"Header 內容唔可以自己亂打，要用已驗證嗰份。貼之前確認剪貼簿入面真係 header，唔係啱啱複製嘅 PRG。",
+    keys:["Ctrl","Home","Ctrl","V"],hex:"data",tab:unnamed,cur:[16,34],click:true,diagram:true,st:["偏移量：00000000","選取：—"],hlRow:sd},
+   {sec:"Side "+sd,sub:"4/6",t:"Side "+sd+"（4/6）：選取 CHR "+C0+"–"+C1,
+    b:"撳返「DragonBallZ2.nes」分頁，唔好喺新檔入面選。滑鼠撳「編輯(E)」→「選取區塊(L)…」，揀「十六進位」，「起始偏移量」打 "+C0+"，撳 Tab 去「結束偏移量」打 "+C1+"，撳「確定」。呢段係 Side "+sd+" 對應嘅 CHR，唔好揀錯去第 "+(i+1)+" 面以外嘅位置。",
+    note:"一樣望 status bar：「選取」要係 32,768 bytes。PRG 同 CHR 要同一面配對，Side "+sd+" 嘅 PRG 就要配 Side "+sd+" 嘅 CHR，唔好撈亂。",
+    keys:[],keyText:C0+" → Tab → "+C1+" → Enter",dialog:"select2",selStart:C0,selEnd:C1,menu:"edit",hex:"select",tab:"DragonBallZ2.nes",cur:[9,11],click:true,st:["偏移量："+c0.toString(16).toUpperCase().padStart(8,"0"),"選取：32,768 bytes"],hlRow:sd},
+   {sec:"Side "+sd,sub:"5/6",t:"Side "+sd+"（5/6）：複製 CHR，貼到檔案尾",
+    b:"CHR 反白選取緊嗰陣撳 Ctrl+C 複製。跟住撳返「"+unnamed+"」分頁，撳 Ctrl+End 跳去檔案最尾，先至撳 Ctrl+V 貼上。貼完次序要係："+(i===0?"Trainer → Doctor Header":"Doctor Header")+" → PRG 32K → CHR 32K。",
+    note:"一定要 Ctrl+End 先貼。貼喺中間或者貼喺最頭，成面碟就廢咗，要由第 1 小步重做過。",
+    keys:["Ctrl","C","Ctrl","End","Ctrl","V"],hex:"data",tab:unnamed,cur:[55,72],click:true,diagram:true,st:["偏移量：檔案尾","選取：32,768 bytes"],hlRow:sd},
+   {sec:"Side "+sd,sub:"6/6",t:"Side "+sd+"（6/6）：另存新檔做 Side"+sd,
+    b:"滑鼠撳左上角「文件(F)」，喺下拉選單撳「另存新檔(A)…」。彈出對話框之後，喺「檔案名稱(N)」打 Side"+sd+"，一個字都唔好多、唔好少，唔好加空格。打完撳右邊「儲存(S)」掣。存完之後，分頁名要變成 Side"+sd+"，咁先算做完呢面，跟住先做"+next+"。",
+    note:"檔名一定要係 Side"+sd+"。存錯名、存錯面，入碟嗰陣就會撈亂次序；唔好撳「儲存」覆寫原檔，一定要用「另存新檔」。",
+    keys:[],type:"Side"+sd,dialog:"save",saveSide:sd,menu:"file",saveFlow:true,hex:"data",tab:"Side"+sd,cur:[4,11],click:true,st:["偏移量：00000000","選取：—"],hlRow:sd}
+  );
+});
+STEPS=STEPS.slice(0,8).concat(DISK,[STEPS[8]]);
+
+var cur=0,playing=false,timer=null,typeTimer=null,phaseTimers=[];
+var steplist=$("steplist"),stepBtns=[],lastSec=null;
 STEPS.forEach(function(s,i){
+  var sec=s.sec||(i<8?"準備同概念":"完成檢查");
+  if(sec!==lastSec){var h=document.createElement("div");h.className="secHead";h.textContent=sec==="準備同概念"?"準備同概念（先睇晒）":(sec==="完成檢查"?"完成檢查":sec+" 逐小步做");steplist.appendChild(h);lastSec=sec}
   var btn=document.createElement("button");btn.type="button";
   btn.innerHTML='<span class="n">'+(i+1)+'</span><span>'+s.t+'</span>';
   btn.addEventListener("click",function(){stop();show(i)});
-  steplist.appendChild(btn);
+  steplist.appendChild(btn);stepBtns.push(btn);
 });
 
 function moveCursor(x,y,click){
@@ -335,6 +393,13 @@ function showKeys(step){
       var cap=document.createElement("span");cap.className="keycap";cap.textContent=k;box.appendChild(cap);
       setTimeout(function(){cap.classList.add("press");setTimeout(function(){cap.classList.remove("press")},450)},500+i*550);
     });
+  }else if(step.keyText){
+    box.innerHTML='<span class="typed">鍵盤打：</span>';
+    step.keyText.split(" → ").forEach(function(part,i){
+      if(i>0){var a=document.createElement("span");a.className="plus";a.textContent="→";box.appendChild(a)}
+      var cap=document.createElement("span");cap.className="keycap";cap.textContent=part;box.appendChild(cap);
+      setTimeout(function(){cap.classList.add("press");setTimeout(function(){cap.classList.remove("press")},420)},500+i*900);
+    });
   }else if(step.type){
     box.innerHTML='<span class="typed">鍵盤打：</span>';
     step.type.split("").forEach(function(ch,i){
@@ -348,15 +413,14 @@ function showKeys(step){
 function show(i){
   cur=Math.max(0,Math.min(STEPS.length-1,i));
   var s=STEPS[cur];
-  $("stepno").textContent="第 "+(cur+1)+" / "+STEPS.length+" 步";
+  $("stepno").textContent=(s.sec?(s.sec+" · 第 "+s.sub+" 小步 · "):"")+"總第 "+(cur+1)+" / "+STEPS.length+" 步";
   $("steptitle").textContent=s.t;
   $("stepbody").textContent=s.b;
   $("stepnote").textContent=s.note;
   $("diagram").className="diagram"+(s.diagram?" show":"");
   $("bar").style.width=((cur+1)/STEPS.length*100)+"%";
-  Array.prototype.forEach.call(steplist.children,function(btn,j){
-    btn.className=j===cur?"on":(j<cur?"done":"");
-  });
+  stepBtns.forEach(function(btn,j){btn.className=j===cur?"on":(j<cur?"done":"")});
+  steplist.scrollTop=Math.max(0,stepBtns[cur].offsetTop-steplist.clientHeight/2);
   /* HxD state */
   $("wintitle").textContent=s.tab?("HxD - ["+s.tab+"]"):"HxD";
   $("tabs").innerHTML=s.tab?('<span>'+s.tab+'</span>'):'<span class="dim">（未開啟檔案）</span>';
@@ -366,20 +430,53 @@ function show(i){
   renderHex(s.hex);
   $("st-offset").textContent=s.st[0];$("st-sel").textContent=s.st[1];
   SIDES.forEach(function(x){$("row-"+x).className=(s.hlRow===x)?"hlrow":""});
-  /* overlay with typing */
+  /* overlay with typing + cursor phases */
   clearInterval(typeTimer);
-  if(s.dialog){
-    var full=s.type||"",n=0;
-    overlay.innerHTML=dialogHTML(s.dialog,"");
-    typeTimer=setInterval(function(){
-      n++;overlay.innerHTML=dialogHTML(s.dialog,full.slice(0,n));
-      if(n>=full.length)clearInterval(typeTimer);
-    },130);
+  phaseTimers.forEach(clearTimeout);phaseTimers=[];
+  function later(fn,ms){phaseTimers.push(setTimeout(fn,ms))}
+  function typeInto(render,full,done){
+    var n=0;render("");
+    typeTimer=setInterval(function(){n++;render(full.slice(0,n));
+      if(n>=full.length){clearInterval(typeTimer);if(done)done()}},140);
+  }
+  if(s.saveFlow){
+    /* 文件 menu -> 另存新檔 -> type filename -> click 儲存 */
+    overlay.innerHTML=menuHTML("fileSave");
+    later(function(){
+      overlay.innerHTML=dialogHTML("save","",s.saveSide);
+      moveCursor(48,72,false);
+      later(function(){
+        typeInto(function(t){overlay.innerHTML=dialogHTML("save",t,s.saveSide)},s.type,function(){
+          later(function(){moveCursor(78,72,true)},450);
+        });
+      },900);
+    },1700);
+  }else if(s.dialog==="select2"){
+    overlay.innerHTML=menuHTML("edit");
+    later(function(){
+      overlay.innerHTML=dialogHTML("select2","","start","");
+      moveCursor(48,58,false);
+      later(function(){
+        typeInto(function(t){overlay.innerHTML=dialogHTML("select2",t,"start","")},s.selStart,function(){
+          later(function(){
+            moveCursor(48,72,false);
+            typeInto(function(t){overlay.innerHTML=dialogHTML("select2",s.selStart,"end",t)},s.selEnd,function(){
+              overlay.innerHTML=dialogHTML("select2",s.selStart,"done",s.selEnd);
+              later(function(){moveCursor(66,84,true)},450);
+            });
+          },500);
+        });
+      },800);
+    },1500);
+  }else if(s.dialog){
+    var full=s.type||"";
+    typeInto(function(t){overlay.innerHTML=dialogHTML(s.dialog,t,s.saveSide)},full,null);
   }else if(s.menu){
     overlay.innerHTML=menuHTML(s.menu);
   }else overlay.innerHTML="";
   showKeys(s);
-  moveCursor(s.cur[0],s.cur[1],s.click);
+  if(s.curPath){s.curPath.forEach(function(pt){later(function(){moveCursor(pt[0],pt[1],pt[3])},pt[2])})}
+  else moveCursor(s.cur[0],s.cur[1],s.click);
   $("prev").disabled=cur===0;
   $("next").textContent=cur===STEPS.length-1?"↺ 由頭睇":"下一步 ▶";
 }
@@ -388,13 +485,13 @@ function tick(){
   if(!playing)return;
   if(cur>=STEPS.length-1){stop();return}
   show(cur+1);
-  timer=setTimeout(tick,5200);
+  timer=setTimeout(tick,6500);
 }
 $("play").addEventListener("click",function(){
   if(playing){stop();return}
   if(cur>=STEPS.length-1)show(0);
   playing=true;$("play").textContent="⏸ 暫停";
-  timer=setTimeout(tick,5200);
+  timer=setTimeout(tick,6500);
 });
 $("prev").addEventListener("click",function(){stop();show(cur-1)});
 $("next").addEventListener("click",function(){stop();show(cur>=STEPS.length-1?0:cur+1)});

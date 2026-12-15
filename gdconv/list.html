@@ -92,7 +92,7 @@ button.b2:active{filter:brightness(.94)}
 <body>
 <div class="wrap">
   <h1>gdconv 支援清單</h1>
-  <p class="sub">按現時上線版本 <b>gdconv v2.6</b> 嘅支援範圍，逐隻列出正版授權 NES／Famicom 遊戲轉唔轉到去 Game Doctor 格式。唔計老翻同幾百合一。<br>
+  <p class="sub">按現時上線版本 <b>gdconv v2.7</b> 嘅支援範圍，逐隻列出正版授權 NES／Famicom 遊戲轉唔轉到去 Game Doctor 格式。唔計老翻同幾百合一。<br>
   <b>已驗證</b>＝試過真係行到；<b>可行/測試</b>＝理論上轉到，未逐隻試；<b>不支援</b>＝撳落去睇原因。</p>
 
   <div class="tabs" role="tablist">
@@ -217,7 +217,7 @@ rowsEl.addEventListener('click',function(e){
   document.getElementById('dMeta').textContent=(region==='JP'?'日版':'美版')
     +' · Mapper '+g[1]+' · PRG '+g[2]+' KB · CHR '+(g[3]?g[3]+' KB':'RAM')
     +(g[4]?' · 有 battery save':'');
-  document.getElementById('dReason').textContent=g[6]||'gdconv v2.6 未支援呢隻遊戲。';
+  document.getElementById('dReason').textContent=g[6]||'gdconv v2.7 未支援呢隻遊戲。';
   overlay.classList.add('show');
   document.getElementById('dClose').focus();
 });
