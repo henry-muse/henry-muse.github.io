@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>手動轉換互動示範 — Dragon Ball Z II</title>
+<style>
+:root{
+  --bg:#e8ecf3; --panel:#ffffff; --ink:#17202e; --muted:#5a6577; --line:#c9d2e0;
+  --accent:#0b62c4; --accent2:#e8590c; --ok:#12805c; --warn-bg:#fff4e0; --warn:#8a5a00;
+  --chip:#eef3fb;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#11151d;--panel:#1a202c;--ink:#e8edf6;--muted:#9aa7bb;--line:#2e394d;--accent:#5aa9ff;--accent2:#ff9a4d;--ok:#3ecf9b;--warn-bg:#33270f;--warn:#ffcf7d;--chip:#232d3f}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"PingFang HK","PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button{min-height:40px;cursor:pointer;font:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:clamp(22px,4vw,34px);margin:4px 0 6px;line-height:1.25}
+.sub{color:var(--muted);margin:0 0 14px;line-height:1.6;max-width:62em}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.badge{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:600}
+.badge.hot{color:var(--accent2);border-color:var(--accent2)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+@media(max-width:900px){.stage{grid-template-columns:1fr}}
+
+/* ---------- HxD window recreation ---------- */
+.hxd{position:relative;background:#f0f0f0;color:#111;border:1px solid #8a8a8a;border-radius:8px 8px 4px 4px;box-shadow:0 14px 40px rgba(10,20,40,.28);overflow:hidden;font-family:"Segoe UI","Microsoft JhengHei",Tahoma,sans-serif;user-select:none}
+.titlebar{background:linear-gradient(#fdfdfd,#e6eef8);padding:7px 10px;display:flex;align-items:center;gap:8px;font-size:13px;border-bottom:1px solid #c8d4e4}
+.titlebar .ico{width:16px;height:16px;background:#0b62c4;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;border-radius:2px}
+.titlebar .win{margin-left:auto;letter-spacing:14px;color:#444;font-size:12px}
+.menubar{display:flex;flex-wrap:wrap;background:#f5f6f7;border-bottom:1px solid #d6d6d6;font-size:13.5px;position:relative;z-index:5}
+.menubar span{padding:6px 11px;position:relative}
+.menubar span.on{background:#cce4f7;outline:1px solid #99c9ef}
+.toolbar{display:flex;gap:2px;align-items:center;background:#f5f6f7;border-bottom:1px solid #d6d6d6;padding:4px 8px;font-size:15px;color:#333;flex-wrap:wrap}
+.toolbar i{font-style:normal;width:28px;height:26px;display:grid;place-items:center;border:1px solid transparent;border-radius:3px}
+.toolbar i.on{background:#cce4f7;border-color:#99c9ef}
+.toolbar .sep{width:1px;height:20px;background:#ccc;margin:0 5px}
+.tabs{display:flex;background:#e9edf2;border-bottom:1px solid #c8d0dc;font-size:12.5px}
+.tabs span{padding:6px 14px;background:#fff;border-right:1px solid #c8d0dc;border-top:2px solid #0b62c4}
+.tabs span.dim{background:transparent;border-top-color:transparent;color:#555}
+.hexwrap{position:relative;background:#fff;min-height:340px}
+.hexgrid{font-family:Consolas,"Courier New",monospace;font-size:13.5px;line-height:1.75;padding:10px 12px;white-space:pre;overflow:hidden;color:#111}
+.hexgrid .off{color:#0b62c4}
+.hexgrid .hd{color:#666}
+.hexgrid .b{padding:1px 2px;border-radius:2px}
+.hexgrid .b.sel{background:#0b62c4;color:#fff}
+.hexgrid .b.hl{background:#ffe08a;outline:1px solid #e8a90c}
+.hexgrid .b.patch{background:#ffc9c9;outline:1px solid #d64545}
+.hexgrid .asc{color:#444}
+.statusbar{display:flex;flex-wrap:wrap;gap:0;background:#f0f0f0;border-top:1px solid #d6d6d6;font-size:12px;color:#333}
+.statusbar span{padding:5px 12px;border-right:1px solid #ddd}
+.statusbar .grow{flex:1;border-right:none}
+
+/* dropdown menu / dialogs */
+.dropdown{position:absolute;top:64px;left:4px;background:#f2f2f2;border:1px solid #a0a0a0;box-shadow:4px 4px 14px rgba(0,0,0,.25);min-width:230px;z-index:8;font-size:13.5px;padding:3px}
+.dropdown div{padding:6px 10px 6px 30px;position:relative;display:flex;justify-content:space-between;gap:24px}
+.dropdown div.on{background:#cce4f7}
+.dropdown div small{color:#666}
+.dropdown hr{border:none;border-top:1px solid #d0d0d0;margin:3px 2px}
+.dialog{position:absolute;inset:0;display:grid;place-items:center;background:rgba(240,244,250,.45);z-index:9}
+.winbox{background:#f0f0f0;border:1px solid #7a7a7a;box-shadow:0 10px 34px rgba(0,0,0,.35);width:min(480px,92%);border-radius:6px 6px 3px 3px;overflow:hidden;font-size:13.5px}
+.winbox .t{background:linear-gradient(#fdfdfd,#e6eef8);padding:8px 12px;border-bottom:1px solid #c8d4e4;display:flex;justify-content:space-between}
+.winbox .body{padding:14px}
+.filelist{background:#fff;border:1px solid #b5b5b5;min-height:118px;padding:6px;font-size:13px}
+.filelist div{padding:5px 8px;display:flex;justify-content:space-between;gap:12px}
+.filelist div.on{background:#cce4f7}
+.filelist small{color:#666}
+.fieldrow{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.fieldrow label{white-space:nowrap}
+.field{flex:1;min-width:140px;background:#fff;border:1px solid #9a9a9a;padding:7px 9px;font-family:Consolas,monospace;min-height:34px}
+.field .caret{display:inline-block;width:7px;height:14px;background:#111;vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.winbtn{background:#e1e1e1;border:1px solid #8a8a8a;padding:6px 22px;min-height:34px}
+.winbtn.primary{border-color:#0b62c4;box-shadow:inset 0 0 0 1px #7db8ec}
+.radio{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.radio label{display:flex;gap:5px;align-items:center}
+
+/* animated cursor */
+.cursor{position:absolute;left:50%;top:55%;width:26px;height:34px;z-index:20;pointer-events:none;transition:left 1.15s cubic-bezier(.45,.05,.25,1),top 1.15s cubic-bezier(.45,.05,.25,1);filter:drop-shadow(1px 2px 2px rgba(0,0,0,.45))}
+.cursor svg{width:100%;height:100%}
+.ripple{position:absolute;width:14px;height:14px;border:3px solid var(--accent2);border-radius:50%;z-index:19;pointer-events:none;transform:translate(-50%,-50%);animation:rip .65s ease-out forwards}
+@keyframes rip{to{width:56px;height:56px;opacity:0}}
+@media(prefers-reduced-motion:reduce){.cursor{transition:none}.field .caret{animation:none}}
+
+/* ---------- side panel ---------- */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stepno{font-size:12.5px;font-weight:700;color:var(--accent);letter-spacing:.06em}
+.panel h2{margin:4px 0 8px;font-size:20px;line-height:1.35}
+.panel p{margin:0 0 10px;line-height:1.7;color:var(--ink)}
+.panel .note{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.6}
+.keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 4px;min-height:40px}
+.keycap{background:var(--panel);border:1px solid var(--line);border-bottom-width:3px;border-radius:7px;padding:7px 11px;font-family:Consolas,monospace;font-size:13.5px;font-weight:700;transition:all .15s}
+.keycap.press{background:var(--accent);color:#fff;transform:translateY(2px);border-bottom-width:1px}
+.keys .plus{color:var(--muted);font-weight:700}
+.keys .typed{font-family:Consolas,monospace;font-size:13px;color:var(--muted)}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.controls button{flex:1;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:10px;padding:10px 8px;font-weight:700;min-width:70px}
+.controls button.play{background:var(--accent);color:#fff;border-color:var(--accent)}
+.progress{height:8px;background:var(--chip);border-radius:99px;overflow:hidden;margin-top:14px}
+.progress i{display:block;height:100%;background:var(--accent2);width:0;transition:width .5s}
+.steplist{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px}
+.steplist button{display:flex;gap:10px;width:100%;text-align:left;background:none;border:none;border-radius:9px;padding:10px;color:var(--ink);align-items:center}
+.steplist button.on{background:var(--chip);font-weight:700}
+.steplist .n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--chip);border:1px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:700}
+.steplist button.on .n{background:var(--accent);color:#fff;border-color:var(--accent)}
+.steplist button.done .n{background:var(--ok);color:#fff;border-color:var(--ok)}
+
+/* layout diagram + table */
+.diagram{display:none;gap:4px;margin:12px 0 4px}
+.diagram.show{display:flex}
+.diagram div{border-radius:8px;padding:9px 6px;text-align:center;font-size:12px;font-weight:700;line-height:1.45;color:#fff}
+.d-trainer{background:#7b4bb5;flex:1.1}.d-header{background:#e8590c;flex:1}.d-prg{background:#0b62c4;flex:2.2}.d-chr{background:#12805c;flex:2.2}
+table{width:100%;border-collapse:collapse;margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:13.5px}
+caption{text-align:left;font-weight:800;font-size:16px;padding:14px 14px 8px;background:var(--panel)}
+th,td{padding:9px 12px;text-align:left;border-top:1px solid var(--line);font-family:Consolas,monospace}
+th{font-family:inherit;background:var(--chip)}
+td:first-child{font-weight:800;font-family:inherit}
+tr.hlrow td{background:var(--warn-bg)}
+.legal{margin-top:18px;color:var(--muted);font-size:13px;line-height:1.7;max-width:70em}
+@media(max-width:640px){
+  .hexgrid{font-size:11.5px;padding:8px 6px}
+  .menubar span{padding:6px 7px;font-size:12.5px}
+  .toolbar{display:none}
+  .dropdown{top:60px}
+  th,td{padding:8px 7px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Dragon Ball Z II 手動轉換 — HxD 互動示範</h1>
+  <p class="sub">淨係示範呢一隻 game：mapper 16（protect 類）、8 面碟。用古董 HxD 中文版介面重現，滑鼠 cursor 會自己郁去撳邊個位、鍵盤打咩字，跟住一步步睇就明成個流程。畫面入面嘅 hex 係示範假數據，唔係遊戲內容。</p>
+  <div class="badges">
+    <span class="badge hot">Mapper 16 · Protect</span>
+    <span class="badge">PRG 256K</span><span class="badge">CHR 256K</span>
+    <span class="badge">8 面碟 A–H</span><span class="badge">每面 32K PRG + 32K CHR</span>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="hxd" id="hxd" aria-label="HxD 中文版介面示範">
+        <div class="titlebar"><span class="ico">Hx</span><span id="wintitle">HxD</span><span class="win">— ▢ ✕</span></div>
+        <nav class="menubar" id="menubar">
+          <span data-menu="file">文件(F)</span><span data-menu="edit">編輯(E)</span><span data-menu="search">搜尋(S)</span><span>檢視(V)</span><span>分析(A)</span><span>工具(T)</span><span>設定(O)</span><span>說明(H)</span>
+        </nav>
+        <div class="toolbar" id="toolbar">
+          <i data-tool="new" title="新建">🗎</i><i data-tool="open" title="開啟">📂</i><i data-tool="save" title="儲存">💾</i><span class="sep"></span>
+          <i data-tool="cut">✂</i><i data-tool="copy">⧉</i><i data-tool="paste">📋</i><span class="sep"></span>
+          <i data-tool="find">🔍</i><i data-tool="goto">➜</i><span class="sep"></span><i>↶</i><i>↷</i>
+        </div>
+        <div class="tabs" id="tabs"><span class="dim">（未開啟檔案）</span></div>
+        <div class="hexwrap">
+          <div class="hexgrid" id="hexgrid"></div>
+          <div id="overlay"></div>
+        </div>
+        <div class="statusbar">
+          <span id="st-offset">偏移量：—</span><span id="st-sel">選取：—</span><span class="grow"></span><span id="st-mode">插入模式</span><span>ANSI</span>
+        </div>
+        <div class="cursor" id="cursor" aria-hidden="true">
+          <svg viewBox="0 0 26 34"><path d="M3 2 L3 27 L10 20 L14 30 L18 28 L14 19 L23 19 Z" fill="#fff" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+
+      <table id="sidetable">
+        <caption>8 面碟切割表（原檔 offset）</caption>
+        <thead><tr><th>碟面</th><th>PRG 32K 位置</th><th>CHR 32K 位置</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="legal">只用自己合法擁有、自行 dump 嘅檔案做研究示範；唔好覆寫原檔，先備份。呢頁係流程示範，唔包含任何遊戲數據；protect patch 同 trainer 內容要逐處核實，唔可以照抄假數據。存檔喺博士上面只會保留到熄機為止。</p>
+    </div>
+
+    <aside>
+      <div class="panel">
+        <div class="stepno" id="stepno"></div>
+        <h2 id="steptitle"></h2>
+        <p id="stepbody"></p>
+        <div class="diagram" id="diagram">
+          <div class="d-trainer">Trainer<br>512 bytes</div>
+          <div class="d-header">Doctor<br>Header</div>
+          <div class="d-prg">PRG 32K<br>（已 patch）</div>
+          <div class="d-chr">CHR 32K<br>（原封不動）</div>
+        </div>
+        <p class="note" id="stepnote"></p>
+        <div class="keys" id="keys" aria-label="鍵盤示範"></div>
+        <div class="controls">
+          <button id="prev" type="button">◀ 上一步</button>
+          <button id="play" type="button" class="play">▶ 播放</button>
+          <button id="next" type="button">下一步 ▶</button>
+        </div>
+        <div class="progress"><i id="bar"></i></div>
+      </div>
+      <div class="steplist" id="steplist"></div>
+    </aside>
+  </div>
+</main>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var hxd=$("hxd"),cursor=$("cursor"),overlay=$("overlay"),hexgrid=$("hexgrid");
+
+/* ---- side table ---- */
+var SIDES="ABCDEFGH".split("");
+function hx(n){return "0x"+n.toString(16).toUpperCase().padStart(5,"0")}
+var tbody=document.querySelector("#sidetable tbody");
+SIDES.forEach(function(s,i){
+  var p=0x10+i*0x8000,c=0x40010+i*0x8000;
+  var tr=document.createElement("tr");tr.id="row-"+s;
+  tr.innerHTML="<td>Side "+s+"</td><td>"+hx(p)+" – "+hx(p+0x7FFF)+"</td><td>"+hx(c)+" – "+hx(c+0x7FFF)+"</td>";
+  tbody.appendChild(tr);
+});
+
+/* ---- hex grid (demo bytes only) ---- */
+var HEADER=["4E","45","53","1A","10","20","··","10","00","00","00","00","00","00","00","00"];
+function demoByte(i){var v=(i*73+41)%256;return v.toString(16).toUpperCase().padStart(2,"0")}
+function renderHex(mode){
+  var perRow=window.innerWidth<640?8:16,rows=13,html="";
+  html+='<span class="hd">偏移量(h)  ';
+  for(var c=0;c<perRow;c++)html+=c.toString(16).toUpperCase().padStart(2,"0")+" ";
+  html+="  解碼文字</span>\n";
+  for(var r=0;r<rows;r++){
+    var base=(mode==="patch"?0x1C000:0)+r*perRow;
+    html+='<span class="off">'+base.toString(16).toUpperCase().padStart(8,"0")+'</span>  ';
+    var asc="";
+    for(var i=0;i<perRow;i++){
+      var idx=r*perRow+i,byte,cls="b";
+      if(mode==="empty"){byte="··"}
+      else if(mode==="header"&&r===0){byte=HEADER[i]||"··";if(i<4||i===4||i===5||i===7)cls+=" hl"}
+      else if(mode==="patch"&&idx>=22&&idx<=24){byte=["8D","08","80"][idx-22];cls+=" patch"}
+      else if(mode==="select"&&idx>=16&&idx<16+perRow*3){byte=demoByte(idx);cls+=" sel"}
+      else byte=demoByte(idx+ (mode==="patch"?500:0));
+      html+='<span class="'+cls+'">'+byte+'</span> ';
+      asc+=(byte==="··"?"·":".");
+    }
+    html+=' <span class="asc">'+asc+'</span>\n';
+  }
+  hexgrid.innerHTML=html;
+}
+
+/* ---- overlays ---- */
+function menuHTML(kind){
+  if(kind==="file")return '<div class="dropdown"><div>新建(N)<small>Ctrl+N</small></div><div class="on">開啟(O)…<small>Ctrl+O</small></div><hr><div>儲存(S)<small>Ctrl+S</small></div><div>另存新檔(A)…</div><hr><div>結束(X)</div></div>';
+  if(kind==="edit")return '<div class="dropdown" style="left:70px"><div>復原(U)<small>Ctrl+Z</small></div><hr><div>剪下(T)<small>Ctrl+X</small></div><div class="on">複製(C)<small>Ctrl+C</small></div><div>貼上(P)<small>Ctrl+V</small></div><hr><div class="on">選取區塊(L)…</div><div>填滿選取範圍…</div></div>';
+  if(kind==="search")return '<div class="dropdown" style="left:140px"><div class="on">尋找(F)…<small>Ctrl+F</small></div><div>尋找下一個<small>F3</small></div><div>取代(R)…<small>Ctrl+R</small></div><hr><div>移至(G)…<small>Ctrl+G</small></div></div>';
+  return "";
+}
+function dialogHTML(kind,typed){
+  if(kind==="open")return '<div class="dialog"><div class="winbox"><div class="t"><span>開啟</span><span>✕</span></div><div class="body">'
+    +'<div class="filelist"><div class="on"><span>📄 DragonBallZ2.nes</span><small>524,304 bytes</small></div><div><span>📁 備份</span><small>資料夾</small></div></div>'
+    +'<div class="fieldrow"><label>檔案名稱(N):</label><div class="field">'+typed+'<span class="caret"></span></div><button class="winbtn primary" type="button">開啟(O)</button></div>'
+    +'<div class="fieldrow"><label>檔案類型(T):</label><div class="field">所有檔案 (*.*)</div><button class="winbtn" type="button">取消</button></div>'
+    +'</div></div></div>';
+  if(kind==="select")return '<div class="dialog"><div class="winbox"><div class="t"><span>選取區塊</span><span>✕</span></div><div class="body">'
+    +'<div class="radio"><label><input type="radio" checked> 十六進位</label><label><input type="radio"> 十進位</label></div>'
+    +'<div class="fieldrow"><label>起始偏移量:</label><div class="field">'+typed+'<span class="caret"></span></div></div>'
+    +'<div class="fieldrow"><label>結束偏移量:</label><div class="field">800F</div></div>'
+    +'<div class="fieldrow" style="justify-content:flex-end"><button class="winbtn primary" type="button">確定</button><button class="winbtn" type="button">取消</button></div>'
+    +'</div></div></div>';
+  if(kind==="find")return '<div class="dialog"><div class="winbox"><div class="t"><span>尋找</span><span>✕</span></div><div class="body">'
+    +'<div class="radio"><label><input type="radio"> 文字字串</label><label><input type="radio" checked> 十六進位值</label></div>'
+    +'<div class="fieldrow"><label>尋找:</label><div class="field">'+typed+'<span class="caret"></span></div></div>'
+    +'<div class="radio"><label><input type="radio" checked> 全部</label><label><input type="radio"> 向下</label><label><input type="radio"> 向上</label></div>'
+    +'<div class="fieldrow" style="justify-content:flex-end"><button class="winbtn primary" type="button">確定</button><button class="winbtn" type="button">取消</button></div>'
+    +'</div></div></div>';
+  if(kind==="save")return '<div class="dialog"><div class="winbox"><div class="t"><span>另存新檔</span><span>✕</span></div><div class="body">'
+    +'<div class="filelist"><div><span>📄 SideA</span><small>已儲存</small></div><div class="on"><span>📄 SideB</span><small>準備儲存</small></div><div><span>📄 SideC – SideH</span><small>逐面重複</small></div></div>'
+    +'<div class="fieldrow"><label>檔案名稱(N):</label><div class="field">'+typed+'<span class="caret"></span></div><button class="winbtn primary" type="button">儲存(S)</button></div>'
+    +'</div></div></div>';
+  return "";
+}
+
+/* ---- steps ---- */
+var STEPS=[
+ {t:"開 HxD，撳「文件」→「開啟」",b:"成個示範淨係做 Dragon Ball Z II 一隻。先開 HxD 中文版，滑鼠去左上角撳「文件(F)」，再撳「開啟(O)…」。唔想用滑鼠嘅話，鍵盤撳 Ctrl+O 一樣得。",
+  note:"原檔永遠唔好直接改。開之前先複製一份備份，改壞咗有得返轉頭。",
+  keys:["Ctrl","O"],menu:"file",hex:"empty",tab:null,cur:[13,39],click:true,st:["偏移量：—","選取：—"]},
+ {t:"揀自己 dump 嘅檔案",b:"喺開啟對話框揀返自己合法擁有、自行 dump 嘅 .nes 檔。呢隻 game 檔案大細應該係 524,304 bytes（16 bytes header + 512K 數據）。大細唔啱就停，唔好夾硬做落去。",
+  note:"檔案大細係第一道檢查：524,304 = 0x80010。唔啱即係版本唔同，後面所有 offset 都會錯。",
+  keys:[],type:"DragonBallZ2.nes",dialog:"open",hex:"empty",tab:null,cur:[72,72],click:true,st:["偏移量：—","選取：—"]},
+ {t:"睇 header，確認規格",b:"開咗之後睇最頭一行：4E 45 53 1A 即係「NES」標記。第 5 個 byte 係 10（16 × 16K = PRG 256K），第 6 個係 20（32 × 8K = CHR 256K），第 8 個 byte 高位係 1，即係 mapper 16。全部啱先繼續。",
+  note:"Mapper 16 係 protect 類：唔係淨係切開就得，後面要改 register 寫入，仲要加 trainer。",
+  keys:[],hex:"header",tab:"DragonBallZ2.nes",cur:[38,34],st:["偏移量：00000000","選取：1 byte"]},
+ {t:"計清楚切割位置",b:"Header 佔頭 16 bytes，所以 PRG 由 0x00010 開始、去到 0x4000F；CHR 由 0x40010 去到 0x8000F。每面碟放 32K PRG + 32K CHR，256K ÷ 32K = 8 面，啱啱好 A 到 H。切割表喺下面，逐面跟住嚟。",
+  note:"記住：PRG 同 CHR 係分開切、再逐面配對，唔係將成個檔順序斬開 8 份。",
+  keys:[],hex:"data",tab:"DragonBallZ2.nes",cur:[55,55],st:["偏移量：00040010","選取：—"],hlRow:"A"},
+ {t:"選取 Side A 嘅 PRG 區塊",b:"撳「編輯(E)」→「選取區塊(L)…」，揀十六進位，起始打 10、結束打 800F，撳確定。咁就選中咗頭 32K PRG，畫面會反白。",
+  note:"HxD 嘅結束偏移量係包埋嗰個 byte 嘅，所以 32K 係 0x10–0x800F，唔係 0x8010。",
+  keys:[],type:"10",dialog:"select",menu:"edit",hex:"select",tab:"DragonBallZ2.nes",cur:[66,80],click:true,st:["偏移量：00000010","選取：32,768 bytes"]},
+ {t:"複製去新檔，砌一面碟",b:"Ctrl+C 複製，跟住 Ctrl+N 開新檔、Ctrl+V 貼上。Side A 嘅次序係：trainer（512 bytes）放最前，跟住 Doctor Header，先至係 32K PRG，最後配返對應嘅 32K CHR（0x40010–0x4800F）。其餘 B–H 唔使 trainer，跟返切割表配對就得。",
+  note:"Trainer 同 Doctor Header 嘅內容唔可以亂打，要跟返已驗證嘅格式；呢度只係示範擺位概念。",
+  keys:["Ctrl","C","Ctrl","N","Ctrl","V"],hex:"select",tab:"未命名1",cur:[30,16],diagram:true,st:["偏移量：00000000","選取：32,768 bytes"]},
+ {t:"Protect patch：逐處搵 register 寫入",b:"呢隻 game 原本寫去 $8000–$800D 嘅 mapper register，喺博士上面要改去博士自己嘅 latch / trainer 入口。撳「搜尋(S)」→「尋找」，揀十六進位值，打 8D 08 80（即係 STA $8008）逐處搵、逐處判斷點改。",
+  note:"千祈唔好用「全部取代」：數據入面都會撞到相同 byte 組合，改錯一處就死機。呢隻 game 大約要改百幾 bytes，係成個流程最花時間嘅部分。",
+  keys:["Ctrl","F"],type:"8D 08 80",dialog:"find",menu:"search",hex:"patch",tab:"DragonBallZ2.nes",cur:[70,78],click:true,st:["偏移量：0001C016","選取：3 bytes"]},
+ {t:"另存新檔，逐面存 A–H",b:"一面砌好就「文件」→「另存新檔」，打 SideA 存低。跟住重複選取、複製、配對、儲存，逐面做 SideB、SideC……去到 SideH。檔名跟次序，唔好調亂，入碟嗰陣先唔會撈亂。",
+  note:"每存一面就對一次切割表：PRG 位置同 CHR 位置有冇配錯面。錯面嘅症狀通常係入到 game 但畫面花晒。",
+  keys:[],type:"SideB",dialog:"save",hex:"data",tab:"未命名1",cur:[76,72],click:true,st:["偏移量：00000000","選取：—"],hlRow:"B"},
+ {t:"完成檢查",b:"8 面齊晒之後逐面檢查：檔案大細合唔合理、次序啱唔啱、原檔備份仲喺唔喺度。跟住先至寫入碟、入博士試。第一次試唔得唔好即刻亂改，返去對切割表同 patch 位置，通常都係嗰兩度出事。",
+  note:"手動轉一次就知點解要自動化：切割唔難，難係 protect patch 逐處核實。呢個示範就係俾大家睇清楚成個流程有幾多步。",
+  keys:[],hex:"data",tab:"SideH",cur:[50,50],st:["偏移量：00000000","選取：—"],hlRow:"H"}
+];
+
+var cur=0,playing=false,timer=null,typeTimer=null;
+var steplist=$("steplist");
+STEPS.forEach(function(s,i){
+  var btn=document.createElement("button");btn.type="button";
+  btn.innerHTML='<span class="n">'+(i+1)+'</span><span>'+s.t+'</span>';
+  btn.addEventListener("click",function(){stop();show(i)});
+  steplist.appendChild(btn);
+});
+
+function moveCursor(x,y,click){
+  cursor.style.left="calc("+x+"% - 3px)";
+  cursor.style.top="calc("+y+"% - 2px)";
+  if(click){
+    setTimeout(function(){
+      var r=document.createElement("div");r.className="ripple";
+      r.style.left=x+"%";r.style.top=y+"%";hxd.appendChild(r);
+      setTimeout(function(){r.remove()},700);
+    },1200);
+  }
+}
+function showKeys(step){
+  var box=$("keys");box.innerHTML="";
+  if(step.keys&&step.keys.length){
+    var label=document.createElement("span");label.className="typed";label.textContent="鍵盤：";box.appendChild(label);
+    step.keys.forEach(function(k,i){
+      if(i>0&&(k==="Ctrl"||step.keys[i-1]!=="Ctrl")){var p=document.createElement("span");p.className="plus";p.textContent=step.keys[i-1]==="Ctrl"?"":"→";if(p.textContent)box.appendChild(p)}
+      else if(i>0){var p2=document.createElement("span");p2.className="plus";p2.textContent="+";box.appendChild(p2)}
+      var cap=document.createElement("span");cap.className="keycap";cap.textContent=k;box.appendChild(cap);
+      setTimeout(function(){cap.classList.add("press");setTimeout(function(){cap.classList.remove("press")},450)},500+i*550);
+    });
+  }else if(step.type){
+    box.innerHTML='<span class="typed">鍵盤打：</span>';
+    step.type.split("").forEach(function(ch,i){
+      var cap=document.createElement("span");cap.className="keycap";cap.textContent=ch===" "?"␣":ch;box.appendChild(cap);
+      setTimeout(function(){cap.classList.add("press");setTimeout(function(){cap.classList.remove("press")},300)},400+i*180);
+    });
+  }else{
+    box.innerHTML='<span class="typed">呢一步用滑鼠就得，唔使打字。</span>';
+  }
+}
+function show(i){
+  cur=Math.max(0,Math.min(STEPS.length-1,i));
+  var s=STEPS[cur];
+  $("stepno").textContent="第 "+(cur+1)+" / "+STEPS.length+" 步";
+  $("steptitle").textContent=s.t;
+  $("stepbody").textContent=s.b;
+  $("stepnote").textContent=s.note;
+  $("diagram").className="diagram"+(s.diagram?" show":"");
+  $("bar").style.width=((cur+1)/STEPS.length*100)+"%";
+  Array.prototype.forEach.call(steplist.children,function(btn,j){
+    btn.className=j===cur?"on":(j<cur?"done":"");
+  });
+  /* HxD state */
+  $("wintitle").textContent=s.tab?("HxD - ["+s.tab+"]"):"HxD";
+  $("tabs").innerHTML=s.tab?('<span>'+s.tab+'</span>'):'<span class="dim">（未開啟檔案）</span>';
+  Array.prototype.forEach.call($("menubar").children,function(m){
+    m.className=(s.menu&&m.getAttribute("data-menu")===s.menu)?"on":"";
+  });
+  renderHex(s.hex);
+  $("st-offset").textContent=s.st[0];$("st-sel").textContent=s.st[1];
+  SIDES.forEach(function(x){$("row-"+x).className=(s.hlRow===x)?"hlrow":""});
+  /* overlay with typing */
+  clearInterval(typeTimer);
+  if(s.dialog){
+    var full=s.type||"",n=0;
+    overlay.innerHTML=dialogHTML(s.dialog,"");
+    typeTimer=setInterval(function(){
+      n++;overlay.innerHTML=dialogHTML(s.dialog,full.slice(0,n));
+      if(n>=full.length)clearInterval(typeTimer);
+    },130);
+  }else if(s.menu){
+    overlay.innerHTML=menuHTML(s.menu);
+  }else overlay.innerHTML="";
+  showKeys(s);
+  moveCursor(s.cur[0],s.cur[1],s.click);
+  $("prev").disabled=cur===0;
+  $("next").textContent=cur===STEPS.length-1?"↺ 由頭睇":"下一步 ▶";
+}
+function stop(){playing=false;clearTimeout(timer);$("play").textContent="▶ 播放"}
+function tick(){
+  if(!playing)return;
+  if(cur>=STEPS.length-1){stop();return}
+  show(cur+1);
+  timer=setTimeout(tick,5200);
+}
+$("play").addEventListener("click",function(){
+  if(playing){stop();return}
+  if(cur>=STEPS.length-1)show(0);
+  playing=true;$("play").textContent="⏸ 暫停";
+  timer=setTimeout(tick,5200);
+});
+$("prev").addEventListener("click",function(){stop();show(cur-1)});
+$("next").addEventListener("click",function(){stop();show(cur>=STEPS.length-1?0:cur+1)});
+document.addEventListener("keydown",function(e){
+  if(e.key==="ArrowRight"){stop();show(cur+1)}
+  if(e.key==="ArrowLeft"){stop();show(cur-1)}
+  if(e.key===" "&&e.target===document.body){e.preventDefault();$("play").click()}
+});
+var rz;window.addEventListener("resize",function(){clearTimeout(rz);rz=setTimeout(function(){renderHex(STEPS[cur].hex)},200)});
+show(0);
+})();
+</script>
+</body>
+</html>
