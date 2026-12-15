@@ -468,7 +468,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.6">· v2.7</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 2.8">· v2.8</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -904,10 +904,11 @@ var GDMapper23 = (function () {
     return out;
   }
 
-  /* Doctor Header file: flag 0x00 (bank-encoded, no trainer),
-     mode byte, catalogue, final byte = sides - 1. */
-  function doctorFile(modeByte, sideCount) {
-    var data = new Uint8Array([0x00, modeByte].concat(
+  /* Doctor Header file: flag 0x00 (bank-encoded, no trainer) or
+     0x40 (bank-encoded with the $7000 trainer fallback), mode
+     byte, catalogue, final byte = sides - 1. */
+  function doctorFile(modeByte, sideCount, flag) {
+    var data = new Uint8Array([flag || 0x00, modeByte].concat(
       ascii(CATALOGUE), [0x00, sideCount - 1]));
     return fileBlocks("GAMECARD", 0x4FFF, 0x00, data);
   }
@@ -964,6 +965,38 @@ var GDMapper23 = (function () {
       0x8D, 0xFF, 0x42,                         /* STA $42FF */
       0x68, 0x28, 0x60                          /* PLA / PLP / RTS */
     ];
+  }
+
+  /* v2.8 trainer fallback (512 B at $7000), used only when the
+     fixed bank has no $FF run large enough for the trainerless
+     stubs and reachable code provably does not write
+     $7000-$71FF.  This is the historical masters' route for
+     such games (live trainer at $7000; Getsufuu Maden and
+     Jarinko Chie both shipped that way).  Jump-table
+     convention: $7000 JMP PRG-pair stub, $7003 JMP boot -- the
+     BIOS/loader entry check keys on the JMP at $7003, so boot
+     code must not sit directly there.  Boot maps the fixed
+     windows, sets $4411 |= $C0 and RTSs back to the BIOS; the
+     reset vector is left unchanged.  PRG stub at $7030,
+     mirroring stub at $7050 when mirroring is dynamic. */
+  function buildTrainer23(prgBanks, shape, needMirror) {
+    var t = new Uint8Array(512);
+    function put(addr, bytes) { t.set(bytes, addr - 0x7000); }
+    put(0x7000, [0x4C, 0x30, 0x70]);           /* JMP $7030 (PRG pair) */
+    put(0x7003, [0x4C, 0x10, 0x70]);           /* JMP $7010 (boot) */
+    put(0x7010, [
+      0xA9, ((prgBanks - 2) << 2) & 0xFF,      /* LDA #(fixed-1)<<2 */
+      0x8D, 0x00, 0xC0,                        /* STA $C000 */
+      0xA9, ((prgBanks - 1) << 2) & 0xFF,      /* LDA #fixed<<2 */
+      0x8D, 0x00, 0xE0,                        /* STA $E000 */
+      0xAD, 0x11, 0x44,                        /* LDA $4411 */
+      0x09, 0xC0,                              /* ORA #$C0 */
+      0x8D, 0x11, 0x44,                        /* STA $4411 */
+      0x60                                     /* RTS to BIOS */
+    ]);
+    put(0x7030, prgStub(shape));
+    if (needMirror) put(0x7050, mirroringStub());
+    return t;
   }
 
   /* ---------- main entry ---------- */
@@ -1279,17 +1312,54 @@ var GDMapper23 = (function () {
         placedStubs = layout(usedRun, align);
       }
     });
+    var useTrainer = false;
     if (!placedStubs) {
       var need = stubs.reduce(function (s, x) { return s + x.code.length; }, 0);
       var best = runs.reduce(function (m, r) {
         return Math.max(m, r.end - r.start);
       }, 0);
-      return refuse("no-free-space",
-        "stubs need " + need + " bytes, largest $FF run in fixed bank is " +
-        best + " bytes");
+      /* v2.8 fallback: live $7000 trainer (flag 0x40), only
+         when reachable fixed-bank code does not use WRAM at
+         all (both proven fallback games have usesWram=false;
+         a WRAM-clearing game would wipe the live trainer).
+         Also refuse a provable
+         indirect pointer into WRAM ($60xx-$7Fxx; a clear loop
+         increments the pointer into the trainer area).
+         Switchable-bank
+         and unprovable indirect writes remain a residual risk,
+         which is why this path is protect-class and needs a
+         hardware test per game shape. */
+      var indirect7000 = false;
+      pcs.forEach(function (p) {
+        var d = analysis.decode(p);
+        if (d.op !== 0xA9 || d.imm < 0x60 || d.imm > 0x7F) return;
+        var d2 = analysis.decode(p + 2);
+        if (d2.op !== 0x85) return;
+        for (var q = p + 4; q < Math.min(p + 36, 0xFFFE); q++) {
+          var dq = analysis.decode(q);
+          if ((dq.op === 0x91 || dq.op === 0x81) &&
+              (dq.imm === d2.imm || dq.imm === d2.imm - 1)) {
+            indirect7000 = true;
+          }
+        }
+      });
+      if (wramUse || wramClear7000 || indirect7000) {
+        return refuse("no-free-space",
+          "stubs need " + need + " bytes, largest $FF run in fixed bank is " +
+          best + " bytes, and reachable code uses WRAM so the " +
+          "trainer fallback is unsafe");
+      }
+      useTrainer = true;
+      placedStubs = [];
+      usedRun = { start: 0x7000, end: 0x7200 };
     }
     var stubAddr = {};
     placedStubs.forEach(function (s) { stubAddr[s.name] = s.addr; });
+    if (useTrainer) {
+      stubAddr.boot = 0x7010;
+      stubAddr.prg = 0x7000;
+      if (needMirrorStub) stubAddr.mirroring = 0x7050;
+    }
 
     /* --- Apply patches to a copy of PRG --- */
     var patched = new Uint8Array(prg);
@@ -1319,7 +1389,9 @@ var GDMapper23 = (function () {
       }
     });
     placedStubs.forEach(function (s) { patch(s.addr, s.code, "stub-" + s.name); });
-    patch(0xFFFC, [stubAddr.boot & 0xFF, stubAddr.boot >> 8], "reset-vector");
+    if (!useTrainer) {
+      patch(0xFFFC, [stubAddr.boot & 0xFF, stubAddr.boot >> 8], "reset-vector");
+    }
 
     /* --- Container: PRG chunks then CHR chunks, two per side --- */
     function chunks(data) {
@@ -1341,8 +1413,16 @@ var GDMapper23 = (function () {
         fileBlocks("GAMECARD", 0x0000, 1 + idx * 8, data));
     });
     var sides = sideFiles.map(function (files, idx) {
-      var withDoctor = idx === 0
-        ? [doctorFile(mode, sideFiles.length)].concat(files) : files;
+      var withDoctor = files;
+      if (idx === 0) {
+        withDoctor = [doctorFile(mode, sideFiles.length,
+          useTrainer ? 0x40 : 0x00)].concat(files);
+        if (useTrainer) {
+          withDoctor = [fileBlocks("GAMECARD", 0x7000, 0x00,
+            buildTrainer23(prgBanks, shape, needMirrorStub))]
+            .concat(withDoctor);
+        }
+      }
       return buildSide(idx, withDoctor);
     });
 
@@ -1352,12 +1432,17 @@ var GDMapper23 = (function () {
     }
     warnings.push("PRG stub preserves X/Y; original pair routine " +
       "increments the pair register");
+    if (useTrainer) {
+      warnings.push("no fixed-bank stub space: live trainer at $7000 " +
+        "(flag 40) used instead; needs hardware confirmation");
+    }
     return {
       sides: sides,
       meta: {
         mapper: 23,
         confidence: "protect",
-        flag: "00",
+        flag: useTrainer ? "40" : "00",
+        trainer: useTrainer,
         mode: hex2(mode),
         catalogue: CATALOGUE,
         prgKB: prgKB,
@@ -1382,9 +1467,11 @@ var GDMapper23 = (function () {
         wram: {
           usesWram: wramUse,
           clears7000: wramClear7000,
-          trainerSafe: false,
-          note: "trainerless by design; WRAM use/clear cannot " +
-                "wipe the fixed-bank stubs"
+          trainerSafe: useTrainer,
+          note: useTrainer
+            ? "trainer fallback: reachable code does not use WRAM"
+            : "trainerless by design; WRAM use/clear cannot " +
+              "wipe the fixed-bank stubs"
         },
         patches: patches,
         warnings: warnings
@@ -1401,7 +1488,6 @@ if (typeof module !== "undefined" && module.exports) {
 if (typeof window !== "undefined") {
   window.convertMapper23 = GDMapper23.convertMapper23;
 }
-
 
 /* ===== Mapper 25 protect conversion (proven prototype, generalized) ===== */
 /* gdconv-mapper25.js — Mapper 25 (VRC4b) protect conversion for gdconv.
@@ -2423,7 +2509,16 @@ if (typeof module !== "undefined" && module.exports)
      $7016 (STA $6200).  All stubs preserve A and flags.
      Parameterised only in the init fixed-bank latch values, so
      the 256 KB shape is byte-identical to the proven prototype. */
-  function buildTrainer(prgBanks16) {
+  /* v2.8 extended trainer additions (only emitted when
+     extended is true; the baseline trainer bytes are then
+     unchanged, so baseline conversions stay byte-identical):
+     STX/STY PRG/mirroring/IRQ stubs, IRQ lo/hi/enable
+     shadowing at $71F0-$71F2 (device counter loaded only on
+     enable; lo/hi writes only update the shadows), and a generic
+     register dispatch (Y = register 0-12, A = value) for
+     STA $8000,Y dispatch routines.  All stubs preserve
+     A/X/Y and flags. */
+  function buildTrainer(prgBanks16, extended) {
     var t = new Uint8Array(512);
     function put(addr, bytes) { t.set(bytes, addr - 0x7000); }
     function jmp(addr) { return [0x4C, addr & 0xFF, addr >> 8]; }
@@ -2454,7 +2549,7 @@ if (typeof module !== "undefined" && module.exports)
       0x8D, 0x00, 0xA0,                  /* STA $A000 */
       0x68, 0x28, 0x60                   /* PLA / PLP / RTS */
     ]);
-    emit("mirror", [
+    var mirrorBody = [
       0x08, 0x48,                        /* PHP / PHA */
       0xC9, 0x02,                        /* CMP #$02 */
       0x90, 0x14,                        /* BCC vh */
@@ -2469,20 +2564,77 @@ if (typeof module !== "undefined" && module.exports)
       0xEA, 0xEA,                        /* NOP NOP (mode bits 0) */
       0x8D, 0xFF, 0x42,                  /* STA $42FF */
       0x68, 0x28, 0x60
-    ]);
+    ];
+    emit("mirror", mirrorBody);
     emit("irqhi", [
       0x08, 0x48,                        /* PHP / PHA */
       0x09, 0x80,                        /* ORA #$80 (don't reset counter) */
       0x8D, 0x0C, 0x44,                  /* STA $440C */
       0x68, 0x28, 0x60
     ]);
+    if (extended) {
+      var prgBody = [
+        0x08, 0x48, 0x0A, 0x0A, 0x0A, 0x8D, 0x00, 0x80,
+        0x09, 0x04, 0x8D, 0x00, 0xA0, 0x68, 0x28, 0x60
+      ];
+      emit("prgX", [0x08, 0x48, 0x8A].concat(prgBody.slice(2)));
+      emit("prgY", [0x08, 0x48, 0x98].concat(prgBody.slice(2)));
+      emit("mirrorX", [0x08, 0x48, 0x8A].concat(mirrorBody.slice(2)));
+      emit("mirrorY", [0x08, 0x48, 0x98].concat(mirrorBody.slice(2)));
+      emit("irqLo", [0x08, 0x8D, 0xF0, 0x71, 0x28, 0x60]);
+      emit("irqLoX", [0x08, 0x48, 0x8A, 0x8D, 0xF0, 0x71, 0x68, 0x28, 0x60]);
+      emit("irqLoY", [0x08, 0x48, 0x98, 0x8D, 0xF0, 0x71, 0x68, 0x28, 0x60]);
+      var irqHiBody = [
+        0x08, 0x8D, 0xF1, 0x71, 0x28, 0x60  /* PHP / STA $71F1 / PLP / RTS */
+      ];
+      emit("irqHiExt", irqHiBody);
+      emit("irqHiX", [0x08, 0x48, 0x8A].concat(irqHiBody.slice(2)));
+      emit("irqHiY", [0x08, 0x48, 0x98].concat(irqHiBody.slice(2)));
+      var irqEnableBody = [
+        0x08, 0x48,                    /* PHP / PHA */
+        0x29, 0x01,                    /* AND #$01 */
+        0x8D, 0xF2, 0x71,              /* STA $71F2 (shadow enable) */
+        0xF0, 0x11,                    /* BEQ disable */
+        0xAD, 0xF0, 0x71,              /* LDA $71F0 */
+        0x8D, 0x0D, 0x44,              /* STA $440D (load counter lo) */
+        0xAD, 0xF1, 0x71,              /* LDA $71F1 */
+        0x09, 0x80,                    /* ORA #$80 */
+        0x8D, 0x0C, 0x44,              /* STA $440C (load counter hi) */
+        0x4C, 0x00, 0x00,              /* JMP done (patched below) */
+        0xA9, 0x00,                    /* disable: LDA #$00 */
+        0x8D, 0x0C, 0x44,              /* STA $440C */
+        0x68, 0x28, 0x60               /* done: PLA / PLP / RTS */
+      ];
+      var doneAddr = pos + irqEnableBody.length - 3;
+      irqEnableBody[24] = doneAddr & 0xFF;
+      irqEnableBody[25] = doneAddr >> 8;
+      emit("irqEnable", irqEnableBody);
+      function jmpTo(addr) { return [0x28, 0x4C, addr & 0xFF, addr >> 8]; }
+      emit("dispatch", [
+        0x08,                          /* PHP */
+        0xC0, 0x08, 0xB0, 0x05,        /* CPY #8 / BCS notChr */
+        0x99, 0x00, 0x44,              /* STA $4400,Y (CHR) */
+        0x28, 0x60,                    /* PLP / RTS */
+        0xC0, 0x09, 0xD0, 0x04         /* notChr: CPY #9 / BNE n9 */
+      ].concat(jmpTo(code.mirror), [
+        0xC0, 0x08, 0xD0, 0x04         /* n9: CPY #8 / BNE n8 */
+      ], jmpTo(code.prg), [
+        0xC0, 0x0A, 0xD0, 0x04         /* n8: CPY #10 / BNE nA */
+      ], jmpTo(code.irqEnable), [
+        0xC0, 0x0B, 0xD0, 0x04         /* nA: CPY #11 / BNE nB */
+      ], jmpTo(code.irqLo), [
+        0xC0, 0x0C, 0xD0, 0x04         /* nB: CPY #12 / BNE nC */
+      ], jmpTo(code.irqHiExt), [
+        0x28, 0x60                     /* nC: PLP / RTS (pins / unknown) */
+      ]));
+    }
     put(0x7000, [0x6C, 0xFC, 0xFF]);     /* JMP ($FFFC) */
     put(0x7003, jmp(code.init));
     put(0x7006, jmp(code.prg));
     put(0x7009, jmp(code.mirror));
     put(0x700C, jmp(code.irqhi));
     put(0x700F, jmp(code.eeload));
-    return t;
+    return { bytes: t, code: code };
   }
 
   /* ---------------- container ---------------- */
@@ -2516,7 +2668,29 @@ if (typeof module !== "undefined" && module.exports)
   }
 
   /* ---------------- main conversion ---------------- */
+  /* Baseline-first: the proven conversion runs first and its
+     output is returned unchanged whenever it succeeds (so
+     DBZ2-class output stays byte-identical to gdconv v2.7).
+     Only on a baseline refusal does the v2.8 extended
+     recogniser run: STX/STY register writes, indexed CHR
+     loops and STA $8000,Y dispatch, split $6009-$600C
+     register block, narrowed WRAM rule, IRQ shadowing,
+     board-verification neutralisation and the Bandai EEPROM
+     library shape.  Extended output is emulator-proven only
+     and needs a hardware test. */
   function convertMapper16(prgIn, chrIn, headerInfo) {
+    var base = convertMapper16Mode(prgIn, chrIn, headerInfo, false);
+    if (!base.refuse) return base;
+    var ext = convertMapper16Mode(prgIn, chrIn, headerInfo, true);
+    if (!ext.refuse) {
+      ext.meta.extended = true;
+      ext.meta.baselineRefusal = base.refuse;
+      return ext;
+    }
+    ext.baselineRefusal = base.refuse;
+    return ext;
+  }
+  function convertMapper16Mode(prgIn, chrIn, headerInfo, extended) {
     var prgOrig = toBytes(prgIn), chrOrig = toBytes(chrIn);
     var info = headerInfo || {};
     if (!prgOrig || !chrOrig) return refuse("bad-input", "prg/chr must be byte arrays");
@@ -2566,6 +2740,7 @@ if (typeof module !== "undefined" && module.exports)
     }
 
     var prg = new Uint8Array(prgOrig);    /* patched copy */
+    var trainer = buildTrainer(NB, extended);
 
     function offsetOf(bank, cpu) {
       return cpu < 0xC000 ? bank * 16384 + (cpu - 0x8000)
@@ -2755,6 +2930,18 @@ if (typeof module !== "undefined" && module.exports)
          "operand" points into ROM. */
       if (i >= 3 && [0x8D, 0x8E, 0x8C].indexOf(prgOrig[i - 3]) >= 0 &&
           (prgOrig[i - 2] | (prgOrig[i - 1] << 8)) < 0x8000) return true;
+      if (extended) {
+        /* STA zp immediately before (A unchanged; the split
+           register routines are STA $9x / STA $6009-$600C), or
+           a register store immediately before (unrolled
+           STY $8000-$8007 sequences). */
+        if (i >= 2 && prgOrig[i - 2] === 0x85) return true;
+        if (i >= 3 && [0x8D, 0x8E, 0x8C].indexOf(prgOrig[i - 3]) >= 0) {
+          var pa = prgOrig[i - 2] | (prgOrig[i - 1] << 8);
+          if ((pa >= 0x8000 && pa <= 0x800D) ||
+              (pa >= 0x6009 && pa <= 0x600C)) return true;
+        }
+      }
       return false;
     }
     function chrLoopContext(i) {
@@ -2766,10 +2953,32 @@ if (typeof module !== "undefined" && module.exports)
       return false;
     }
 
+    function chrLoopContextX(i, baseReg) {
+      /* LDX #n (baseReg+n <= 7) ... STA $8000+baseReg,X / DEX
+         (bounded X, SD Gundam shape). */
+      if (prgOrig[i + 3] !== 0xCA) return false;
+      for (var k = Math.max(0, i - 10); k + 1 < i; k++) {
+        if (prgOrig[k] === 0xA2 && baseReg + prgOrig[k + 1] <= 7) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function dispatchContext(i) {
+      /* STA $8000,Y / STA $00xx,Y / RTS (generic register
+         dispatch, Famicom Jump shape; the zp shadow store is
+         kept, only the register store becomes JSR dispatch). */
+      return i + 6 < prgOrig.length &&
+        prgOrig[i + 3] === 0x99 && prgOrig[i + 5] === 0x00 &&
+        prgOrig[i + 6] === 0x60;
+    }
+
     /* ---- candidate scan ---- */
     var counts = { chrIndexed: 0, chrAbs: 0, prg: 0, mirrorConstSingle: 0,
       mirrorConstVertical: 0, mirrorVariable: 0, irqEnableBit: 0,
-      irqDisable: 0, irqLo: 0, irqHi: 0, eepromPinBit: 0 };
+      irqDisable: 0, irqLo: 0, irqHi: 0, eepromPinBit: 0,
+      stxy: 0, chrIndexedX: 0, dispatch: 0, split: 0, irqShadow: 0,
+      verifyNeutralised: 0, eepromLibrary: 0 };
     var sites = [];                       /* {off, reg} patched STA sites */
     var fcgEvidence = 0, lzEvidence = 0;
     var i, op, addr;
@@ -2781,9 +2990,22 @@ if (typeof module !== "undefined" && module.exports)
       var reachable = !!seenOffset[i];
       var strong = strongContext(i);
 
-      /* FCG registers $6000-$600D */
+      /* Extended write forms (v2.8, refusal path only). */
+      var isStaAbs = op === 0x8D && addr >= 0x8000 && addr <= 0x800D;
+      var isStxyAbs = extended && (op === 0x8E || op === 0x8C) &&
+        addr >= 0x8000 && addr <= 0x800D;
+      var isSplitAbs = extended &&
+        (op === 0x8D || op === 0x8E || op === 0x8C) &&
+        addr >= 0x6009 && addr <= 0x600C;
+      var isStaChrY = op === 0x99 && addr === 0x8000;
+      var isStaChrX = extended && op === 0x9D &&
+        addr >= 0x8000 && addr <= 0x8007;
+
+      /* FCG registers $6000-$600D (extended: $6009-$600C are
+         the split mirroring/IRQ block, not FCG evidence;
+         $6000-$6008 and $600D still are). */
       if ((op === 0x8D || op === 0x8E || op === 0x8C) &&
-          addr >= 0x6000 && addr <= 0x600D) {
+          addr >= 0x6000 && addr <= 0x600D && !isSplitAbs) {
         if (reachable || strong) fcgEvidence++;
         continue;
       }
@@ -2791,11 +3013,15 @@ if (typeof module !== "undefined" && module.exports)
         if (reachable || strong) fcgEvidence++;
         continue;
       }
-      /* WRAM / trainer area */
-      if ((op === 0x8D || op === 0x8E || op === 0x8C ||
+      /* WRAM / trainer area.  Extended narrows the reachable
+         rule to the trainer area $7000-$71FF and the EEPROM
+         save cell $6200 (device WRAM exists for the rest). */
+      if (!isSplitAbs &&
+          (op === 0x8D || op === 0x8E || op === 0x8C ||
            op === 0x0E || op === 0x2E || op === 0x4E || op === 0x6E ||
            op === 0xCE || op === 0xEE) && addr >= 0x6000 && addr <= 0x7FFF) {
-        if (reachable) {
+        if (reachable && (!extended ||
+            (addr >= 0x7000 && addr <= 0x71FF) || addr === 0x6200)) {
           return refuse("wram-conflict",
             "reachable store to WRAM $" + hex4(addr) + " at PRG offset $" +
             i.toString(16) + "; trainer at $7000 would be overwritten");
@@ -2810,7 +3036,9 @@ if (typeof module !== "undefined" && module.exports)
       }
       if ((op === 0x9D || op === 0x99 || op === 0x9E || op === 0x9C) &&
           addr >= 0x5F01 && addr <= 0x7FFF) {
-        if (reachable) {
+        if (reachable && (!extended ||
+            (addr >= 0x6F01 && addr <= 0x71FF) ||
+            (addr >= 0x6101 && addr <= 0x6200))) {
           return refuse("wram-conflict",
             "reachable indexed store based at $" + hex4(addr) +
             " can reach WRAM/trainer area");
@@ -2818,33 +3046,46 @@ if (typeof module !== "undefined" && module.exports)
         continue;
       }
 
-      /* LZ93D50 registers */
-      var isStaAbs = op === 0x8D && addr >= 0x8000 && addr <= 0x800D;
-      var isStaChrY = op === 0x99 && addr === 0x8000;
+      /* LZ93D50 registers.  Extended: RMW/illegal/indexed
+         forms refuse only when reachable (strong-context-only
+         candidates are data false positives); STX/STY and the
+         bounded indexed CHR forms are supported sites. */
       var ambiguousForm =
         ((op === 0x8E || op === 0x8C || op === 0x0E || op === 0x2E ||
           op === 0x4E || op === 0x6E || op === 0xCE || op === 0xEE) &&
-         addr >= 0x8000 && addr <= 0x800D) ||              /* STX/STY/RMW */
+         addr >= 0x8000 && addr <= 0x800D && !isStxyAbs) ||
         ((op === 0x9D || op === 0x99 || op === 0x9E || op === 0x9C ||
           op === 0x1E || op === 0x3E || op === 0x5E || op === 0x7E ||
           op === 0xDE || op === 0xFE) &&
-         addr >= 0x7F01 && addr <= 0x800D && !isStaChrY);  /* indexed */
+         addr >= 0x7F01 && addr <= 0x800D && !isStaChrY && !isStaChrX);
       if (ambiguousForm) {
-        if (reachable || strong) {
+        if (reachable || (strong && !extended)) {
           return refuse("ambiguous-write",
             "unrecognised register-write form opcode $" + hex2(op) +
             " to $" + hex4(addr) + " at PRG offset $" + i.toString(16));
         }
         continue;
       }
-      if (!isStaAbs && !isStaChrY) continue;
+      if (!isStaAbs && !isStxyAbs && !isSplitAbs &&
+          !isStaChrY && !isStaChrX) continue;
       if (!reachable && !strong) continue;   /* data false positive */
-      if (isStaChrY && !chrLoopContext(i)) {
+      var isDispatch = extended && isStaChrY && dispatchContext(i);
+      if (isStaChrY && !isDispatch && !chrLoopContext(i)) {
         return refuse("ambiguous-write",
           "STA $8000,Y without a bounded Y loop at PRG offset $" +
           i.toString(16));
       }
-      sites.push({ off: i, reg: addr - 0x8000, indexedY: isStaChrY });
+      if (isStaChrX && !chrLoopContextX(i, addr - 0x8000)) {
+        return refuse("ambiguous-write",
+          "STA $" + hex4(addr) + ",X without a bounded X loop at PRG " +
+          "offset $" + i.toString(16));
+      }
+      sites.push({
+        off: i, op: op,
+        reg: isSplitAbs ? addr - 0x6000 : addr - 0x8000,
+        indexedY: isStaChrY, indexedX: isStaChrX,
+        dispatch: isDispatch, split: isSplitAbs
+      });
       lzEvidence++;
     }
     if (fcgEvidence && lzEvidence) {
@@ -2873,8 +3114,10 @@ if (typeof module !== "undefined" && module.exports)
        that zp nearby in reachable code. */
     for (i = 0; i + 3 < prgOrig.length; i++) {
       if (!seenOffset[i]) continue;
-      if (prgOrig[i] !== 0xA9 || prgOrig[i + 1] < 0x60 || prgOrig[i + 1] > 0x7F ||
-          prgOrig[i + 2] !== 0x85) continue;
+      if (prgOrig[i] !== 0xA9 || prgOrig[i + 2] !== 0x85) continue;
+      if (extended) {
+        if ([0x62, 0x70, 0x71].indexOf(prgOrig[i + 1]) < 0) continue;
+      } else if (prgOrig[i + 1] < 0x60 || prgOrig[i + 1] > 0x7F) continue;
       var zp = prgOrig[i + 3];
       for (var k2 = i + 4; k2 < Math.min(prgOrig.length - 1, i + 32); k2++) {
         if ((prgOrig[k2] === 0x91 || prgOrig[k2] === 0x81) &&
@@ -2885,14 +3128,58 @@ if (typeof module !== "undefined" && module.exports)
       }
     }
 
+    /* ---- board-verification neutralisation (extended) ----
+       STY $8008 / LDA $8000 / CMP table,Y / BEQ ok /
+       JMP trap / RTS, with trap a self-JMP three bytes before
+       the entry and a JSR caller in the fixed bank: the board
+       readback cannot match on the device, so the entry is
+       neutralised with RTS exactly as the historical
+       conversion did (Famicom Jump shape). */
+    if (extended) {
+      var fixedBase = LAST * 16384;
+      for (i = fixedBase; i + 15 <= fixedBase + 16384; i++) {
+        if (prgOrig[i] !== 0x8C || prgOrig[i + 1] !== 0x08 ||
+            prgOrig[i + 2] !== 0x80 || prgOrig[i + 3] !== 0xAD ||
+            prgOrig[i + 4] !== 0x00 || prgOrig[i + 5] !== 0x80 ||
+            prgOrig[i + 6] !== 0xD9 || prgOrig[i + 9] !== 0xF0 ||
+            prgOrig[i + 10] !== 0x03 || prgOrig[i + 11] !== 0x4C ||
+            prgOrig[i + 14] !== 0x60) continue;
+        var entryCpu = 0xC000 + (i - fixedBase);
+        var trapCpu = entryCpu - 3;
+        if ((prgOrig[i + 12] | (prgOrig[i + 13] << 8)) !== trapCpu) continue;
+        if (prgOrig[i - 3] !== 0x4C ||
+            (prgOrig[i - 2] | (prgOrig[i - 1] << 8)) !== trapCpu) continue;
+        var hasCaller = false;
+        for (var ci = fixedBase; ci + 2 < fixedBase + 16384; ci++) {
+          if (prgOrig[ci] === 0x20 &&
+              (prgOrig[ci + 1] | (prgOrig[ci + 2] << 8)) === entryCpu) {
+            hasCaller = true; break;
+          }
+        }
+        if (!hasCaller) continue;
+        prg[i] = 0x60;                    /* RTS */
+        sites = sites.filter(function (s) { return s.off !== i; });
+        counts.verifyNeutralised++;
+      }
+    }
+
     /* ---- patch register sites ---- */
     function jsrBytes(target) { return [0x20, target & 0xFF, target >> 8]; }
     for (var si = 0; si < sites.length; si++) {
       var s = sites[si], o = s.off;
-      var prevImm = o >= 2 && prgOrig[o - 2] === 0xA9 ? prgOrig[o - 1] : null;
-      if (s.indexedY) {                   /* STA $8000,Y -> $4400,Y */
+      var immOp = s.op === 0x8E ? 0xA2 : s.op === 0x8C ? 0xA0 : 0xA9;
+      var prevImm = o >= 2 && prgOrig[o - 2] === immOp ? prgOrig[o - 1] : null;
+      if (s.split) counts.split++;
+      if (s.op === 0x8E || s.op === 0x8C) counts.stxy++;
+      if (s.dispatch) {                   /* STA $8000,Y dispatch */
+        prg.set(jsrBytes(trainer.code.dispatch), o);
+        counts.dispatch++;
+      } else if (s.indexedY) {            /* STA $8000,Y -> $4400,Y */
         prg[o + 1] = 0x00; prg[o + 2] = 0x44;
         counts.chrIndexed++;
+      } else if (s.indexedX) {            /* STA $800n,X -> $440n,X */
+        prg[o + 1] = s.reg; prg[o + 2] = 0x44;
+        counts.chrIndexedX++;
       } else if (s.reg <= 7) {            /* CHR 1K bank */
         prg[o + 1] = s.reg; prg[o + 2] = 0x44;
         counts.chrAbs++;
@@ -2902,10 +3189,15 @@ if (typeof module !== "undefined" && module.exports)
             "constant PRG bank " + prevImm + " out of range at PRG offset $" +
             o.toString(16));
         }
-        prg.set(jsrBytes(0x7006), o);
+        prg.set(jsrBytes(s.op === 0x8E ? trainer.code.prgX :
+                         s.op === 0x8C ? trainer.code.prgY : 0x7006), o);
         counts.prg++;
       } else if (s.reg === 9) {           /* mirroring */
-        if (prevImm === 2 || prevImm === 3) {
+        if (s.op === 0x8E || s.op === 0x8C) {
+          prg.set(jsrBytes(s.op === 0x8E ? trainer.code.mirrorX :
+                           trainer.code.mirrorY), o);
+          counts.mirrorVariable++;
+        } else if (prevImm === 2 || prevImm === 3) {
           if (prevImm === 3) prg[o - 1] = 0x10; /* bit4 = single-screen 1 */
           prg[o + 1] = 0xFE; prg[o + 2] = 0x42;
           counts.mirrorConstSingle++;
@@ -2921,35 +3213,59 @@ if (typeof module !== "undefined" && module.exports)
           counts.mirrorVariable++;
         }
       } else if (s.reg === 0x0A) {        /* IRQ enable/disable */
-        var val = prevImm, intervening = false;
-        if (val === null && o >= 5 && prgOrig[o - 5] === 0xA9 &&
-            prgOrig[o - 3] === 0x8D) {
-          /* LDA #imm / STA abs / STA $800A: A is still the
-             immediate.  The prototype's reset-path site has
-             LDA #$00 / STA $2000 here and is neutralised with BIT
-             (writing 0 to $440C there resets the device counter
-             and shifts IRQ phase). */
-          val = prgOrig[o - 4];
-          intervening = true;
-        }
-        if (val === null) {
-          return refuse("irq-enable-unknown",
-            "STA $800A without a provable A value at PRG offset $" +
-            o.toString(16));
-        }
-        if (val !== 0 || intervening) {
-          prg[o] = 0x2C;                  /* BIT $800A: enable ignored,
-                                             counter runs once loaded */
-          counts.irqEnableBit++;
+        if (extended) {
+          if (s.op !== 0x8D) {
+            return refuse("ambiguous-write",
+              "STX/STY IRQ-enable write at PRG offset $" + o.toString(16) +
+              " is not supported");
+          }
+          prg.set(jsrBytes(trainer.code.irqEnable), o);
+          counts.irqShadow++;
         } else {
-          prg[o + 1] = 0x0C; prg[o + 2] = 0x44;   /* STA $440C: disable */
-          counts.irqDisable++;
+          var val = prevImm, intervening = false;
+          if (val === null && o >= 5 && prgOrig[o - 5] === 0xA9 &&
+              prgOrig[o - 3] === 0x8D) {
+            /* LDA #imm / STA abs / STA $800A: A is still the
+               immediate.  The prototype's reset-path site has
+               LDA #$00 / STA $2000 here and is neutralised with BIT
+               (writing 0 to $440C there resets the device counter
+               and shifts IRQ phase). */
+            val = prgOrig[o - 4];
+            intervening = true;
+          }
+          if (val === null) {
+            return refuse("irq-enable-unknown",
+              "STA $800A without a provable A value at PRG offset $" +
+              o.toString(16));
+          }
+          if (val !== 0 || intervening) {
+            prg[o] = 0x2C;                /* BIT $800A: enable ignored,
+                                             counter runs once loaded */
+            counts.irqEnableBit++;
+          } else {
+            prg[o + 1] = 0x0C; prg[o + 2] = 0x44; /* STA $440C: disable */
+            counts.irqDisable++;
+          }
         }
       } else if (s.reg === 0x0B) {        /* IRQ counter lo */
-        prg[o + 1] = 0x0D; prg[o + 2] = 0x44;
+        if (extended) {
+          prg.set(jsrBytes(s.op === 0x8E ? trainer.code.irqLoX :
+                           s.op === 0x8C ? trainer.code.irqLoY :
+                           trainer.code.irqLo), o);
+          counts.irqShadow++;
+        } else {
+          prg[o + 1] = 0x0D; prg[o + 2] = 0x44;
+        }
         counts.irqLo++;
       } else if (s.reg === 0x0C) {        /* IRQ counter hi */
-        prg.set(jsrBytes(0x700C), o);
+        if (extended) {
+          prg.set(jsrBytes(s.op === 0x8E ? trainer.code.irqHiX :
+                           s.op === 0x8C ? trainer.code.irqHiY :
+                           trainer.code.irqHiExt), o);
+          counts.irqShadow++;
+        } else {
+          prg.set(jsrBytes(0x700C), o);
+        }
         counts.irqHi++;
       } else if (s.reg === 0x0D) {        /* EEPROM pins */
         prg[o] = 0x2C;                    /* BIT $800D */
@@ -2957,13 +3273,16 @@ if (typeof module !== "undefined" && module.exports)
       }
     }
 
-    /* ---- EEPROM (prototype structure only) ---- */
+    /* ---- EEPROM (prototype structure; extended also
+       recognises the Bandai EEPROM library shape) ---- */
     var warnings = [];
     var eeprom = { present: false, savePersistent: false, note: null };
     var pinSites = sites.filter(function (s) { return s.reg === 0x0D; });
     var dataReads = [];
     for (i = 0; i + 2 < prgOrig.length; i++) {
-      if (prgOrig[i] === 0xAD && prgOrig[i + 1] === 0x00 && prgOrig[i + 2] === 0x60 &&
+      if (prgOrig[i] === 0xAD && prgOrig[i + 1] === 0x00 &&
+          (prgOrig[i + 2] === 0x60 ||
+           (extended && prgOrig[i + 2] === 0x7F)) &&
           (seenOffset[i] || strongContext(i))) {
         dataReads.push(i);
       }
@@ -2973,7 +3292,109 @@ if (typeof module !== "undefined" && module.exports)
         pinSites.length ? "EEPROM pin writes without $6000 data reads"
                         : "$6000 data reads without EEPROM pin writes");
     }
-    if (pinSites.length) {
+    /* Bandai EEPROM library (extended): one load-byte and one
+       store-byte entry in the pin bank, each either TXA-shaped
+       (address in X) or zp-shaped (address in a zp cell),
+       sharing the address/data zp cells; ack-poll reads
+       LDA $6000/$7F00 / AND #$10 / BNE back.  Entries are
+       patched in place to a WRAM save array at $6200
+       (X preserved; save lost at power-off, as on the
+       device).  Pin writes stay BIT $800D. */
+    function tryEepromLibrary() {
+      var bank = -1, ok = true;
+      pinSites.forEach(function (s) {
+        var b = Math.floor(s.off / 16384);
+        if (b !== LAST) {
+          if (bank < 0) bank = b;
+          else if (bank !== b) ok = false;
+        }
+      });
+      if (!ok || bank < 0) return false;
+      var base = bank * 16384, end = base + 16384;
+      function jsrAt(off) {
+        if (prgOrig[off] !== 0x20) return false;
+        var t = prgOrig[off + 1] | (prgOrig[off + 2] << 8);
+        return t >= 0x8000 && t < 0xC000;
+      }
+      var loads = [], stores = [], acks = [];
+      for (var j = base; j + 40 < end; j++) {
+        /* ack poll */
+        if (prgOrig[j] === 0xAD && prgOrig[j + 1] === 0x00 &&
+            (prgOrig[j + 2] === 0x60 || prgOrig[j + 2] === 0x7F) &&
+            prgOrig[j + 3] === 0x29 && prgOrig[j + 4] === 0x10 &&
+            prgOrig[j + 5] === 0xD0 && prgOrig[j + 6] === 0xF9) {
+          acks.push(j);
+        }
+        var txa = prgOrig[j] === 0x8A;
+        var zpShape = prgOrig[j] === 0xA5;
+        if (!txa && !zpShape) continue;
+        var head = txa ? 1 : 2;           /* TXA / LDA zp */
+        var isLoad = prgOrig[j + head] === 0x09 &&
+                     prgOrig[j + head + 1] === 0x80;
+        var isStore = prgOrig[j + head] === 0x29 &&
+                      prgOrig[j + head + 1] === 0x7F;
+        if (!isLoad && !isStore) continue;
+        if (prgOrig[j + head + 2] !== 0x85) continue;
+        var aa = prgOrig[j + head + 3];
+        if (zpShape && prgOrig[j + 1] !== aa) continue;
+        var k = j + head + 4;
+        if (!jsrAt(k) || !jsrAt(k + 3) || !jsrAt(k + 6)) continue;
+        k += 9;
+        if (isLoad) {
+          /* LDY #7 / LDA #$60 / STA $800D / LDA #$E0 / STA $800D /
+             LDA $6000|$7F00 / EOR #0 / CLC / AND #$10 / BEQ +1 /
+             SEC / ROR resultZp */
+          var seq = [0xA0, 0x07, 0xA9, 0x60, 0x8D, 0x0D, 0x80,
+                     0xA9, 0xE0, 0x8D, 0x0D, 0x80, 0xAD, 0x00];
+          var match = seq.every(function (b, n) {
+            return prgOrig[k + n] === b;
+          });
+          if (!match) continue;
+          if (prgOrig[k + 14] !== 0x60 && prgOrig[k + 14] !== 0x7F) continue;
+          var tail = [0x49, 0x00, 0x18, 0x29, 0x10, 0xF0, 0x01,
+                      0x38, 0x66];
+          if (!tail.every(function (b, n) {
+                return prgOrig[k + 15 + n] === b;
+              })) continue;
+          loads.push({ off: j, txa: txa, aa: aa, rr: prgOrig[k + 24] });
+        } else {
+          if (prgOrig[k] !== 0xA5) continue;   /* LDA dataZp */
+          stores.push({ off: j, txa: txa, aa: aa, rr: prgOrig[k + 1] });
+        }
+      }
+      if (loads.length !== 1 || stores.length !== 1 || !acks.length) {
+        return false;
+      }
+      var load = loads[0], store = stores[0];
+      if (load.aa !== store.aa || load.rr !== store.rr ||
+          load.txa !== store.txa) return false;
+      if (load.txa) {
+        prg.set([0xBD, 0x00, 0x62, 0x85, load.rr, 0x60], load.off);
+        prg.set([0xA5, store.rr, 0x9D, 0x00, 0x62, 0x60], store.off);
+      } else {
+        prg.set([0xA4, load.aa, 0xB9, 0x00, 0x62, 0x85, load.rr, 0x60],
+          load.off);
+        prg.set([0xA4, store.aa, 0xA5, store.rr, 0x99, 0x00, 0x62, 0x60],
+          store.off);
+      }
+      acks.forEach(function (off) {
+        prg[off + 5] = 0xEA; prg[off + 6] = 0xEA;   /* BNE -> NOP NOP */
+      });
+      counts.eepromLibrary++;
+      eeprom = {
+        present: true,
+        savePersistent: false,
+        bank: bank,
+        library: true,
+        ackPolls: acks.length,
+        note: "存檔只會保留到熄機為止 (save lasts until power-off)"
+      };
+      warnings.push(eeprom.note);
+      return true;
+    }
+    var eepromDone = extended && pinSites.length
+      ? tryEepromLibrary() : false;
+    if (pinSites.length && !eepromDone) {
       var eeBank = -1, eeOk = true;
       pinSites.forEach(function (s) {
         var bank = Math.floor(s.off / 16384);
@@ -3171,7 +3592,7 @@ if (typeof module !== "undefined" && module.exports)
       }
       sideFiles.push(cside);
     }
-    sideFiles[0] = [filePair(0x7000, 0, buildTrainer(NB)),
+    sideFiles[0] = [filePair(0x7000, 0, trainer.bytes),
                     filePair(0x4FFF, 0, headerData)].concat(sideFiles[0]);
     var sides = sideFiles.map(function (files, idx) {
       var bytes = buildSide(idx, files);
@@ -3201,6 +3622,7 @@ if (typeof module !== "undefined" && module.exports)
         patchCounts: counts,
         eeprom: eeprom,
         nmiRenderingOffPatch: nmiPatch,
+        extended: extended,
         warnings: warnings
       }
     };
@@ -3214,8 +3636,60 @@ if (typeof module !== "undefined" && module.exports)
   root.convertMapper16 = convertMapper16;
 })(typeof self !== "undefined" ? self : this);
 
-
 /* ===== Mapper 1 protect conversion (proven prototype, generalized) ===== */
+/* v2.8 splice-ready replacement for the GDMapper1 block in
+ * gdconv/index.html (replace the whole block between the Mapper 1
+ * and Mapper 4 section banners; no other core changes needed --
+ * GD.protectConvert already calls GDMapper1.convertMapper1(prg, chr,
+ * rom) and consumes {sides, meta} / {refuse, detail, refusals}).
+ *
+ * Baseline-first: convertMapper1() first runs the exact v2.7
+ * recogniser. A baseline success is returned untouched (Snow Bros /
+ * Lolo 3 output byte-identical). Only a baseline refusal whose codes
+ * are all in {inline-serial-write, serial-switchable-bank,
+ * serial-routines, unproven-mode} is retried with the v2.8
+ * inline-serial extension below; if that also refuses, the baseline
+ * refusal is returned (detail annotated). Hard refusals
+ * (outer-bank-prg 256K+, chr-ram, wram-conflict, ambiguous-write,
+ * four-screen, submapper, ...) are never retried, so 512K SUROM /
+ * CHR-RAM games (Dragon Quest IV, Ninjara Hoi!) still refuse: the
+ * outer-bank trainer is deliberately NOT enabled.
+ *
+ * Extension scope (research improve-mapper16-1.md item 5;
+ * Jetman + Hook emulator-proven exact historical hash, needs-Benny):
+ *  - Form A generalised only as needed for Jetman/Hook: five STA to
+ *    the SAME $8000-$FFFF address separated by LSR A, either
+ *    RTS-terminated (patch head to JMP trainer entry) or
+ *    fallthrough/inline (patch head to JSR trainer entry, remaining
+ *    STA -> BIT, LSRs retained so A/flags match the original;
+ *    Jetman PRG routine + bank verification fallthrough).
+ *    Varying-address sequences (Sky Shark), Form B constant-A
+ *    sequences, Form C loop form and Form D bank-end trampolines
+ *    are NOT implemented -- they belong to the blocked
+ *    Sky Shark / DQ4 / Ninjara shapes, which therefore still refuse.
+ *  - Exactly one routine per register in the fixed bank.
+ *    Switchable-bank copies are accepted only when byte-identical
+ *    to the fixed routine, at the same bank offset, RTS-terminated,
+ *    and present in EVERY switchable bank (Hook: all 8 banks);
+ *    they are patched identically. A lone switchable routine
+ *    (Sky Shark CHR1 in bank 2) still refuses.
+ *  - Reachability: fixed-bank traversal, or (RTS form) a JSR/JMP
+ *    call site to the routine anywhere in PRG (Hook CHR routines
+ *    are called from switchable banks, not reached from vectors).
+ *    Fallthrough form must be traversal-reachable.
+ *  - Reset neutralisation, restricted: baseline INC / LDA #bit7+STA,
+ *    plus STA/STX/STY $8000-$FFFF immediately before JMP ($FFFC) or
+ *    JMP <reset vector> (Hook STA $FC20), and STX/STY with a proven
+ *    bit-7 immediate (LDX#/LDY #). Generic unknown-value stores
+ *    still refuse. Neutralised opcode becomes BIT <same address>.
+ *  - Control mode: baseline proof (PRG mode 3 + 4K CHR, or bit-7
+ *    reset), plus a BEQ-guarded zero-page shadow entry
+ *    (LDA zp / BEQ skip / JMP-or-fallthrough control; Jetman
+ *    $B5/$B6) accepted only when another control call is proven
+ *    and every LDA #imm chained into STA zp in the whole PRG is
+ *    $00 (sentinel, skipped by the BEQ), bit-7, or bits 2-4 = 111.
+ * Trainer and container are unchanged from v2.7.
+ */
 /* gdconv-mapper1.js -- Mapper 1 (MMC1) protect conversion for gdconv.
  *
  * Standalone module, no dependencies. In a browser it defines the
@@ -3693,7 +4167,7 @@ var GDMapper1 = (function () {
   }
 
   /* ---------- conversion ---------- */
-  function convertMapper1(prgIn, chrIn, headerInfo) {
+  function convertMapper1Impl(prgIn, chrIn, headerInfo, extended) {
     var prg = toBytes(prgIn), chr = toBytes(chrIn);
     var hdr = headerInfo || {};
     if (!prg || !chr) return refuse("bad-input", "prg/chr must be byte arrays");
@@ -3834,7 +4308,11 @@ var GDMapper1 = (function () {
 
     /* --- serial-routine scan ---
      * Exact pattern: STA addr, 4x(LSR A, STA addr), RTS (20 B),
-     * addr in $8000-$FFFF; register from the address range. */
+     * addr in $8000-$FFFF; register from the address range.
+     * v2.8 extension (extended only): the same same-address
+     * sequence without the RTS is a fallthrough/inline routine
+     * (19 B); switchable-bank copies are collected for the
+     * duplicated-copy check below instead of refusing outright. */
     function serialAt(off) {
       if (prg[off] !== 0x8D) return 0;
       var addr = prg[off + 1] | (prg[off + 2] << 8);
@@ -3846,26 +4324,51 @@ var GDMapper1 = (function () {
       }
       return prg[off + 19] === 0x60 ? addr : 0;
     }
+    function serialFormAt(off) {
+      /* {addr, form} or null; baseline mode is RTS-only, exactly
+       * as serialAt, so baseline results cannot change. */
+      if (prg[off] !== 0x8D) return null;
+      var addr = prg[off + 1] | (prg[off + 2] << 8);
+      if (addr < 0x8000) return null;
+      for (var k = 0; k < 4; k++) {
+        var o = off + 3 + k * 4;
+        if (prg[o] !== 0x4A || prg[o + 1] !== 0x8D ||
+            (prg[o + 2] | (prg[o + 3] << 8)) !== addr) return null;
+      }
+      if (prg[off + 19] === 0x60) return { addr: addr, form: "rts" };
+      return extended ? { addr: addr, form: "fallthrough" } : null;
+    }
     var issues = []; /* {code, detail} */
     function issue(code, detail) { issues.push({ code: code, detail: detail }); }
 
-    var routines = [[], [], [], []]; /* per register: {cpu, offset, addr} */
+    var routines = [[], [], [], []]; /* per register: {cpu, offset, addr, form} */
     var routineRanges = [];
     var i, off, addr;
     for (off = fixedStart; off + 20 <= prg.length; off++) {
-      addr = serialAt(off);
-      if (!addr) continue;
+      var sf = serialFormAt(off);
+      if (!sf) continue;
       var cpu = 0xC000 + off - fixedStart;
-      routines[(addr - 0x8000) >> 13].push({ cpu: cpu, offset: off, addr: addr });
-      routineRanges.push([cpu, cpu + 20]);
+      routines[(sf.addr - 0x8000) >> 13].push(
+        { cpu: cpu, offset: off, addr: sf.addr, form: sf.form, copies: [] });
+      routineRanges.push([cpu, cpu + (sf.form === "rts" ? 20 : 19)]);
     }
-    var switchableRoutines = 0;
+    var switchableCopies = []; /* {offset, bank, reg, form} */
     for (off = 0; off + 20 <= fixedStart; off++) {
-      if (serialAt(off)) switchableRoutines++;
+      var sc = serialFormAt(off);
+      if (sc) switchableCopies.push({ offset: off, bank: off >> 14,
+        reg: (sc.addr - 0x8000) >> 13, form: sc.form });
     }
-    if (switchableRoutines) {
+    if (!extended && switchableCopies.length) {
       issue("serial-switchable-bank",
-        switchableRoutines + " serial routine(s) in switchable banks");
+        switchableCopies.length + " serial routine(s) in switchable banks");
+    }
+    function callSiteCount(cpuTarget) {
+      var n = 0;
+      for (var o = 0; o + 3 <= prg.length; o++) {
+        if ((prg[o] === 0x20 || prg[o] === 0x4C) &&
+            (prg[o + 1] | (prg[o + 2] << 8)) === cpuTarget) n++;
+      }
+      return n;
     }
     var routineByReg = [null, null, null, null];
     var counts = routines.map(function (r) { return r.length; });
@@ -3873,14 +4376,52 @@ var GDMapper1 = (function () {
       issue("serial-routines",
         "need exactly one fixed-bank routine per register " +
         "(control/chr0/chr1/prg), found " + counts.join("/"));
+      if (extended && switchableCopies.length) {
+        issue("serial-switchable-bank",
+          switchableCopies.length +
+          " serial routine(s) in switchable banks without a " +
+          "matching fixed-bank routine set");
+      }
     } else {
       for (i = 0; i < 4; i++) {
         routineByReg[i] = routines[i][0];
-        if (!seen[routineByReg[i].cpu]) {
+        if (!seen[routineByReg[i].cpu] &&
+            !(extended && routineByReg[i].form === "rts" &&
+              callSiteCount(routineByReg[i].cpu) > 0)) {
           issue("serial-routines",
             REG_NAMES[i] + " routine at $" + hex4(routineByReg[i].cpu) +
             " not reachable from vectors");
         }
+      }
+      if (extended && switchableCopies.length) {
+        /* Duplicated-copy rule: every switchable copy must be a
+         * byte-identical RTS copy of the fixed routine at the
+         * same bank offset, present in every switchable bank. */
+        var numBanks = prg.length >> 14, badCopy = "";
+        var copyBanks = [[], [], [], []];
+        switchableCopies.forEach(function (c) {
+          var r = routineByReg[c.reg], same = c.form === "rts" &&
+            (c.offset & 0x3FFF) === (r.offset & 0x3FFF);
+          for (var b = 0; same && b < 20; b++) {
+            if (prg[c.offset + b] !== prg[r.offset + b]) same = false;
+          }
+          if (!same) {
+            badCopy = REG_NAMES[c.reg] + " copy in bank " + c.bank +
+              " is not a byte-identical duplicate of the fixed routine";
+          } else {
+            r.copies.push(c.offset);
+            copyBanks[c.reg].push(c.bank);
+          }
+        });
+        for (i = 0; i < 4 && !badCopy; i++) {
+          if (copyBanks[i].length &&
+              copyBanks[i].length !== numBanks - 1) {
+            badCopy = REG_NAMES[i] + " routine duplicated in only " +
+              copyBanks[i].length + " of " + (numBanks - 1) +
+              " switchable banks";
+          }
+        }
+        if (badCopy) issue("serial-switchable-bank", badCopy);
       }
     }
     function inRoutine(pc) {
@@ -3980,10 +4521,21 @@ var GDMapper1 = (function () {
         } else if (a >= 0x8000) {
           if (op === 0xEE) {
             resetSites.push(pc); /* INC $xFFF shift-register reset */
-          } else if (op === 0x8D) {
+          } else if (STORE_ABS[op]) {
             var pred = uniquePred(pc);
-            if (pred >= 0 && byteAt(pred) === 0xA9 && (byteAt(pred + 1) & 0x80)) {
-              resetSites.push(pc); /* LDA #$80 / STA $xFFF reset */
+            var immOp = op === 0x8D ? 0xA9 : op === 0x8E ? 0xA2 : 0xA0;
+            var bit7Imm = pred >= 0 && byteAt(pred) === immOp &&
+              (byteAt(pred + 1) & 0x80);
+            /* v2.8: STA/STX/STY immediately before a reset jump
+             * (JMP ($FFFC) or JMP <reset vector>) is the shift-
+             * register reset on the way out (Hook STA $FC20). */
+            var resetJump = extended && pc + 6 <= 0x10000 &&
+              seen[pc + 3] &&
+              ((byteAt(pc + 3) === 0x6C && wordAt(pc + 4) === 0xFFFC) ||
+               (byteAt(pc + 3) === 0x4C && wordAt(pc + 4) === resetVec));
+            if ((op === 0x8D && bit7Imm) ||
+                (extended && bit7Imm) || resetJump) {
+              resetSites.push(pc); /* shift-register reset -> BIT */
             } else {
               issue("inline-serial-write",
                 "direct write to $" + hex4(a) + " at $" + hex4(pc));
@@ -4015,11 +4567,57 @@ var GDMapper1 = (function () {
      * CHR (bits 2-4 = 111) or be a bit-7 reset. The trainer
      * honours the other modes; they are refused as unproven. */
     var controlWrites = [];
-    function checkControl(site, known) {
+    var provenControl = false, pendingShadow = [], controlShadow = [];
+    function shadowValuesOk(zp, guarded) {
+      /* Every LDA #imm chained through STA zp stores into zp in
+       * the whole PRG must be $00 (only when a BEQ guard skips
+       * the zero sentinel), bit-7, or PRG mode 3 + 4K CHR. */
+      var found = 0;
+      for (var o = 0; o + 4 <= prg.length; o++) {
+        if (prg[o] !== 0xA9) continue;
+        var q = o + 2, hit = false;
+        while (q + 2 <= prg.length && prg[q] === 0x85) {
+          if (prg[q + 1] === zp) hit = true;
+          q += 2;
+        }
+        if (!hit) continue;
+        var imm = prg[o + 1];
+        if (imm === 0) { if (!guarded) return false; }
+        else if (imm & 0x80) { found++; }
+        else if ((imm & 0x1C) === 0x1C) { found++; }
+        else return false;
+      }
+      return found > 0;
+    }
+    function shadowEntryAt(site) {
+      /* LDA zp / BEQ skip immediately before site (a JMP to the
+       * control routine, or the routine head itself). */
+      if (!extended) return null;
+      var pred = uniquePred(site);
+      if (pred < 0 || byteAt(pred) !== 0xF0) return null;
+      var pred2 = uniquePred(pred);
+      if (pred2 < 0 || byteAt(pred2) !== 0xA5) return null;
+      return { zp: byteAt(pred2 + 1), guarded: true };
+    }
+    function checkControl(site, known, shadow) {
+      if ((known.mask & 0x80) && (known.value & 0x80)) {
+        provenControl = true;
+        controlWrites.push({ site: site, knownMask: known.mask,
+                             knownValue: known.value });
+        return; /* reset */
+      }
+      if ((known.mask & 0x1C) === 0x1C && (known.value & 0x1C) === 0x1C) {
+        provenControl = true;
+        controlWrites.push({ site: site, knownMask: known.mask,
+                             knownValue: known.value });
+        return;
+      }
+      if (extended && shadow) {
+        pendingShadow.push({ site: site, known: known, shadow: shadow });
+        return;
+      }
       controlWrites.push({ site: site, knownMask: known.mask,
                            knownValue: known.value });
-      if ((known.mask & 0x80) && (known.value & 0x80)) return; /* reset */
-      if ((known.mask & 0x1C) === 0x1C && (known.value & 0x1C) === 0x1C) return;
       issue("unproven-mode",
         "control write at $" + hex4(site) + " not proven PRG mode 3 + 4K CHR" +
         " (known mask $" + hex2(known.mask) + " value $" + hex2(known.value) + ")");
@@ -4027,12 +4625,14 @@ var GDMapper1 = (function () {
     if (routines[0].length === 1) {
       var ctrlCpu = routines[0][0].cpu;
       var ctrlCalls = calls.filter(function (c) { return c.target === ctrlCpu; });
-      ctrlCalls.forEach(function (c) { checkControl(c.pc, analyzeAAt(c.pc)); });
+      ctrlCalls.forEach(function (c) {
+        checkControl(c.pc, analyzeAAt(c.pc), shadowEntryAt(c.pc));
+      });
       /* Fallthrough entry into the routine head (prologue style),
        * if the preceding reachable instruction can fall through. */
       var pred = uniquePred(ctrlCpu);
       if (pred >= 0 && [0x60, 0x40, 0x4C, 0x6C, 0x00].indexOf(byteAt(pred)) < 0) {
-        checkControl(ctrlCpu, analyzeAAt(ctrlCpu));
+        checkControl(ctrlCpu, analyzeAAt(ctrlCpu), shadowEntryAt(ctrlCpu));
       }
       if (!ctrlCalls.length && pred < 0) {
         issue("unproven-mode", "no control call site found to prove mode");
@@ -4050,10 +4650,29 @@ var GDMapper1 = (function () {
         else if (pop === 0x09) checkControl(site, { mask: pimm, value: pimm });
         else if (pop === 0x29) checkControl(site, { mask: (~pimm) & 0xFF, value: 0 });
         else if (pop === 0xA5) { /* LDA zp right before the call */
-          checkControl(site, { mask: 0, value: 0 });
+          checkControl(site, { mask: 0, value: 0 },
+            extended ? { zp: pimm, guarded: false } : null);
         }
       }
     }
+
+    pendingShadow.forEach(function (p) {
+      if (provenControl &&
+          shadowValuesOk(p.shadow.zp, p.shadow.guarded)) {
+        controlWrites.push({ site: p.site, knownMask: p.known.mask,
+          knownValue: p.known.value, shadowZp: p.shadow.zp });
+        if (controlShadow.indexOf(p.shadow.zp) < 0) {
+          controlShadow.push(p.shadow.zp);
+        }
+      } else {
+        controlWrites.push({ site: p.site, knownMask: p.known.mask,
+                             knownValue: p.known.value });
+        issue("unproven-mode",
+          "control write at $" + hex4(p.site) +
+          " via zp shadow $" + hex2(p.shadow.zp) +
+          " not proven PRG mode 3 + 4K CHR");
+      }
+    });
 
     if (issues.length) {
       var priority = ["wram-conflict", "inline-serial-write",
@@ -4078,9 +4697,23 @@ var GDMapper1 = (function () {
     var patched = new Uint8Array(prg);
     for (i = 0; i < 4; i++) {
       var r = routineByReg[i], entry = REG_ENTRY[i];
-      patched[r.offset] = 0x4C;
-      patched[r.offset + 1] = entry & 0xFF;
-      patched[r.offset + 2] = (entry >> 8) & 0xFF;
+      if (r.form === "fallthrough") {
+        /* JSR trainer entry, remaining STA -> BIT, LSRs retained
+         * so A (>>4) and flags match the original sequence. */
+        patched[r.offset] = 0x20;
+        patched[r.offset + 1] = entry & 0xFF;
+        patched[r.offset + 2] = (entry >> 8) & 0xFF;
+        for (var fk = 1; fk < 5; fk++) patched[r.offset + fk * 4] = 0x2C;
+      } else {
+        patched[r.offset] = 0x4C;
+        patched[r.offset + 1] = entry & 0xFF;
+        patched[r.offset + 2] = (entry >> 8) & 0xFF;
+        r.copies.forEach(function (coff) {
+          patched[coff] = 0x4C;
+          patched[coff + 1] = entry & 0xFF;
+          patched[coff + 2] = (entry >> 8) & 0xFF;
+        });
+      }
     }
     resetSites.forEach(function (pc) {
       patched[fixedStart + pc - 0xC000] = 0x2C; /* INC/STA -> BIT */
@@ -4134,6 +4767,9 @@ var GDMapper1 = (function () {
 
     var warnings = [];
     if (hdr.battery) warnings.push("battery-save-not-persistent");
+    if (extended) {
+      warnings.push("v28-inline-serial-unproven-on-hardware");
+    }
     var meta = {
       mapper: 1, prgKB: prgKB, chrKB: chrKB,
       flag: 0x40, mode: 0x20, catalogue: CATALOGUE,
@@ -4152,7 +4788,33 @@ var GDMapper1 = (function () {
       switchableCalls: switchableCalls,
       warnings: warnings
     };
+    if (extended) {
+      meta.inlineSerial = {
+        forms: routineByReg.map(function (r) { return r.form; }),
+        copies: routineByReg.map(function (r) { return r.copies.length; }),
+        controlShadowZp: controlShadow.slice()
+      };
+    }
     return { sides: sides, meta: meta };
+  }
+
+  /* Baseline-first wrapper (see header): v2.7 result untouched
+   * on success; v2.8 extension retried only for the refusal
+   * classes it addresses, never for hard refusals. */
+  function convertMapper1(prgIn, chrIn, headerInfo) {
+    var base = convertMapper1Impl(prgIn, chrIn, headerInfo, false);
+    if (!base.refuse) return base;
+    var retry = { "inline-serial-write": 1, "serial-switchable-bank": 1,
+                  "serial-routines": 1, "unproven-mode": 1 };
+    var codes = base.refusals || [base.refuse];
+    for (var i = 0; i < codes.length; i++) {
+      if (!retry[codes[i]]) return base;
+    }
+    var ext = convertMapper1Impl(prgIn, chrIn, headerInfo, true);
+    if (!ext.refuse) return ext;
+    base.detail = (base.detail ? base.detail + "; " : "") +
+      "(v2.8 inline-serial extension also refused: " + ext.refuse + ")";
+    return base;
   }
 
   return { convertMapper1: convertMapper1, CATALOGUE: CATALOGUE };
@@ -4161,7 +4823,6 @@ var GDMapper1 = (function () {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = GDMapper1;
 }
-
 
 /* ===== Mapper 4 protect conversion (proven prototype, generalized) ===== */
 /* gdconv mapper 4 (MMC3) protect conversion — standalone module.
@@ -5360,7 +6021,1363 @@ if (typeof module !== "undefined" && module.exports) {
     };
   }
 
-  var api = { convertMapper4: convertMapper4, analyzeMapper4: analyze };
+  /* ===== v2.8 mapper 4 vnext splice (items 1+3+7, RMW excluded) =====
+   * Splice this whole block into the GDMapper4 IIFE, immediately
+   * before the "var api = { convertMapper4: ..." line, and add
+   * convertMapper4VNext to that api object. Then point the PROTECT
+   * table's mapper-4 entry at GDMapper4.convertMapper4VNext.
+   * Nothing above this block changes: convertMapper4 (baseline) is
+   * untouched and runs first, so baseline games (e.g. Rockman 3)
+   * produce byte-identical sides. Only baseline refusals
+   * prg-mode1 / prg-mode-unproven / scattered-unreachable /
+   * rmw-mapper / chr-ram retry through the vnext path, and only
+   * after the WRAM-clear guard below passes.
+   *
+   * Vnext = dynamic PRG-mode select trainer (1 KB trainer file at
+   * $7000-$73FF, shadows $7400, IRQ table $7500/$7600), scattered /
+   * JMP-table site patching, CHR RAM with mirroring byte $00/$10
+   * and CHR-size bank masking. Emulator-verified against the paired
+   * Doctor samples (see trainer-research/improve-mapper4.md);
+   * NOT hardware-proven -- 1 KB trainer acceptance is the open
+   * Benny question, so mark meta.via === "vnext" conversions as
+   * unproven on hardware in the UI until tested.
+   *
+   * RMW patching is deliberately excluded: Captain Tsubasa Vol 2
+   * (LSR $E000/$E001) boots but crashes in emulator, so a firm RMW
+   * to the mapper range still refuses as rmw-mapper.
+   *
+   * Helpers reused from the existing mapper-4 core (same names):
+   * ascii, hex, refuse, assemble, OPS, OP_LEN, BRANCH, RMW_ABS,
+   * SEL_SHADOW, CATALOGUE, IRQ_INC/IRQ_OFF/IRQ_K, bitsRange, konst,
+   * joinBits, andBits, orBits, xorBits, incBits, refineRange,
+   * diskInfoBlock, filePair, buildSide, isPow2, convertMapper4.
+   * The only core mutation is one added assembler opcode (TSX),
+   * which the baseline trainer source never emits.
+   */
+  OPS["TSX "] = 0xBA;
+
+  /* Shadow variables. Base layout keeps them in the trainer page
+     tail ($71E0) exactly as the proven prototype; when extra
+     entries are appended the code needs that space, so shadows
+     move to $7400 (past the IRQ table at $7200/$7300). Init
+     clears the state shadows either way. */
+  function shadowVarsV28(base) {
+    return { SEL:base, LATCH:base+1, EN:base+2, TMP:base+3, TMP2:base+4,
+             TMPM:base+5, CHRSH:base+8, R6SH:base+16, R7SH:base+17,
+             TLO:base+18, THI:base+19, TMP3:base+20, PEND:base+21,
+             REF:base+22, PENDREF:base+23, MODETMP:base+24 };
+  }
+  function trainerSourceV28(p, extraNames, shadowBase) {
+    var PRESERVE = "PHP\nPHA\nTXA\nPHA\nTYA\nPHA\n";
+    var src = [
+      "JMP nmihook", "JMP init", "JMP data", "JMP mirrA", "JMP mirrX",
+      "JMP mirrY", "JMP latchA", "JMP latchX", "JMP irqdis", "JMP irqen",
+      "JMP irqenX", "JMP restore",
+      "nmihook: PHP", "PHA", "LDA #$00", "STA $440C", "LDA #$01",
+      "STA REF", "LDA #$FF", "STA $440D", "STA $440C", "PLA", "PLP",
+      "JMP $" + hex(p.nmiTarget, 4),
+      "init: LDA $4411", "ORA #$C0", "STA $4411",
+      /* CHR RAM: mode byte family must leave CHR writable
+         (mode 0, $00/$10; mode 4 + protect locks CHR writes).
+         Historical Rockman 4 writes $00/$10. */
+      "LDA #$" + hex((p.chrRam ? 0x00 : 0x80) |
+                     (p.mirroring === "horizontal" ? 0x10 : 0x00), 2),
+      "STA $42FF",
+      ...(p.dynamic
+        ? ["LDA #$" + hex(p.assumedMode ? 0x40 : 0x00, 2), "STA SEL",
+           "LDA #$00", "STA LATCH", "STA EN", "STA PEND", "STA REF", "STA R6SH"]
+        : ["LDA #$00", "STA SEL", "STA LATCH", "STA EN", "STA PEND", "STA REF"]),
+      "LDX #$07",
+      "initchr: TXA", "STA $4400,X", "DEX", "BPL initchr",
+      ...(p.dynamic && p.assumedMode
+        ? ["LDA #$" + hex(p.fixedC, 2), "STA $8000", "LDA #$04", "STA $A000",
+           "LDA #$00", "STA $C000"]
+        : ["LDA #$00", "STA $8000", "LDA #$04", "STA $A000",
+           "LDA #$" + hex(p.fixedC, 2), "STA $C000"]),
+      "LDA #$" + hex(p.fixedE, 2), "STA $E000",
+      "LDA #$" + hex((0x8000 + IRQ_OFF) & 0xFF, 2), "STA TLO",
+      "LDA #$" + hex((0x8000 + IRQ_OFF) >> 8, 2), "STA THI",
+      "LDX #$00",
+      "genloop: LDA TLO", "CLC", "ADC #$" + hex(IRQ_INC & 0xFF, 2),
+      "STA TLO", "STA $" + hex(p.irqTable || 0x7200, 4) + ",X", "LDA THI",
+      "ADC #$" + hex(IRQ_INC >> 8, 2), "STA THI", "STA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X",
+      "INX", "BNE genloop", "RTS",
+      "data: STA TMP",
+      "datacommon: " + PRESERVE.trim().split("\n").join("\n"),
+      "LDA SEL", "AND #$07", "CMP #$06", "BCC chrdata", "CMP #$07",
+      "BEQ r7data", "LDA TMP", "ASL A", "ASL A",
+      "AND #$" + hex(p.prgMask, 2),
+      ...(p.dynamic
+        ? ["STA R6SH", "LDA SEL", "AND #$40", "BEQ r6win0",
+           "LDA R6SH", "STA $C000", "JMP restore",
+           "r6win0: LDA R6SH", "STA $8000", "JMP restore"]
+        : ["STA $8000", "JMP restore"]),
+      "r7data: LDA TMP", "ASL A", "ASL A",
+      "AND #$" + hex(p.prgMask, 2), "STA $A000", "JMP restore",
+      "chrdata: STA TMP2", "TAX", "LDA TMP", "STA CHRSH,X",
+      "LDA SEL", "AND #$80", "BEQ chrnorm", "LDA invtbl,X",
+      "JMP chrgot",
+      "chrnorm: LDA normtbl,X",
+      "chrgot: TAX", "LDA TMP", "LDY TMP2", "CPY #$02", "BCS chrsingle",
+      /* CHR bank wrap: MMC3 CHR address lines wrap at CHR size;
+         games write values above it (Captain Tsubasa $FC on 128K
+         CHR; historical conversion duplicated CHR to upper 128K).
+         Mask by CHR size in the vnext trainer (CHR RAM = 8K). */
+      "AND #$" + hex(p.dynamic ? ((p.chrMask || 0xFF) & 0xFE) : 0xFE, 2),
+      "STA $4400,X", "ORA #$01", "INX", "STA $4400,X",
+      "JMP restore",
+      ...(p.dynamic
+        ? ["chrsingle: AND #$" + hex(p.chrMask || 0xFF, 2),
+           "STA $4400,X", "JMP restore"]
+        : ["chrsingle: STA $4400,X", "JMP restore"]),
+      "normtbl: .byte $00,$02,$04,$05,$06,$07",
+      "invtbl: .byte $04,$06,$00,$01,$02,$03",
+      "mirrA: STA TMPM", "JMP mirrcommon",
+      "mirrX: STX TMPM", "JMP mirrcommon",
+      "mirrY: STY TMPM",
+      "mirrcommon: PHP", "PHA", "LDA TMPM", "AND #$01", "ASL A", "ASL A",
+      "ASL A", "ASL A", "ORA #$" + hex(p.chrRam ? 0x00 : 0x80, 2),
+      "STA $42FF", "PLA", "PLP", "RTS",
+      "latchA: STA LATCH", "JMP latchcommon",
+      "latchX: STX LATCH",
+      "latchcommon: PHP", "PHA", "TXA", "PHA", "LDA REF", "STA PENDREF",
+      "LDA #$00", "STA REF", "INC PEND", "LDA EN", "BEQ latchdone",
+      "JSR arm",
+      "latchdone: PLA", "TAX", "PLA", "PLP", "RTS",
+      "irqdis: PHP", "PHA", "LDA #$00", "JMP irqcommon",
+      "irqen: PHP", "PHA", "LDA #$01", "JMP irqcommon",
+      "irqenX: PHP", "PHA", "TXA", "AND #$01",
+      "irqcommon: STA EN", "BEQ irqoff", "LDA PEND", "BEQ irqdone",
+      "TXA", "PHA", "JSR arm", "PLA", "TAX", "JMP irqdone",
+      "irqoff: LDA #$00", "STA $440C",
+      "irqdone: PLA", "PLP", "RTS",
+      "arm: LDA #$00", "STA PEND", "STA REF", "LDX LATCH",
+      "LDA $" + hex(p.irqTable || 0x7200, 4) + ",X", "STA TLO",
+      "LDA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X", "STA THI",
+      "LDA PENDREF", "BEQ armchain", "LDA TLO", "CLC",
+      "ADC #$" + hex(IRQ_K & 0xFF, 2), "STA TLO", "LDA THI",
+      "ADC #$" + hex((IRQ_K >> 8) & 0xFF, 2), "STA THI",
+      "LDA $440C", "CMP THI", "BCC armwrite",
+      "armchain: LDA #$00", "STA $440C",
+      "armwrite: LDA TLO", "STA $440D", "LDA THI", "STA $440C", "RTS",
+      "restore: PLA", "TAY", "PLA", "TAX", "PLA", "PLP", "RTS"
+    ];
+    extraNames.forEach(function (name) {
+      src = src.concat(extraEntrySourceV28(name, p));
+    });
+    var text = src.join("\n");
+    var vars = shadowVarsV28(shadowBase);
+    Object.keys(vars).sort(function (a, b) { return b.length - a.length; })
+      .forEach(function (k) {
+        text = text.split(k).join("$" + hex(vars[k], 4));
+      });
+    return text;
+  }
+  /* Extra entries, appended only when a game's write forms need
+     them. Indexed entries take the value in A and the index in X/Y;
+     effective register parity is base parity XOR index bit 0. */
+  function extraEntrySourceV28(name, p) {
+    if (name === "noop") return ["noop: RTS"];
+    if (name === "selectA" || name === "selectX" || name === "selectY") {
+      /* Dynamic PRG-mode select entry. Value pushed, then saved X;
+         value is at $0102,X after TSX. Preserves A/X/Y/flags.
+         Remaps $8000/$C000 when bit 6 changes (always when the
+         game provably switches mode both ways: p.alwaysRemap). */
+      /* uniform stack: P, original A, select value, saved X */
+      var head = name === "selectA" ? ["selectA: PHP", "PHA", "PHA", "TXA", "PHA"]
+        : name === "selectX" ? ["selectX: PHP", "PHA", "TXA", "PHA", "TXA", "PHA"]
+        : ["selectY: PHP", "PHA", "TYA", "PHA", "TXA", "PHA"];
+      if (head[0].indexOf("selectcommon") < 0 && name !== "selectA") {
+        /* fall through to selectcommon appended with selectA */
+      }
+      var lines = head.concat(name === "selectA" ? [] : ["JMP selectcommon"]);
+      if (name === "selectA") {
+        lines = lines.concat([
+          "selectcommon: LDA SEL", "AND #$40", "STA MODETMP",
+          "TSX", "LDA $0102,X", "STA SEL", "AND #$40",
+          ...(p && p.alwaysRemap ? [] : ["CMP MODETMP", "BEQ selectdone"]),
+          "LDA SEL", "AND #$40", "BEQ selectm0",
+          "LDA #$" + hex(p.fixedC, 2), "STA $8000",
+          "LDA R6SH", "STA $C000", "JMP selectdone",
+          "selectm0: LDA R6SH", "STA $8000",
+          "LDA #$" + hex(p.fixedC, 2), "STA $C000",
+          "selectdone: PLA", "TAX", "PLA", "PLA", "PLP", "RTS"
+        ]);
+      }
+      return lines;
+    }
+    if (name === "dataX") return ["dataX: STX TMP", "JMP datacommon"];
+    if (name === "dataY") return ["dataY: STY TMP", "JMP datacommon"];
+    if (name === "latchY") return ["latchY: STY LATCH", "JMP latchcommon"];
+    var m = /^idx([0-3])([01])([XY])$/.exec(name);
+    if (!m) throw new Error("unknown trainer entry " + name);
+    var block = +m[1], parity = +m[2], idx = m[3];
+    var load = idx === "X" ? "TXA" : "TYA";
+    var lines = [name + ": PHP", "PHA", load, "AND #$01"];
+    if (block === 3) {
+      if (parity) lines.push("EOR #$01");
+      lines.push("JMP irqcommon");
+      return lines;
+    }
+    if (parity) lines.push("EOR #$01");
+    lines.push("BNE " + name + "odd", "PLA", "PLP");
+    if (block === 0) lines.push(p && p.dynamic ? "JMP selectA" : "STA SEL", ...(p && p.dynamic ? [] : ["RTS"]));
+    else if (block === 1) lines.push("JMP mirrA");
+    else lines.push("JMP latchA");
+    lines.push(name + "odd: PLA", "PLP");
+    if (block === 0) lines.push("JMP data");
+    else lines.push("RTS");
+    return lines;
+  }
+  function buildTrainerV28(p, extraNames) {
+    /* vnext dynamic trainer: 1 KB file @$7000-$73FF, shadows $7400,
+       IRQ table $7500/$7600 (historical trainers reach 768 B; the
+       generic dynamic-select entries do not fit 512 B). */
+    if (p.dynamic) p.irqTable = 0x7500;
+    var shadowBase = (extraNames.length || p.dynamic) ? 0x7400 : SEL_SHADOW;
+    var assembled = assemble(trainerSourceV28(p, extraNames, shadowBase), 0x7000);
+    var limit = p.dynamic ? 1024 : extraNames.length ? 512 : 0x1E0;
+    if (assembled.code.length > limit) return null;
+    var trainer = new Uint8Array(p.dynamic ? 1024 : 512);
+    trainer.set(assembled.code);
+    var entry = { data: 0x7006, mirrA: 0x7009, mirrX: 0x700C, mirrY: 0x700F,
+                  latchA: 0x7012, latchX: 0x7015, irqdis: 0x7018,
+                  irqen: 0x701B, irqenX: 0x701E };
+    extraNames.forEach(function (n) { entry[n] = assembled.labels[n]; });
+    return { bytes: trainer, codeBytes: assembled.code.length, entry: entry,
+             selShadow: shadowBase };
+  }
+
+
+  function analyzeV28(prg, opts) {
+    opts = opts || {};
+    var assumedMode = opts.mode ? 1 : 0;
+    var nb = prg.length / 8192; /* 8 KB banks */
+    var zpBits = [], zpVals = [], i;
+    for (i = 0; i < 256; i++) { zpBits.push(null); zpVals.push({}); }
+    var possibleBanks = { 6: {}, 7: {} };
+    var seedStates = [];       /* {cpu, r6, r7, spec} */
+    var seedKeys = {};
+    var shadowCells = {};      /* zp cells feeding select/data writes */
+    var dispatchCells = {};    /* zp cells used by JMP (zp) */
+    var result = null;
+
+    function mapCpu(cpu, r6, r7) {
+      if (cpu < 0x8000) return -1;
+      var bank = (assumedMode
+        ? [nb - 2, r7, r6, nb - 1]
+        : [r6, r7, nb - 2, nb - 1])[(cpu >> 13) - 4];
+      return bank < 0 ? -1 : bank * 8192 + (cpu & 0x1FFF);
+    }
+    function wordAt(off) { return prg[off] | (prg[off + 1] << 8); }
+    function vec(addr) { return wordAt((nb - 1) * 8192 + (addr & 0x1FFF)); }
+    function decodesClean(cpu, r6, r7) {
+      var count = 0;
+      while (count < 64) {
+        var off = mapCpu(cpu, r6, r7);
+        if (off < 0) return count >= 4;
+        var op = prg[off], len = OP_LEN[op];
+        if (!len || op === 0x00) return false;
+        if (RMW_ABS[op] && len === 3 &&
+            (prg[off + 1] | (prg[off + 2] << 8)) >= 0x8000) return false;
+        cpu += len; count++;
+        if (op === 0x60 || op === 0x40 || op === 0x4C || op === 0x6C) {
+          return count >= 2;
+        }
+        if (count >= 8 && (BRANCH[op] || op === 0x20)) return true;
+      }
+      return true;
+    }
+    function addSeed(cpu, r6, r7, spec) {
+      var key = cpu + "|" + r6 + "|" + r7 + "|" + (spec ? 1 : 0);
+      if (seedKeys[key]) return false;
+      seedKeys[key] = true;
+      seedStates.push({ cpu: cpu, r6: r6, r7: r7, spec: !!spec });
+      return true;
+    }
+
+    var canonicalAddr = { 0x8000:1, 0x8001:1, 0xA000:1, 0xA001:1,
+                          0xC000:1, 0xC001:1, 0xE000:1, 0xE001:1 };
+    function strongContext(i) {
+      if (i < 3) return false;
+      var p1 = prg[i - 1], p2 = prg[i - 2], p3 = prg[i - 3];
+      if ([0xA9, 0xA5, 0xA2, 0xA0, 0xA6, 0xA4].indexOf(p2) >= 0) return true;
+      if ([0xAA, 0xA8, 0x8A, 0x98, 0x68, 0xE8, 0xC8, 0xCA, 0x88].indexOf(p1) >= 0) return true;
+      if ((p3 === 0x8D || p3 === 0x8E || p3 === 0x8C) &&
+          canonicalAddr[prg[i - 2] | (prg[i - 1] << 8)]) return true;
+      if (p3 === 0xAD || p3 === 0xAE || p3 === 0xAC) return true;
+      /* load then zero-page shadow store then mapper store */
+      if (i >= 4 && [0xA9, 0xA2, 0xA0, 0xA5, 0xA6, 0xA4].indexOf(prg[i - 4]) >= 0 &&
+          [0x85, 0x86, 0x84].indexOf(p2) >= 0) return true;
+      return false;
+    }
+
+    /* Local select proof: a load-immediate / AND-immediate /
+       shadow load shortly before the site, decoding cleanly up to
+       it with no intervening write to the register, proves bit 6
+       clear even when merged abstract arrivals lost the value
+       (loop counters, coroutine entries). */
+    function localMode0(off, reg) {
+      var loadImm = { A: 0xA9, X: 0xA2, Y: 0xA0 }[reg];
+      var loadZp = { A: 0xA5, X: 0xA6, Y: 0xA4 }[reg];
+      var regWrites = {
+        A: [0xA9, 0xA5, 0xAD, 0xBD, 0xB9, 0xB5, 0xA1, 0xB1, 0x8A, 0x98,
+            0x68, 0x29, 0x09, 0x49, 0x69, 0xE9, 0x0A, 0x4A, 0x2A, 0x6A],
+        X: [0xA2, 0xA6, 0xAE, 0xBE, 0xB6, 0xAA, 0xBA, 0xE8, 0xCA],
+        Y: [0xA0, 0xA4, 0xAC, 0xBC, 0xB4, 0xA8, 0xC8, 0x88]
+      }[reg];
+      for (var start = off - 2; start >= Math.max(0, off - 24); start--) {
+        var op = prg[start], imm = prg[start + 1], proven = false;
+        if (op === loadImm && !(imm & 0x40)) proven = true;
+        else if (reg === "A" && op === 0x29 && !(imm & 0x40)) proven = true;
+        else if (op === loadZp && zpBits[imm] &&
+                 ((zpBits[imm].m & 0x40 && !(zpBits[imm].v & 0x40)) ||
+                  zpBits[imm].hi < 0x40 ||
+                  (zpBits[imm].lo >= 0x80 && zpBits[imm].hi < 0xC0))) proven = true;
+        if (!proven) continue;
+        var pc = start + 2, ok = true;
+        while (pc < off) {
+          var len = OP_LEN[prg[pc]];
+          if (!len || pc + len > off || regWrites.indexOf(prg[pc]) >= 0) {
+            ok = false; break;
+          }
+          pc += len;
+        }
+        if (ok && pc === off) return true;
+      }
+      return false;
+    }
+
+    function localModeBit(off, reg, wantSet) {
+      var loadImm = { A: 0xA9, X: 0xA2, Y: 0xA0 }[reg];
+      for (var start = off - 2; start >= Math.max(0, off - 24); start--) {
+        if (prg[start] !== loadImm) continue;
+        if (!!(prg[start + 1] & 0x40) !== wantSet) continue;
+        var regWrites = {
+          A: [0xA9,0xA5,0xAD,0xBD,0xB9,0xB5,0xA1,0xB1,0x8A,0x98,0x68,
+              0x29,0x09,0x49,0x69,0xE9,0x0A,0x4A,0x2A,0x6A],
+          X: [0xA2,0xA6,0xAE,0xBE,0xB6,0xAA,0xBA,0xE8,0xCA],
+          Y: [0xA0,0xA4,0xAC,0xBC,0xB4,0xA8,0xC8,0x88]
+        }[reg];
+        var pc = start + 2, ok = true;
+        while (pc < off) {
+          var len = OP_LEN[prg[pc]];
+          if (!len || pc + len > off || regWrites.indexOf(prg[pc]) >= 0) {
+            ok = false; break;
+          }
+          pc += len;
+        }
+        if (ok && pc === off) return true;
+      }
+      return false;
+    }
+    var evidence = {}; /* off -> {mode:0|1|-1, firm:bool} select bit6 */
+    var UNOFFICIAL = { 0x04:1,0x0C:1,0x14:1,0x1A:1,0x1C:1,0x34:1,0x3A:1,
+      0x3C:1,0x44:1,0x54:1,0x5A:1,0x5C:1,0x64:1,0x74:1,0x7A:1,0x7C:1,
+      0x80:1,0x89:1,0xDA:1,0xD4:1,0xDC:1,0xEB:1,0xF4:1,0xFA:1,0xFC:1 };
+    function localCodeStrict(off) {
+      for (var start = Math.max(0, off - 24); start < off; start++) {
+        var pc = start, ok = true, before = 0;
+        while (pc < off) {
+          var len = OP_LEN[prg[pc]];
+          if (!len || prg[pc] === 0x00 || UNOFFICIAL[prg[pc]] || pc + len > off) { ok = false; break; }
+          pc += len; before++;
+        }
+        if (!ok || pc !== off || before < 2) continue;
+        pc = off;
+        for (var n = 0; n < 8; n++) {
+          if (pc + 2 >= prg.length) return n >= 3;
+          var op3 = prg[pc], len3 = OP_LEN[op3];
+          if (!len3 || op3 === 0x00 || UNOFFICIAL[op3]) return false;
+          pc += len3;
+          if (op3 === 0x60 || op3 === 0x40 || op3 === 0x4C || op3 === 0x6C) {
+            return n >= 2;
+          }
+          if (n >= 3 && (BRANCH[op3] || op3 === 0x20)) return true;
+        }
+        return true;
+      }
+      return false;
+    }
+    function localCode(off) {
+      for (var start = Math.max(0, off - 24); start < off; start++) {
+        var pc = start, ok = true;
+        while (pc < off) {
+          var len = OP_LEN[prg[pc]];
+          if (!len || prg[pc] === 0x00 || UNOFFICIAL[prg[pc]] || pc + len > off) { ok = false; break; }
+          pc += len;
+        }
+        if (!ok || pc !== off) continue;
+        pc = off;
+        for (var n = 0; n < 8; n++) {
+          if (pc + 2 >= prg.length) return n >= 3;
+          var op3 = prg[pc], len3 = OP_LEN[op3];
+          if (!len3 || op3 === 0x00 || UNOFFICIAL[op3]) return false;
+          pc += len3;
+          if (op3 === 0x60 || op3 === 0x40 || op3 === 0x4C || op3 === 0x6C) {
+            return n >= 1;
+          }
+          if (n >= 3 && (BRANCH[op3] || op3 === 0x20)) return true;
+        }
+        return true;
+      }
+      return false;
+    }
+    /* JMP-table seeding (vnext): runs of >=3 JMP abs in fixed banks */
+    if (opts.jumpTables) {
+      for (var fb = nb - 2; fb < nb; fb++) {
+        for (var jo = fb * 8192; jo + 9 <= (fb + 1) * 8192; jo++) {
+          if (prg[jo] !== 0x4C) continue;
+          var run = 0;
+          while (jo + run * 3 + 2 < (fb + 1) * 8192 &&
+                 prg[jo + run * 3] === 0x4C) run++;
+          if (run < 3) continue;
+          for (var jk = 0; jk < run; jk++) {
+            var jt = prg[jo + jk * 3 + 1] | (prg[jo + jk * 3 + 2] << 8);
+            if (jt >= 0x8000 && decodesClean(jt, -1, -1)) {
+              addSeed(jt, -1, -1, true);
+            }
+          }
+          jo += run * 3 - 1;
+        }
+      }
+    }
+    for (var round = 0; round < 6; round++) {
+      var changed = false;
+      var sites = {};        /* off -> site */
+      var covered = {};      /* off -> true, reachable instruction bytes */
+      var coveredStarts = {};
+      var warnings = { unknownBankTargets: 0, indirectJumps: 0,
+                       ramTargets: 0, unofficialPaths: 0,
+                       speculativeRefusals: 0, speculativeSites: 0 };
+      var refusals = [];
+      var indJumps = [];     /* {cell, r6, r7, stack} */
+      var unknownTargets = []; /* {cpu, r6, r7, stack} */
+      var seen = {};
+      var work = [];
+      var states = 0;
+
+      function zpWrite(cell, val, srcImm) {
+        var old = zpBits[cell];
+        var joined = old ? joinBits(old, val) : val;
+        if (!old || joined.m !== old.m || joined.v !== old.v) {
+          zpBits[cell] = joined; changed = true;
+        }
+        if (srcImm && val.m === 0xFF && !zpVals[cell][val.v]) {
+          if (Object.keys(zpVals[cell]).length < 64) {
+            zpVals[cell][val.v] = true; changed = true;
+          }
+        }
+      }
+      function noteBank(reg, val, src) {
+        var vals = [];
+        if (val.m === 0xFF) vals = [val.v];
+        else if (src && src.kind === "zp") vals = Object.keys(zpVals[src.cell]).map(Number);
+        else if (src && src.kind === "table") vals = src.vals;
+        vals.forEach(function (v) {
+          var b = v & (nb - 1);
+          if (!possibleBanks[reg][b]) { possibleBanks[reg][b] = true; changed = true; }
+        });
+      }
+      function push(cpu, r6, r7, stack, a, x, y, sel, srcs, zp, spec, cmp) {
+        if (cpu < 0x8000) { warnings.ramTargets++; return; }
+        if (mapCpu(cpu, r6, r7) < 0) {
+          warnings.unknownBankTargets++;
+          unknownTargets.push({ cpu: cpu, r6: r6, r7: r7, spec: spec });
+          return;
+        }
+        work.push({ cpu: cpu, r6: r6, r7: r7, stack: stack,
+                    a: a, x: x, y: y, sel: sel, srcs: srcs,
+                    zp: zp || {}, spec: !!spec, cmp: cmp || null });
+      }
+      function recordSite(off, cls, reg, addr, spec) {
+        if (!sites[off]) {
+          sites[off] = { off: off, cls: cls, reg: reg, addr: addr, firm: !spec };
+        } else if (!spec) sites[off].firm = true;
+      }
+      function refuseHere(r, spec) {
+        if (spec) warnings.speculativeRefusals++;
+        else refusals.push(r);
+      }
+      function seedTable(tableCpu, r6, r7, spec) {
+        var tableOff = mapCpu(tableCpu, r6, r7);
+        if (tableOff < 0) return;
+        for (var k = 0; k < 64; k++) {
+          var eOff = mapCpu(tableCpu + 2 * k, r6, r7);
+          if (eOff < 0 || eOff + 1 >= prg.length) break;
+          var entry = wordAt(eOff);
+          if (entry < 0x8000) break;
+          if (entry < tableCpu - 0x400 || entry > tableCpu + 0x1000) break;
+          if (!decodesClean(entry, r6, r7)) break;
+          if (addSeed(entry, r6, r7, spec)) changed = true;
+        }
+      }
+      function seedSplitTables(loCpu, hiCpu, r6, r7, spec) {
+        var loOff = mapCpu(loCpu, r6, r7), hiOff = mapCpu(hiCpu, r6, r7);
+        if (loOff < 0 || hiOff < 0) return;
+        for (var k = 0; k < 128; k++) {
+          if (loOff + k >= prg.length || hiOff + k >= prg.length) break;
+          var entry = prg[loOff + k] | (prg[hiOff + k] << 8);
+          /* fixed window only, near the table, stop at table end */
+          if (entry < 0xC000 || entry < loCpu - 0x1000 ||
+              entry > loCpu + 0x1000) break;
+          if (!decodesClean(entry, r6, r7)) break;
+          if (addSeed(entry, r6, r7, spec)) changed = true;
+        }
+      }
+
+      var init = [
+        { cpu: vec(0xFFFC), r6: 0, r7: 1, spec: false },
+        { cpu: vec(0xFFFA), r6: -1, r7: -1, spec: false },
+        { cpu: vec(0xFFFE), r6: -1, r7: -1, spec: false }
+      ];
+      init.concat(seedStates).forEach(function (s) {
+        push(s.cpu, s.r6, s.r7, [], UNK, UNK, UNK, UNK,
+             { a: null, x: null, y: null }, {}, s.spec);
+      });
+
+      while (work.length) {
+        if (++states > 300000) {
+          return refuse("analysis-limit", "reachable-state cap exceeded");
+        }
+        var st = work.pop();
+        var off = mapCpu(st.cpu, st.r6, st.r7);
+        if (off < 0) continue;
+        var key = off + "|" + (st.spec ? 1 : 0);
+        var old = seen[key];
+        var a = st.a, x = st.x, y = st.y, sel = st.sel, srcs = st.srcs;
+        var zp = st.zp;
+        var jr6 = st.r6, jr7 = st.r7, cmp = st.cmp;
+        if (old) {
+          jr6 = old.r6 === st.r6 ? st.r6 : -1;
+          jr7 = old.r7 === st.r7 ? st.r7 : -1;
+          if (JSON.stringify(old.cmp) !== JSON.stringify(cmp)) cmp = null;
+          a = joinBits(old.a, a); x = joinBits(old.x, x);
+          y = joinBits(old.y, y); sel = joinBits(old.sel, sel);
+          zp = {};
+          var zpSame = true;
+          Object.keys(old.zp).concat(Object.keys(st.zp)).forEach(function (c) {
+            if (zp[c]) return;
+            var ov = old.zp[c] || zpBits[c] || UNK;
+            var nv = st.zp[c] || zpBits[c] || UNK;
+            zp[c] = joinBits(ov, nv);
+            if (!old.zp[c] || zp[c].m !== old.zp[c].m || zp[c].v !== old.zp[c].v) {
+              zpSame = false;
+            }
+          });
+          srcs = {
+            a: JSON.stringify(old.srcs.a) === JSON.stringify(srcs.a) ? srcs.a : null,
+            x: JSON.stringify(old.srcs.x) === JSON.stringify(srcs.x) ? srcs.x : null,
+            y: JSON.stringify(old.srcs.y) === JSON.stringify(srcs.y) ? srcs.y : null
+          };
+          if (a.m === old.a.m && a.v === old.a.v &&
+              x.m === old.x.m && x.v === old.x.v &&
+              y.m === old.y.m && y.v === old.y.v &&
+              sel.m === old.sel.m && sel.v === old.sel.v && zpSame &&
+              jr6 === old.r6 && jr7 === old.r7 &&
+              JSON.stringify(cmp) === JSON.stringify(old.cmp) &&
+              JSON.stringify(srcs) === JSON.stringify(old.srcs)) continue;
+        }
+        seen[key] = { a: a, x: x, y: y, sel: sel, srcs: srcs, zp: zp, r6: jr6, r7: jr7, cmp: cmp };
+        var op = prg[off], len = OP_LEN[op];
+        if (!len) { warnings.unofficialPaths++; continue; }
+        if (!st.spec) { coveredStarts[off] = true; for (i = 0; i < len; i++) covered[off + i] = true; }
+        var operand = len >= 2 ? prg[off + 1] : 0;
+        var addr = len === 3 ? operand | (prg[off + 2] << 8) : 0;
+        var r6 = jr6, r7 = jr7;
+        var nextCpu = st.cpu + len;
+
+        /* dispatch-pattern seeding (jump table / split tables) */
+        if (op === 0xA9 && prg[off + 2] === 0x85 && prg[off + 4] === 0xA9 &&
+            prg[off + 6] === 0x85 && prg[off + 7] === prg[off + 3] + 1) {
+          var zpCell = prg[off + 3], dispatch = false;
+          for (i = off + 8; i < off + 32 && i + 2 < prg.length; i++) {
+            if (prg[i] === 0x6C && prg[i + 1] === zpCell && prg[i + 2] === 0) {
+              dispatch = true; break;
+            }
+          }
+          if (dispatch) {
+            seedTable(operand | (prg[off + 5] << 8), r6, r7, st.spec);
+          } else if (dispatchCells[zpCell]) {
+            var ptr = operand | (prg[off + 5] << 8);
+            if (ptr >= 0xC000 && decodesClean(ptr, r6, r7) &&
+                addSeed(ptr, r6, r7, st.spec)) changed = true;
+          }
+        }
+        /* reversed pointer pair: LDA #hi / STA zp+1 / LDA #lo / STA zp */
+        if (op === 0xA9 && prg[off + 2] === 0x85 && prg[off + 4] === 0xA9 &&
+            prg[off + 6] === 0x85 && prg[off + 7] === prg[off + 3] - 1 &&
+            dispatchCells[prg[off + 7]]) {
+          var ptrR = prg[off + 5] | (operand << 8);
+          if (ptrR >= 0xC000 && decodesClean(ptrR, r6, r7) &&
+              addSeed(ptrR, r6, r7, st.spec)) changed = true;
+        }
+        if ((op === 0xBD || op === 0xB9) && prg[off + 3] === 0x85 &&
+            (prg[off + 5] === 0xBD || prg[off + 5] === 0xB9) &&
+            prg[off + 8] === 0x85 && prg[off + 9] === prg[off + 4] + 1) {
+          var zp2 = prg[off + 4], disp2 = false;
+          for (i = off + 10; i < off + 34 && i + 2 < prg.length; i++) {
+            if (prg[i] === 0x6C && prg[i + 1] === zp2 && prg[i + 2] === 0) {
+              disp2 = true; break;
+            }
+          }
+          if (disp2 || dispatchCells[zp2]) {
+            seedSplitTables(addr, prg[off + 6] | (prg[off + 7] << 8),
+                            r6, r7, st.spec);
+          }
+        }
+
+        if (op === 0xAD && prg[off + 3] === 0x85 && prg[off + 5] === 0xAD &&
+            prg[off + 8] === 0x85 && prg[off + 9] === prg[off + 4] + 1 &&
+            dispatchCells[prg[off + 4]]) {
+          var loOff = mapCpu(addr, r6, r7);
+          var hiOff = mapCpu(prg[off + 6] | (prg[off + 7] << 8), r6, r7);
+          if (loOff >= 0 && hiOff >= 0) {
+            var ptr2 = prg[loOff] | (prg[hiOff] << 8);
+            if (ptr2 >= 0xC000 && decodesClean(ptr2, r6, r7) &&
+                addSeed(ptr2, r6, r7, st.spec)) changed = true;
+          }
+        }
+
+        /* register abstract interpretation */
+        function tableBits(baseCpu) {
+          var tOff = mapCpu(baseCpu, r6, r7);
+          if (tOff < 0) return { bits: UNK, vals: [] };
+          var bits = null, vals = {}, count = 0;
+          for (var k = 0; k < 256 && tOff + k < prg.length; k++) {
+            var v = prg[tOff + k];
+            bits = bits ? joinBits(bits, konst(v)) : konst(v);
+            if (!vals[v] && count < 64) { vals[v] = true; count++; }
+            if ((baseCpu + k) % 8192 === 8191) break; /* bank edge */
+          }
+          return { bits: bits || UNK, vals: Object.keys(vals).map(Number) };
+        }
+        switch (op) {
+          case 0xA9: a = konst(operand); srcs = { a: { kind: "imm" }, x: srcs.x, y: srcs.y }; break;
+          case 0xA2: x = konst(operand); srcs = { a: srcs.a, x: { kind: "imm" }, y: srcs.y }; break;
+          case 0xA0: y = konst(operand); srcs = { a: srcs.a, x: srcs.x, y: { kind: "imm" } }; break;
+          case 0xA5: a = zp[operand] || zpBits[operand] || UNK; srcs = { a: { kind: "zp", cell: operand }, x: srcs.x, y: srcs.y }; break;
+          case 0xA6: x = zp[operand] || zpBits[operand] || UNK; srcs = { a: srcs.a, x: { kind: "zp", cell: operand }, y: srcs.y }; break;
+          case 0xA4: y = zp[operand] || zpBits[operand] || UNK; srcs = { a: srcs.a, x: srcs.x, y: { kind: "zp", cell: operand } }; break;
+          case 0xAD: case 0xAE: case 0xAC: {
+            var mOff = mapCpu(addr, r6, r7);
+            var mv = mOff >= 0 ? konst(prg[mOff]) : UNK;
+            if (op === 0xAD) { a = mv; srcs = { a: null, x: srcs.x, y: srcs.y }; }
+            else if (op === 0xAE) { x = mv; srcs = { a: srcs.a, x: null, y: srcs.y }; }
+            else { y = mv; srcs = { a: srcs.a, x: srcs.x, y: null }; }
+            break;
+          }
+          case 0xBD: case 0xB9: {
+            var tb = tableBits(addr);
+            a = tb.bits; srcs = { a: { kind: "table", vals: tb.vals }, x: srcs.x, y: srcs.y };
+            break;
+          }
+          case 0xBC: y = tableBits(addr).bits; srcs = { a: srcs.a, x: srcs.x, y: null }; break;
+          case 0xBE: x = tableBits(addr).bits; srcs = { a: srcs.a, x: null, y: srcs.y }; break;
+          case 0xB5: case 0xA1: case 0xB1:
+            a = UNK; srcs = { a: null, x: srcs.x, y: srcs.y }; break;
+          case 0xB6: x = UNK; srcs = { a: srcs.a, x: null, y: srcs.y }; break;
+          case 0xB4: y = UNK; srcs = { a: srcs.a, x: srcs.x, y: null }; break;
+          case 0xAA: x = a; srcs = { a: srcs.a, x: srcs.a, y: srcs.y }; break;
+          case 0xA8: y = a; srcs = { a: srcs.a, x: srcs.x, y: srcs.a }; break;
+          case 0x8A: a = x; srcs = { a: srcs.x, x: srcs.x, y: srcs.y }; break;
+          case 0x98: a = y; srcs = { a: srcs.y, x: srcs.x, y: srcs.y }; break;
+          case 0xBA: x = UNK; srcs = { a: srcs.a, x: null, y: srcs.y }; break;
+          case 0x68: a = UNK; srcs = { a: null, x: srcs.x, y: srcs.y }; break;
+          case 0x29: a = andBits(a, konst(operand)); break;
+          case 0x09: a = orBits(a, konst(operand)); break;
+          case 0x49: a = xorBits(a, konst(operand)); break;
+          case 0x25: a = andBits(a, zpBits[operand] || UNK); break;
+          case 0x05: a = orBits(a, zpBits[operand] || UNK); break;
+          case 0x45: a = xorBits(a, zpBits[operand] || UNK); break;
+          case 0x2D: case 0x0D: case 0x4D: {
+            var lOff = mapCpu(addr, r6, r7);
+            var lv = lOff >= 0 ? konst(prg[lOff]) : UNK;
+            a = op === 0x2D ? andBits(a, lv) : op === 0x0D ? orBits(a, lv) : xorBits(a, lv);
+            break;
+          }
+          case 0x3D: case 0x1D: case 0x5D: case 0x39: case 0x19: case 0x59:
+            a = op === 0x3D || op === 0x39 ? andBits(a, UNK)
+              : op === 0x1D || op === 0x19 ? orBits(a, UNK) : UNK;
+            break;
+          case 0x69: case 0xE9: case 0x65: case 0xE5: case 0x6D: case 0xED:
+          case 0x7D: case 0xFD: case 0x79: case 0xF9:
+            a = UNK; srcs = { a: null, x: srcs.x, y: srcs.y }; break;
+          case 0x0A: a = bitsRange((a.m << 1) & 0xFE, (a.v << 1) & 0xFF); break;
+          case 0x4A: a = bitsRange((a.m >> 1) | 0x80, a.v >> 1); break;
+          case 0x2A: case 0x6A: a = UNK; break;
+          case 0xC9: cmp = { reg: "a", imm: operand }; break;
+          case 0xE0: cmp = { reg: "x", imm: operand }; break;
+          case 0xC0: cmp = { reg: "y", imm: operand }; break;
+          case 0xE8: x = incBits(x, 1); break;
+          case 0xC8: y = incBits(y, 1); break;
+          case 0xCA: x = incBits(x, -1); break;
+          case 0x88: y = incBits(y, -1); break;
+        }
+
+        /* zero-page shadow writes (direct forms only; indexed and
+           indirect zp writes are not tracked into shadows — see
+           header note on recogniser assumptions) */
+        var zpStoreCell = -1, zpStoreVal = null;
+        if (op === 0x85) { zpStoreCell = operand; zpStoreVal = a; }
+        else if (op === 0x86) { zpStoreCell = operand; zpStoreVal = x; }
+        else if (op === 0x84) { zpStoreCell = operand; zpStoreVal = y; }
+        else if (isStoreAbsZp()) { zpStoreCell = addr; zpStoreVal = zpAbsVal(); }
+        function isStoreAbsZp() {
+          return (op === 0x8D || op === 0x8E || op === 0x8C) && addr < 0x0100;
+        }
+        function zpAbsVal() { return op === 0x8D ? a : op === 0x8E ? x : y; }
+        if (zpStoreCell >= 0) {
+          var storeSrc = op === 0x86 || op === 0x8E ? srcs.x
+                       : op === 0x84 || op === 0x8C ? srcs.y : srcs.a;
+          zpWrite(zpStoreCell, zpStoreVal, storeSrc && storeSrc.kind === "imm");
+          if (shadowCells[zpStoreCell]) {
+            zp = Object.assign({}, zp);
+            zp[zpStoreCell] = zpStoreVal;
+          }
+        } else if ((op === 0xE6 || op === 0xC6 || op === 0x06 || op === 0x26 ||
+                  op === 0x46 || op === 0x66) && zpBits[operand]) {
+          var cellBits = zp[operand] || zpBits[operand] || UNK;
+          var newBits = op === 0xE6 ? incBits(cellBits, 1)
+            : op === 0xC6 ? incBits(cellBits, -1)
+            : op === 0x06 ? bitsRange((cellBits.m << 1) & 0xFE, (cellBits.v << 1) & 0xFF)
+            : op === 0x46 ? bitsRange((cellBits.m >> 1) | 0x80, cellBits.v >> 1)
+            : UNK;
+          zpWrite(operand, newBits, false);
+          if (shadowCells[operand]) {
+            zp = Object.assign({}, zp);
+            zp[operand] = newBits;
+          }
+        }
+
+        /* WRAM / mapper write classification */
+        var isStoreAbs = op === 0x8D || op === 0x8E || op === 0x8C;
+        var isStoreIdx = op === 0x9D || op === 0x99;
+        if (RMW_ABS[op] && addr >= 0x7000 && addr <= (opts.dynamic ? 0x76FF : 0x73FF)) {
+          refuseHere(refuse("wram-write",
+            "read-modify-write to trainer area $" + hex(addr, 4) +
+            " at PRG $" + hex(off, 5)), st.spec);
+        } else if (RMW_ABS[op] && addr >= 0x8000) {
+          /* v2.8: RMW patching is excluded (Captain Tsubasa Vol 2
+             boots but crashes in emulator; not proven). A firm,
+             locally-decoding RMW to the mapper range refuses as
+             rmw-mapper; only data bytes that decode as RMW without
+             local code context are ignored, as in the prototype. */
+          if (opts.vnext && !localCode(off)) {
+            warnings.rmwDataIgnored = (warnings.rmwDataIgnored || 0) + 1;
+          } else {
+            refuseHere(refuse("rmw-mapper",
+              "read-modify-write to $" + hex(addr, 4) + " at PRG $" + hex(off, 5)), st.spec);
+          }
+        } else if (isStoreAbs && addr >= 0x7000 && addr <= (opts.dynamic ? 0x76FF : 0x73FF)) {
+          refuseHere(refuse("wram-write",
+            "write to trainer area $" + hex(addr, 4) + " at PRG $" + hex(off, 5)), st.spec);
+        } else if (isStoreIdx && addr >= 0x6F01 && addr <= (opts.dynamic ? 0x76FF : 0x73FF)) {
+          refuseHere(refuse("wram-write",
+            "indexed write may reach trainer area from $" + hex(addr, 4) +
+            " at PRG $" + hex(off, 5)), st.spec);
+        } else if (isStoreIdx && addr > 0x7F00 && addr < 0x8000) {
+          var idxVal = op === 0x9D ? x : y;
+          if (opts.vnext && addr + idxVal.hi >= 0x8000) {
+            /* RAM-buffer indexed write near top of WRAM: crossing
+               into the mapper range would break the original MMC3
+               game too, so the index is bounded by game logic.
+               Warn instead of refusing (SMB3 $7F15,Y / $7F4A,Y). */
+            warnings.indexedCrossing = (warnings.indexedCrossing || 0) + 1;
+          }
+          if (!opts.vnext) {
+            refuseHere(refuse("indexed-crossing",
+              "indexed write from $" + hex(addr, 4) + " may cross into mapper range at PRG $" + hex(off, 5)), st.spec);
+          }
+        }
+        if (op === 0x91 || op === 0x81) { /* STA (zp),Y / (zp,X) */
+          var hiVals = Object.keys(zpVals[(operand + 1) & 0xFF]).map(Number);
+          if (hiVals.some(function (v) { return v >= 0x70 && v <= (opts.dynamic ? 0x76 : 0x73); })) {
+            refuseHere(refuse("wram-write",
+              "indirect write pointer may reach trainer area at PRG $" + hex(off, 5)), st.spec);
+          } else if (hiVals.length && hiVals.every(function (v) { return v >= 0x80; })) {
+            warnings.indirectMapperPointers =
+              (warnings.indirectMapperPointers || 0) + 1;
+          }
+        }
+
+        if (isStoreAbs && addr >= 0x8000) {
+          var block = (addr >> 13) - 4, parity = addr & 1;
+          var reg = op === 0x8D ? "A" : op === 0x8E ? "X" : "Y";
+          var val = reg === "A" ? a : reg === "X" ? x : y;
+          var valSrc = reg === "A" ? srcs.a : reg === "X" ? srcs.x : srcs.y;
+          var cls = [["select", "data"], ["mirroring", "protect"],
+                     ["latch", "reload"], ["disable", "enable"]][block][parity];
+          if ((cls === "select" || cls === "data") && valSrc &&
+              valSrc.kind === "zp" && !shadowCells[valSrc.cell]) {
+            shadowCells[valSrc.cell] = true; changed = true;
+          }
+          recordSite(off, cls, reg, addr, st.spec);
+          if (cls === "select") {
+            var mode1 = (val.m & 0x40 && val.v & 0x40) ||
+              (val.lo >= 0x40 && val.hi < 0x80) || val.lo >= 0xC0;
+            var mode0 = (val.m & 0x40 && !(val.v & 0x40)) ||
+              val.hi < 0x40 || (val.lo >= 0x80 && val.hi < 0xC0);
+            var selSpec = st.spec && !strongContext(off);
+            /* Evidence for fixed-mode tiering uses known-bit /
+               immediate proof only: range lo/hi from the bounded
+               abstract interpretation is unsound for loop counters
+               (Juju Densetsu X-count CHR init looked like mode 1). */
+            var evMode = ((val.m & 0x40) && (val.v & 0x40)) ||
+                           localModeBit(off, reg, true) ? 1
+              : ((val.m & 0x40) && !(val.v & 0x40)) ||
+                localMode0(off, reg) ? 0 : -1;
+            if (!evidence[off] || (!st.spec && !evidence[off].firm) ||
+                (evidence[off].mode < 0 && evMode >= 0)) {
+              evidence[off] = { mode: evMode, firm: !st.spec };
+            }
+            if (!opts.dynamic) {
+              if (mode1) {
+                refuseHere(refuse("prg-mode1",
+                  "select value sets PRG mode 1 at PRG $" + hex(off, 5)), selSpec);
+              } else if (!mode0 && !localMode0(off, reg)) {
+                refuseHere(refuse("prg-mode-unproven",
+                  "select bit 6 not provably clear at PRG $" + hex(off, 5)), selSpec);
+              }
+            }
+            sel = val;
+          } else if (cls === "data") {
+            if ((sel.m & 0x07) === 0x07) {
+              var selReg = sel.v & 0x07;
+              if (selReg === 6 || selReg === 7) {
+                noteBank(selReg, val, valSrc);
+                if (selReg === 6) r6 = val.m === 0xFF ? val.v & (nb - 1) : -1;
+                else r7 = val.m === 0xFF ? val.v & (nb - 1) : -1;
+              }
+            } else {
+              noteBank(6, val, valSrc); noteBank(7, val, valSrc);
+              r6 = -1; r7 = -1;
+            }
+          }
+        } else if (isStoreIdx && addr >= 0x8000) {
+          var iBlock = (addr >> 13) - 4, iParity = addr & 1;
+          var idxReg = op === 0x9D ? "X" : "Y";
+          recordSite(off, "idx" + iBlock + iParity + idxReg, "A", addr, st.spec);
+          if (iBlock === 0) { sel = UNK; r6 = -1; r7 = -1; }
+        }
+
+        /* control flow */
+        if (BRANCH[op]) {
+          var bOff = operand >= 128 ? operand - 256 : operand;
+          var taken = { a: a, x: x, y: y }, fall = { a: a, x: x, y: y };
+          if (cmp) {
+            var conds = { 0xF0: ["eq", "ne"], 0xD0: ["ne", "eq"],
+                          0x90: ["lt", "ge"], 0xB0: ["ge", "lt"] }[op];
+            if (conds) {
+              taken[cmp.reg] = refineRange(taken[cmp.reg], conds[0], cmp.imm);
+              fall[cmp.reg] = refineRange(fall[cmp.reg], conds[1], cmp.imm);
+            }
+          }
+          if (taken.a && taken.x && taken.y) {
+            push(st.cpu + 2 + bOff, r6, r7, st.stack,
+                 taken.a, taken.x, taken.y, sel, srcs, zp, st.spec);
+          }
+          if (fall.a && fall.x && fall.y) {
+            push(nextCpu, r6, r7, st.stack,
+                 fall.a, fall.x, fall.y, sel, srcs, zp, st.spec);
+          }
+          continue;
+        }
+        if (op === 0x20) { /* JSR */
+          if (st.stack.length >= 16) {
+            refuseHere(refuse("analysis-limit", "call depth cap at PRG $" + hex(off, 5)), st.spec);
+          } else {
+            push(addr, r6, r7, st.stack.concat([nextCpu]), a, x, y, sel, srcs, zp, st.spec);
+          }
+          /* Continuation with unknown registers: coroutine-yield
+             and other noreturn subroutines resume after the JSR
+             through scheduler stack manipulation, which the call
+             stack model cannot follow. Banks and zp shadows are
+             preserved; register/select state is not assumed. */
+          push(nextCpu, r6, r7, st.stack, UNK, UNK, UNK, UNK,
+               { a: null, x: null, y: null }, zp, st.spec);
+          continue;
+        }
+        if (op === 0x4C) { push(addr, r6, r7, st.stack, a, x, y, sel, srcs, zp, st.spec); continue; }
+        if (op === 0x6C) { /* JMP (addr) */
+          var pOff = mapCpu(addr, r6, r7);
+          if (addr >= 0x8000 && pOff >= 0) {
+            push(wordAt(pOff), r6, r7, st.stack, a, x, y, sel, srcs, zp, st.spec);
+          } else {
+            warnings.indirectJumps++;
+            if (addr < 0x0100) {
+              indJumps.push({ cell: addr, r6: r6, r7: r7 });
+              if (!dispatchCells[addr]) { dispatchCells[addr] = true; changed = true; }
+            }
+          }
+          continue;
+        }
+        if (op === 0x60) { /* RTS */
+          if (st.stack.length) {
+            push(st.stack[st.stack.length - 1], r6, r7,
+                 st.stack.slice(0, -1), a, x, y, sel, srcs, zp, st.spec);
+          }
+          continue;
+        }
+        if (op === 0x40 || op === 0x00) continue; /* RTI / BRK: path ends */
+        push(nextCpu, r6, r7, st.stack, a, x, y, sel, srcs, zp, st.spec, cmp);
+      }
+
+      /* seed from recorded indirect jumps / unknown-bank targets */
+      indJumps.forEach(function (j) {
+        var los = Object.keys(zpVals[j.cell]).map(Number);
+        var his = Object.keys(zpVals[(j.cell + 1) & 0xFF]).map(Number);
+        los.forEach(function (lo) {
+          his.forEach(function (hi) {
+            var entry = lo | (hi << 8);
+            if (entry < 0xC000) return; /* fixed window only */
+            if (!decodesClean(entry, j.r6, j.r7)) return;
+            if (addSeed(entry, j.r6, j.r7, true)) changed = true;
+          });
+        });
+      });
+      unknownTargets.forEach(function (t) {
+        var window = (t.cpu >> 13) - 4;
+        if (window !== 0 && window !== 1) return;
+        var banks = possibleBanks[window === 0 ? 6 : 7];
+        Object.keys(banks).map(Number).forEach(function (bank) {
+          var r6 = window === 0 ? bank : t.r6;
+          var r7 = window === 1 ? bank : t.r7;
+          if (!decodesClean(t.cpu, r6, r7)) return;
+          if (addSeed(t.cpu, r6, r7, true)) changed = true;
+        });
+      });
+
+      result = { sites: sites, covered: covered, coveredStarts: coveredStarts,
+                 warnings: warnings,
+                 refusals: refusals, states: states };
+      if (!changed) break;
+    }
+
+    if (result.refusals.length) {
+      var mode1 = result.refusals.filter(function (r) {
+        return r.refuse === "prg-mode1";
+      });
+      return mode1.length ? mode1[0] : result.refusals[0];
+    }
+
+    /* canonical mapper writes in unreached bytes with code-like
+       context: missed dispatch must refuse, not silently convert */
+    function speculativePatchable(site) {
+      if (site.firm) {
+        /* vnext: firm decode-range/indexed sites reached by decoding
+           data as code (Parasol Henbee bank-0 table) must also pass
+           local decode validation; canonical firm sites are proven
+           precise against the historical corpus. */
+        if (opts.vnext && !canonicalAddr[site.addr] && !localCode(site.off)) {
+          result.warnings.firmDataIgnored =
+            (result.warnings.firmDataIgnored || 0) + 1;
+          return false;
+        }
+        return true;
+      }
+      if (/^idx/.test(site.cls)) return false;
+      if (!strongContext(site.off) &&
+          !(opts.vnext && canonicalAddr[site.addr] &&
+            localCodeStrict(site.off))) return false;
+      /* vnext: speculative decode-range (non-canonical) sites are
+         data-table false positives too often (Parasol Henbee);
+         only canonical addresses are patched speculatively. */
+      if (opts.vnext && !canonicalAddr[site.addr]) return false;
+      return true;
+    }
+    var siteSet = {};
+    Object.keys(result.sites).forEach(function (k) {
+      var site = result.sites[k];
+      if (speculativePatchable(site)) siteSet[k] = true;
+    });
+    var scatteredSites = [];
+    var canonical = canonicalAddr;
+    for (i = 3; i + 2 < prg.length; i++) {
+      /* vnext: a candidate covered only as operand bytes of a
+         misaligned decode is still a candidate (Punisher $1EA8A);
+         instruction starts are already classified. */
+      if (siteSet[i] || (opts.vnext ? result.coveredStarts[i]
+                                    : result.covered[i])) continue;
+      var op2 = prg[i], addr2 = prg[i + 1] | (prg[i + 2] << 8);
+      var isCanonical = (op2 === 0x8D || op2 === 0x8E || op2 === 0x8C) && canonical[addr2];
+      var isIndexed = (op2 === 0x9D || op2 === 0x99) &&
+        (addr2 === 0x8000 || addr2 === 0xA000 || addr2 === 0xC000 || addr2 === 0xE000);
+      var isWram = op2 === 0x8D && addr2 >= 0x7000 && addr2 <= (opts.dynamic ? 0x76FF : 0x73FF);
+      if ((isCanonical || isIndexed || isWram) &&
+          (strongContext(i) ||
+           (opts.scattered && isCanonical && localCodeStrict(i)))) {
+        if (opts.scattered && isCanonical && !isWram &&
+            (localCode(i) || localCodeStrict(i))) {
+          var sBlock = (addr2 >> 13) - 4, sParity = addr2 & 1;
+          var sCls = [["select","data"],["mirroring","protect"],
+                      ["latch","reload"],["disable","enable"]][sBlock][sParity];
+          scatteredSites.push({ off: i, cls: sCls,
+            reg: op2 === 0x8D ? "A" : op2 === 0x8E ? "X" : "Y",
+            addr: addr2, firm: false, scattered: true });
+          siteSet[i] = true;
+          continue;
+        }
+        if (opts.vnext && !(isWram || isIndexed ? localCodeStrict(i)
+                                                 : localCode(i))) {
+          result.warnings.scatteredDataIgnored =
+            (result.warnings.scatteredDataIgnored || 0) + 1;
+          continue;
+        }
+        return refuse(isWram && !isCanonical ? "wram-write" : "scattered-unreachable",
+          "plausible " + (isWram ? "trainer-area" : "mapper") +
+          " write in unreached bytes at PRG $" + hex(i, 5));
+      }
+    }
+
+    /* Speculative-reached absolute stores with code-like context
+       are patched as well: switchable-bank routines are often
+       entered through table-driven bank selection the analysis
+       cannot prove, and leaving a strong-context canonical write
+       unpatched would refuse the whole conversion in the scan
+       above. Speculative indexed/decode-weak sites are not
+       patched (data tables decode that way). */
+    var siteList = Object.keys(result.sites).map(function (k) {
+      return result.sites[k];
+    }).filter(speculativePatchable)
+      .concat(scatteredSites)
+      .sort(function (p, q) { return p.off - q.off; });
+    result.warnings.speculativeSites =
+      Object.keys(result.sites).length - (siteList.length - scatteredSites.length);
+    result.warnings.speculativePatched = siteList.filter(function (site) {
+      return !site.firm;
+    }).length;
+    if (!siteList.length) return refuse("no-sites", "no reachable MMC3 writes found");
+    result.warnings.scatteredPatched = scatteredSites.length;
+    var evSummary = { firmMode0: 0, firmMode1: 0, mode0: 0, mode1: 0, unknown: 0 };
+    Object.keys(evidence).forEach(function (k) {
+      var e = evidence[k];
+      if (e.mode === 0) { evSummary.mode0++; if (e.firm) evSummary.firmMode0++; }
+      else if (e.mode === 1) { evSummary.mode1++; if (e.firm) evSummary.firmMode1++; }
+      else evSummary.unknown++;
+    });
+    return { ok: true, sites: siteList, warnings: result.warnings,
+             evidence: evSummary, assumedMode: assumedMode,
+             states: result.states };
+  }
+  function convertMapper4V28(prgIn, chrIn, headerInfo) {
+    /* v2.8 fixed feature set: dynamic PRG mode (item 1), scattered /
+       JMP-table patching (item 3 only), CHR RAM (item 7). */
+    var opts = { vnext: true, dynamic: true, chrRam: true,
+                 scattered: true, jumpTables: true };
+    headerInfo = headerInfo || {};
+    var prg = prgIn instanceof Uint8Array ? prgIn : new Uint8Array(prgIn || []);
+    var chr = chrIn instanceof Uint8Array ? chrIn : new Uint8Array(chrIn || []);
+    if (headerInfo.mapper !== undefined && headerInfo.mapper !== 4) {
+      return refuse("mapper", "mapper " + headerInfo.mapper + " is not mapper 4");
+    }
+    if (headerInfo.fourScreen) {
+      return refuse("four-screen", "four-screen / TxSROM mirroring is not supported");
+    }
+    if (headerInfo.battery) {
+      return refuse("wram-battery",
+        "battery save RAM overlaps the $7000 trainer area");
+    }
+    var chrRam = !chr.length;
+    if (chrRam && !opts.chrRam) {
+      return refuse("chr-ram", "CHR RAM games are not supported");
+    }
+    if (!isPow2(prg.length) || prg.length < 32768 ||
+        prg.length > (chrRam ? 524288 : 262144) ||
+        (!chrRam && (!isPow2(chr.length) || chr.length < 8192 ||
+                     chr.length > 262144))) {
+      return refuse("size",
+        "PRG " + prg.length / 1024 + " KB / CHR " + chr.length / 1024 +
+        " KB outside supported shapes");
+    }
+    var chrPaddedLen = chrRam ? 0 : Math.max(32768, chr.length);
+    if (prg.length + chrPaddedLen > 512 * 1024) {
+      return refuse("size", "PRG + CHR exceeds 512 KB / 8 sides");
+    }
+    var mirroring = headerInfo.mirroring === "horizontal" ? "horizontal" : "vertical";
+    var nb = prg.length / 8192;
+    var nmiTarget = prg[(nb - 1) * 8192 + 0x1FFA] |
+                    (prg[(nb - 1) * 8192 + 0x1FFB] << 8);
+    if (nmiTarget < 0x8000 || (!opts.dynamic && nmiTarget < 0xC000)) {
+      return refuse("size", "NMI vector $" + hex(nmiTarget, 4) +
+        " is not in a fixed PRG window");
+    }
+
+    var aopts = { vnext: true, dynamic: true, scattered: true,
+                  jumpTables: true, mode: 0 };
+    var analysis = analyzeV28(prg, aopts);
+    if (!analysis.ok) return analysis;
+    var assumedMode = 0, alwaysRemap = false;
+    if (opts.dynamic && analysis.evidence) {
+      var ev = analysis.evidence;
+      if (ev.firmMode1 > 0 && ev.firmMode0 === 0) {
+        /* fixed PRG mode 1: re-traverse with swapped windows */
+        aopts.mode = 1;
+        var a1 = analyzeV28(prg, aopts);
+        if (!a1.ok) return a1;
+        analysis = a1; assumedMode = 1;
+      } else if (ev.firmMode1 > 0 && ev.firmMode0 > 0) {
+        /* dynamic mode switcher: union sites from both traversals */
+        aopts.mode = 1;
+        var a2 = analyzeV28(prg, aopts);
+        if (!a2.ok) return a2;
+        var byOff = {};
+        analysis.sites.concat(a2.sites).forEach(function (site) {
+          var old = byOff[site.off];
+          if (old && (old.cls !== site.cls || old.reg !== site.reg)) {
+            byOff[site.off] = null; /* conflict marker */
+          } else if (!old) byOff[site.off] = site;
+        });
+        var conflict = Object.keys(byOff).some(function (k) { return !byOff[k]; });
+        if (conflict) {
+          return refuse("ambiguous-mode",
+            "dynamic PRG-mode switcher with conflicting site classification");
+        }
+        analysis.sites = Object.keys(byOff).map(function (k) { return byOff[k]; })
+          .sort(function (p, q) { return p.off - q.off; });
+        alwaysRemap = true;
+      }
+      /* NMI in the swapped window is only safe for fixed mode 1 */
+      if (nmiTarget >= 0x8000 && nmiTarget < 0xC000 && assumedMode !== 1) {
+        return refuse("size", "NMI vector $" + hex(nmiTarget, 4) +
+          " is in the PRG-mode-swapped window");
+      }
+      if (nmiTarget >= 0xC000 && nmiTarget < 0xE000 && assumedMode === 1) {
+        return refuse("size", "NMI vector $" + hex(nmiTarget, 4) +
+          " is in the R6 window under PRG mode 1");
+      }
+    }
+
+    /* extra trainer entries this game's write forms need */
+    var extra = {};
+    analysis.sites.forEach(function (s) {
+      if (s.cls === "data" && s.reg !== "A") extra["data" + s.reg] = true;
+      else if (s.cls === "latch" && s.reg === "Y") extra.latchY = true;
+      else if (s.cls === "protect") extra.noop = true;
+      else if (/^idx/.test(s.cls) && s.cls !== "idx30X") extra[s.cls] = true;
+    });
+    if (opts.dynamic) {
+      extra.selectA = true;
+      analysis.sites.forEach(function (s) {
+        if (s.cls === "select" && s.reg !== "A") extra["select" + s.reg] = true;
+      });
+    }
+    var extraNames = Object.keys(extra).sort();
+    var trainer = buildTrainerV28({
+      nmiTarget: nmiTarget, mirroring: mirroring,
+      fixedC: ((nb - 2) << 2) & 0xFF, fixedE: ((nb - 1) << 2) & 0xFF,
+      prgMask: ((nb - 1) << 2) & 0xFF,
+      chrRam: chrRam, dynamic: !!opts.dynamic,
+      chrMask: chrRam ? 0x07 : (chr.length / 1024 - 1),
+      assumedMode: assumedMode, alwaysRemap: alwaysRemap
+    }, extraNames);
+    if (!trainer) {
+      return refuse("trainer-overflow",
+        "trainer code with entries " + extraNames.join(",") +
+        " exceeds the 512 B trainer area before the shadows");
+    }
+
+    /* length-preserving patches */
+    var patched = new Uint8Array(prg);
+    var counts = {};
+    function jsr(addr) { return [0x20, addr & 0xFF, addr >> 8]; }
+    analysis.sites.forEach(function (s) {
+      counts[s.cls] = (counts[s.cls] || 0) + 1;
+      var bytes = null;
+      if (s.cls === "select" && !opts.dynamic) {
+        patched[s.off + 1] = trainer.selShadow & 0xFF;
+        patched[s.off + 2] = trainer.selShadow >> 8;
+        return;
+      } else if (s.cls === "select") bytes = jsr(trainer.entry["select" + s.reg]);
+      else if (s.cls === "data") bytes = jsr(trainer.entry["data" + (s.reg === "A" ? "" : s.reg)]);
+      else if (s.cls === "mirroring") bytes = jsr(trainer.entry["mirr" + s.reg]);
+      else if (s.cls === "protect") bytes = jsr(trainer.entry.noop);
+      else if (s.cls === "latch") bytes = jsr(trainer.entry["latch" + s.reg]);
+      else if (s.cls === "reload") { patched[s.off] = 0x2C; return; } /* BIT */
+      else if (s.cls === "disable") bytes = jsr(trainer.entry.irqdis);
+      else if (s.cls === "enable") bytes = jsr(trainer.entry.irqen);
+      else if (s.cls === "idx30X") bytes = jsr(trainer.entry.irqenX);
+      else if (/^idx/.test(s.cls)) bytes = jsr(trainer.entry[s.cls]);
+      if (bytes) patched.set(bytes, s.off);
+    });
+    /* NMI vector -> trainer ack hook */
+    var nmiOff = prg.length - 6;
+    patched[nmiOff] = 0x00; patched[nmiOff + 1] = 0x70;
+    var patchBytes = 0;
+    for (var i = 0; i < prg.length; i++) if (patched[i] !== prg[i]) patchBytes++;
+
+    /* CHR padded by duplication to a 32 KB multiple */
+    var chrPadded = new Uint8Array(chrPaddedLen);
+    for (var pos = 0; chr.length && pos < chrPaddedLen; pos += chr.length) {
+      chrPadded.set(chr.subarray(0, Math.min(chr.length, chrPaddedLen - pos)), pos);
+    }
+
+    var prgChunks = prg.length / 32768, chrChunks = chrPaddedLen / 32768;
+    var sideCount = Math.ceil(prgChunks / 2) + Math.ceil(chrChunks / 2);
+    if (sideCount > 8) return refuse("size", "needs " + sideCount + " sides");
+    var doctorHeader = new Uint8Array(
+      [0x40, 0x20].concat(ascii(CATALOGUE), [0x00, sideCount - 1]));
+
+    var sideFiles = [];
+    for (var c = 0; c < prgChunks; c += 2) {
+      var files = [];
+      if (c === 0) {
+        files.push(filePair(0x7000, 0, trainer.bytes));
+        files.push(filePair(0x4FFF, 0, doctorHeader));
+      }
+      [c, c + 1].forEach(function (chunk) {
+        if (chunk >= prgChunks) return;
+        var base = chunk * 32768;
+        files.push(filePair(0x8000, chunk * 16, patched.subarray(base, base + 16384)));
+        files.push(filePair(0xC000, chunk * 16, patched.subarray(base + 16384, base + 32768)));
+      });
+      sideFiles.push(files);
+    }
+    for (var d = 0; d < chrChunks; d += 2) {
+      var cfiles = [];
+      [d, d + 1].forEach(function (chunk) {
+        if (chunk >= chrChunks) return;
+        cfiles.push(filePair(0x8000, 1 + 8 * chunk,
+          chrPadded.subarray(chunk * 32768, chunk * 32768 + 32768)));
+      });
+      sideFiles.push(cfiles);
+    }
+    var sides = sideFiles.map(function (files, idx) {
+      var bytes = buildSide(idx, files);
+      return { letter: String.fromCharCode(65 + idx), bytes: bytes,
+               prefix: hex(bytes[2], 2) };
+    });
+
+    return {
+      sides: sides,
+      meta: {
+        mapper: 4, prgKB: prg.length / 1024, chrKB: chr.length / 1024,
+        chrPaddedKB: chrPaddedLen / 1024, mirroring: mirroring,
+        flag: 0x40, mode: 0x20, final: sideCount - 1,
+        catalogue: CATALOGUE, sideCount: sideCount,
+        trainerBytes: trainer.bytes.length, trainerCodeBytes: trainer.codeBytes,
+        extraEntries: extraNames, patchSites: counts,
+        patchBytes: patchBytes, nmiTarget: nmiTarget,
+        irq: { inc: IRQ_INC, off: IRQ_OFF, k: IRQ_K },
+        warnings: analysis.warnings, analysisStates: analysis.states,
+        chrRam: chrRam, dynamic: !!opts.dynamic,
+        assumedMode: assumedMode, alwaysRemap: alwaysRemap,
+        evidence: analysis.evidence || null,
+        siteOffsets: analysis.sites.map(function (x) { return x.off; })
+      }
+    };
+  }
+
+  /* WRAM-clear refusal guard (SMB3-class). Some games clear the
+     whole $6000-$7FFF PRG-RAM window at reset, wiping the $7000
+     trainer (Super Mario Bros 3 clears pages $7F down to $60 via
+     STA ($00),Y). The historical conversion used a stub outside
+     WRAM; until trainer relocation exists, refuse rather than emit
+     a broken conversion. Recognised idioms, all requiring the
+     cleared range to cover a trainer page $70-$76:
+       1. indirect page loop: LDA #hi / STA zp+1 ... STA (zp),Y /
+          DEY|INY / BNE / DEC|INC zp+1 / LDA zp+1 / CMP #bound / BNE
+       2. indexed page loop: STA $7x00,X|Y (x = 0..6) / INX|INY|
+          DEX|DEY / BNE back over the store
+       3. unrolled page stores: >= 8 distinct STA $xx00,X|Y pages
+          (same index register, within 160 bytes) covering $70-$76
+     Returns a refuse object, or null when no clear loop is found.
+     Checked against all 29 paired mapper-4 samples: fires only on
+     SMB3 among games that reach the vnext path (the other hits are
+     battery games already refused before the retry). */
+  function wramClearGuardV28(prg) {
+    var n = prg.length, i, j, k;
+    for (i = 0; i + 20 < n; i++) {
+      /* 1. indirect page-clear loop */
+      if (prg[i] === 0xA9 && prg[i + 1] >= 0x60 && prg[i + 1] <= 0x7F &&
+          prg[i + 2] === 0x85 && prg[i + 3] >= 1) {
+        var hi = prg[i + 1], zp1 = prg[i + 3], zp = zp1 - 1;
+        for (j = i + 4; j < Math.min(n - 10, i + 28); j++) {
+          if (prg[j] !== 0x91 || prg[j + 1] !== zp) continue;
+          k = j + 2;
+          if ((prg[k] === 0x88 || prg[k] === 0xC8) && prg[k + 1] === 0xD0 &&
+              (prg[k + 3] === 0xC6 || prg[k + 3] === 0xE6) &&
+              prg[k + 4] === zp1 && prg[k + 5] === 0xA5 &&
+              prg[k + 6] === zp1 && prg[k + 7] === 0xC9 &&
+              prg[k + 9] === 0xD0) {
+            var bound = prg[k + 8];
+            var lo = prg[k] === 0x88 ? bound + 1 : hi;
+            var top = prg[k] === 0x88 ? hi : bound - 1;
+            if (lo <= 0x76 && top >= 0x70) {
+              return refuse("wram-clear",
+                "game clears WRAM pages $" + hex(lo, 2) + "-$" +
+                hex(top, 2) + "00, covering the $7000 trainer area " +
+                "(loop at PRG $" + hex(i, 5) + ")");
+            }
+          }
+          break;
+        }
+      }
+      /* 2. indexed page-clear loop over a trainer page */
+      if ((prg[i] === 0x9D || prg[i] === 0x99) && prg[i + 1] === 0x00 &&
+          prg[i + 2] >= 0x70 && prg[i + 2] <= 0x76 &&
+          (prg[i + 3] === 0xE8 || prg[i + 3] === 0xC8 ||
+           prg[i + 3] === 0xCA || prg[i + 3] === 0x88) &&
+          prg[i + 4] === 0xD0) {
+        var off = prg[i + 5] >= 0x80 ? prg[i + 5] - 256 : prg[i + 5];
+        if (i + 6 + off <= i) {
+          return refuse("wram-clear",
+            "game clears WRAM page $" + hex(prg[i + 2], 2) +
+            "00, covering the $7000 trainer area (loop at PRG $" +
+            hex(i, 5) + ")");
+        }
+      }
+    }
+    /* 3. unrolled page stores */
+    var stores = [];
+    for (i = 0; i + 2 < n; i++) {
+      if ((prg[i] === 0x9D || prg[i] === 0x99) && prg[i + 1] === 0x00 &&
+          prg[i + 2] >= 0x60 && prg[i + 2] <= 0x7F) {
+        stores.push({ off: i, op: prg[i], page: prg[i + 2] });
+      }
+    }
+    for (i = 0; i < stores.length; i++) {
+      var pages = {}, count = 0, covers = false;
+      for (j = i; j < stores.length &&
+           stores[j].off - stores[i].off <= 160; j++) {
+        if (stores[j].op !== stores[i].op || pages[stores[j].page]) continue;
+        pages[stores[j].page] = true; count++;
+        if (stores[j].page >= 0x70 && stores[j].page <= 0x76) covers = true;
+      }
+      if (count >= 8 && covers) {
+        return refuse("wram-clear",
+          "game clears WRAM pages including the $7000 trainer area " +
+          "(unrolled stores at PRG $" + hex(stores[i].off, 5) + ")");
+      }
+    }
+    return null;
+  }
+
+
+  /* Baseline-first wrapper (v2.8 entry point). The proven baseline
+     converter runs unchanged; only its refusal codes below retry
+     through the vnext path, after the WRAM-clear guard. RMW games
+     retry only so data-byte false positives can clear -- a firm
+     RMW still refuses inside analyzeV28 (no RMW patching). */
+  function convertMapper4VNext(prgIn, chrIn, headerInfo) {
+    var base = convertMapper4(prgIn, chrIn, headerInfo);
+    if (!base.refuse) { base.meta.via = "baseline"; return base; }
+    var retry = { "prg-mode1": 1, "prg-mode-unproven": 1,
+                  "scattered-unreachable": 1, "rmw-mapper": 1,
+                  "chr-ram": 1 };
+    if (!retry[base.refuse]) return base;
+    var prg = prgIn instanceof Uint8Array ? prgIn
+      : new Uint8Array(prgIn || []);
+    var guard = wramClearGuardV28(prg);
+    if (guard) { guard.baselineRefuse = base.refuse; return guard; }
+    var r = convertMapper4V28(prgIn, chrIn, headerInfo);
+    if (r.refuse) { r.baselineRefuse = base.refuse; return r; }
+    r.meta.via = "vnext";
+    r.meta.baselineRefuse = base.refuse;
+    return r;
+  }
+  var api = { convertMapper4: convertMapper4, analyzeMapper4: analyze,
+              convertMapper4VNext: convertMapper4VNext };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.GDMapper4 = api;
 })(typeof window !== "undefined" ? window : globalThis);
@@ -5695,7 +7712,7 @@ var GD = (function () {
     25: function (rom) { return GDMapper25.convertMapper25(rom.prg, rom.chr, rom); },
     16: function (rom) { return GDMapper16.convertMapper16(rom.prg, rom.chr, rom); },
     1: function (rom) { return GDMapper1.convertMapper1(rom.prg, rom.chr, rom); },
-    4: function (rom) { return GDMapper4.convertMapper4(rom.prg, rom.chr, rom); }
+    4: function (rom) { return GDMapper4.convertMapper4VNext(rom.prg, rom.chr, rom); }
   };
   function protectConvert(rom) {
     if (rom._protectCache) return rom._protectCache;
