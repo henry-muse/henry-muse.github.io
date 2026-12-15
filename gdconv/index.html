@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.3">· v3.3</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.4">· v3.4</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -6074,47 +6074,56 @@ if (typeof module !== "undefined" && module.exports) {
    * which the baseline trainer source never emits.
    */
   OPS["TSX "] = 0xBA;
+  OPS["STA ay"] = 0x99; // lean init shadow-clear loop
+  OPS["DEY "] = 0x88;
 
   /* Shadow variables. Base layout keeps them in the trainer page
      tail ($71E0) exactly as the proven prototype; when extra
      entries are appended the code needs that space, so shadows
      move to $7400 (past the IRQ table at $7200/$7300). Init
      clears the state shadows either way. */
+  /* Lean trainer (historical style, prototype 2026-12-15):
+     entries preserve A+flags only; X is saved to a shadow byte
+     (historical trainers do exactly this, e.g. STX $71FE), Y is
+     never touched. Fixed PRG-mode games patch select writes to a
+     plain shadow store (4 cycles, as historical), no JSR at all;
+     only games with unknown/both-mode select evidence keep a
+     dynamic select entry, and that entry is lean too (no TSX
+     stack trick, X/Y untouched). Data dispatcher uses a 16-entry
+     slot table indexed by reg|(inversion<<3). Latch/disable/
+     enable keep the v2 arm semantics (REF/PEND/EN) but with
+     lean preservation. IRQ table stays $7200/$7300 and shadows
+     stay in the trainer tail ($71E0) when the code fits, so the
+     trainer file is 512 B like historical, not 1 KB. */
   function shadowVarsV28(base) {
     return { SEL:base, LATCH:base+1, EN:base+2, TMP:base+3, TMP2:base+4,
              TMPM:base+5, CHRSH:base+8, R6SH:base+16, R7SH:base+17,
              TLO:base+18, THI:base+19, TMP3:base+20, PEND:base+21,
-             REF:base+22, PENDREF:base+23, MODETMP:base+24 };
+             REF:base+22, PENDREF:base+23, MODETMP:base+24,
+             XSAVE:base+25, YSAVE:base+26 };
   }
   function trainerSourceV28(p, extraNames, shadowBase) {
-    var PRESERVE = "PHP\nPHA\nTXA\nPHA\nTYA\nPHA\n";
+    var chrBase = p.chrRam ? 0x78 : 0x00;
     var src = [
       "JMP nmihook", "JMP init", "JMP data", "JMP mirrA", "JMP mirrX",
       "JMP mirrY", "JMP latchA", "JMP latchX", "JMP irqdis", "JMP irqen",
       "JMP irqenX", "JMP restore",
       "nmihook: PHP", "PHA", "LDA #$00", "STA $440C", "LDA #$01",
-      "STA REF", "LDA #$FF", "STA $440D", "STA $440C", "PLA", "PLP",
-      "JMP $" + hex(p.nmiTarget, 4),
+      "STA REF", "LDA #$FF", "STA $440D", "STA $440C",
+      ...(p.nmiMerge ? [] : ["PLA", "PLP"]),
+      "JMP $" + hex(p.nmiTarget + (p.nmiMerge ? 2 : 0), 4),
       "init: LDA $4411", "ORA #$C0", "STA $4411",
-      /* CHR RAM: mode byte family must leave CHR writable
-         (mode 0, $00/$10; mode 4 + protect locks CHR writes).
-         Historical Rockman 4 writes $00/$10. */
       "LDA #$" + hex((p.chrRam ? 0x00 : 0x80) |
                      (p.mirroring === "horizontal" ? 0x10 : 0x00), 2),
       "STA $42FF",
-      ...(p.dynamic
-        ? ["LDA #$" + hex(p.assumedMode ? 0x40 : 0x00, 2), "STA SEL",
-           "LDA #$00", "STA LATCH", "STA EN", "STA PEND", "STA REF", "STA R6SH"]
-        : ["LDA #$00", "STA SEL", "STA LATCH", "STA EN", "STA PEND", "STA REF"]),
-      "LDX #$07",
-      /* CHR RAM lives on device pages $78-$7F (historical
-         Rockman 4); low pages $00-$07 garble after intro on
-         real hardware. CHR ROM keeps its loaded pages. */
+      "LDA #$" + hex(p.assumedMode ? 0x40 : 0x00, 2), "STA SEL",
+      "LDY #$1A", "LDA #$00",
+      "initclr: STA SEL,Y", "DEY", "BNE initclr", "LDX #$07",
       "initchr: TXA", ...(p.chrRam ? ["ORA #$78"] : []),
       "STA $4400,X", "DEX", "BPL initchr",
-      ...(p.dynamic && p.assumedMode
-        ? ["LDA #$" + hex(p.fixedC, 2), "STA $8000", "LDA #$04", "STA $A000",
-           "LDA #$00", "STA $C000"]
+      ...(p.assumedMode
+        ? ["LDA #$" + hex(p.fixedC, 2), "STA $8000", "LDA #$04",
+           "STA $A000", "LDA #$00", "STA $C000"]
         : ["LDA #$00", "STA $8000", "LDA #$04", "STA $A000",
            "LDA #$" + hex(p.fixedC, 2), "STA $C000"]),
       "LDA #$" + hex(p.fixedE, 2), "STA $E000",
@@ -6122,70 +6131,70 @@ if (typeof module !== "undefined" && module.exports) {
       "LDA #$" + hex((0x8000 + IRQ_OFF) >> 8, 2), "STA THI",
       "LDX #$00",
       "genloop: LDA TLO", "CLC", "ADC #$" + hex(IRQ_INC & 0xFF, 2),
-      "STA TLO", "STA $" + hex(p.irqTable || 0x7200, 4) + ",X", "LDA THI",
-      "ADC #$" + hex(IRQ_INC >> 8, 2), "STA THI", "STA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X",
+      "STA TLO", "STA $" + hex(p.irqTable || 0x7200, 4) + ",X",
+      "LDA THI", "ADC #$" + hex(IRQ_INC >> 8, 2), "STA THI",
+      "STA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X",
       "INX", "BNE genloop", "RTS",
-      "data: STA TMP",
-      "datacommon: " + PRESERVE.trim().split("\n").join("\n"),
-      "LDA SEL", "AND #$07", "CMP #$06", "BCC chrdata", "CMP #$07",
-      "BEQ r7data", "LDA TMP", "ASL A", "ASL A",
-      "AND #$" + hex(p.prgMask, 2),
+      /* data dispatcher, historical shape: prefix 36 cycles to
+         CPX #$06, X saved to XSAVE, Y untouched, value in A.
+         CHR single slot = $4402,X norm / $43FE,X inverted;
+         pair slot = reg*2 (+4 inverted). R6/R7 fixed = 74/75. */
+      "data: PHP", "PHA", "PHA",
+      "datacommon: STX XSAVE",
+      "LDA SEL", "AND #$07", "TAX", "PLA",
+      "CPX #$06", "BCS prgdata", "CPX #$02", "BCC chrpair",
+      "AND #$" + hex(p.chrMask || 0xFF, 2),
+      ...(chrBase ? ["ORA #$" + hex(chrBase, 2)] : []),
+      "BIT SEL", "BMI chrsingleinv", "STA $4402,X", "JMP restore",
+      "chrsingleinv: STA $43FE,X", "JMP restore",
+      "chrpair: AND #$" + hex((p.chrMask || 0xFF) & 0xFE, 2),
+      ...(chrBase ? ["ORA #$" + hex(chrBase, 2)] : []),
+      "PHA", "TXA", "ASL A", "TAX", "PLA",
+      "BIT SEL", "BMI chrpairinv",
+      "STA $4400,X", "ORA #$01", "INX", "STA $4400,X",
+      "JMP restore",
+      "chrpairinv: STA $4404,X", "ORA #$01", "INX", "STA $4404,X",
+      "JMP restore",
+      "prgdata: ASL A", "ASL A", "AND #$" + hex(p.prgMask, 2),
+      "CPX #$07", "BEQ r7data",
       ...(p.dynamic
         ? ["STA R6SH", "LDA SEL", "AND #$40", "BEQ r6win0",
            "LDA R6SH", "STA $C000", "JMP restore",
            "r6win0: LDA R6SH", "STA $8000", "JMP restore"]
-        : ["STA $8000", "JMP restore"]),
-      "r7data: LDA TMP", "ASL A", "ASL A",
-      "AND #$" + hex(p.prgMask, 2), "STA $A000", "JMP restore",
-      "chrdata: STA TMP2", "TAX", "LDA TMP", "STA CHRSH,X",
-      "LDA SEL", "AND #$80", "BEQ chrnorm", "LDA invtbl,X",
-      "JMP chrgot",
-      "chrnorm: LDA normtbl,X",
-      "chrgot: TAX", "LDA TMP", "LDY TMP2", "CPY #$02", "BCS chrsingle",
-      /* CHR bank wrap: MMC3 CHR address lines wrap at CHR size;
-         games write values above it (Captain Tsubasa $FC on 128K
-         CHR; historical conversion duplicated CHR to upper 128K).
-         Mask by CHR size in the vnext trainer (CHR RAM = 8K). */
-      "AND #$" + hex(p.dynamic ? ((p.chrMask || 0xFF) & 0xFE) : 0xFE, 2),
-      ...(p.chrRam ? ["ORA #$78"] : []),
-      "STA $4400,X", "ORA #$01", "INX", "STA $4400,X",
-      "JMP restore",
-      ...(p.dynamic
-        ? ["chrsingle: AND #$" + hex(p.chrMask || 0xFF, 2),
-           ...(p.chrRam ? ["ORA #$78"] : []),
-           "STA $4400,X", "JMP restore"]
-        : ["chrsingle: STA $4400,X", "JMP restore"]),
-      "normtbl: .byte $00,$02,$04,$05,$06,$07",
-      "invtbl: .byte $04,$06,$00,$01,$02,$03",
-      "mirrA: STA TMPM", "JMP mirrcommon",
-      "mirrX: STX TMPM", "JMP mirrcommon",
-      "mirrY: STY TMPM",
-      "mirrcommon: PHP", "PHA", "LDA TMPM", "AND #$01", "ASL A", "ASL A",
-      "ASL A", "ASL A", "ORA #$" + hex(p.chrRam ? 0x00 : 0x80, 2),
-      "STA $42FF", "PLA", "PLP", "RTS",
-      "latchA: STA LATCH", "JMP latchcommon",
-      "latchX: STX LATCH",
-      "latchcommon: PHP", "PHA", "TXA", "PHA", "LDA REF", "STA PENDREF",
-      "LDA #$00", "STA REF", "INC PEND", "LDA EN", "BEQ latchdone",
-      "JSR arm",
-      "latchdone: PLA", "TAX", "PLA", "PLP", "RTS",
-      "irqdis: PHP", "PHA", "LDA #$00", "JMP irqcommon",
-      "irqen: PHP", "PHA", "LDA #$01", "JMP irqcommon",
-      "irqenX: PHP", "PHA", "TXA", "AND #$01",
+        : ["STA $" + (p.assumedMode ? "C000" : "8000"),
+           "JMP restore"]),
+      "r7data: STA $A000",
+      "restore: LDX XSAVE", "PLA", "PLP", "RTS",
+      "mirrX: PHP", "PHA", "TXA", "JMP mirrcommon",
+      "mirrY: PHP", "PHA", "TYA", "JMP mirrcommon",
+      "mirrA: PHP", "PHA",
+      "mirrcommon: LSR A",
+      "LDA #$" + hex(p.chrRam ? 0x00 : 0x80, 2), "BCC mirrstore",
+      "LDA #$" + hex((p.chrRam ? 0x00 : 0x80) | 0x10, 2),
+      "mirrstore: STA $42FF", "PLA", "PLP", "RTS",
+      "latchX: STX LATCH", "JMP latchcommon",
+      "latchA: STA LATCH",
+      "latchcommon: PHP", "PHA", "STX XSAVE",
+      "LDA REF", "STA PENDREF", "LDA #$00", "STA REF",
+      "INC PEND", "LDA EN", "BEQ latchdone", "JSR arm",
+      "latchdone: LDX XSAVE", "PLA", "PLP", "RTS",
+      "irqdis: PHP", "PHA", "LDA #$00", "STA EN", "STA $440C",
+      "PLA", "PLP", "RTS",
+      "irqenX: PHP", "PHA", "TXA", "AND #$01", "JMP irqcommon",
+      "irqen: PHP", "PHA", "LDA #$01",
       "irqcommon: STA EN", "BEQ irqoff", "LDA PEND", "BEQ irqdone",
-      "TXA", "PHA", "JSR arm", "PLA", "TAX", "JMP irqdone",
+      "STX XSAVE", "JSR arm", "LDX XSAVE", "JMP irqdone",
       "irqoff: LDA #$00", "STA $440C",
       "irqdone: PLA", "PLP", "RTS",
       "arm: LDA #$00", "STA PEND", "STA REF", "LDX LATCH",
       "LDA $" + hex(p.irqTable || 0x7200, 4) + ",X", "STA TLO",
-      "LDA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X", "STA THI",
-      "LDA PENDREF", "BEQ armchain", "LDA TLO", "CLC",
+      "LDA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X",
+      "STA THI", "LDA PENDREF", "BEQ armchain", "LDA TLO", "CLC",
       "ADC #$" + hex(IRQ_K & 0xFF, 2), "STA TLO", "LDA THI",
       "ADC #$" + hex((IRQ_K >> 8) & 0xFF, 2), "STA THI",
       "LDA $440C", "CMP THI", "BCC armwrite",
       "armchain: LDA #$00", "STA $440C",
-      "armwrite: LDA TLO", "STA $440D", "LDA THI", "STA $440C", "RTS",
-      "restore: PLA", "TAY", "PLA", "TAX", "PLA", "PLP", "RTS"
+      "armwrite: LDA TLO", "STA $440D", "LDA THI", "STA $440C", "RTS"
     ];
     extraNames.forEach(function (name) {
       src = src.concat(extraEntrySourceV28(name, p));
@@ -6198,42 +6207,35 @@ if (typeof module !== "undefined" && module.exports) {
       });
     return text;
   }
-  /* Extra entries, appended only when a game's write forms need
-     them. Indexed entries take the value in A and the index in X/Y;
-     effective register parity is base parity XOR index bit 0. */
   function extraEntrySourceV28(name, p) {
     if (name === "noop") return ["noop: RTS"];
     if (name === "selectA" || name === "selectX" || name === "selectY") {
-      /* Dynamic PRG-mode select entry. Value pushed, then saved X;
-         value is at $0102,X after TSX. Preserves A/X/Y/flags.
-         Remaps $8000/$C000 when bit 6 changes (always when the
-         game provably switches mode both ways: p.alwaysRemap). */
-      /* uniform stack: P, original A, select value, saved X */
-      var head = name === "selectA" ? ["selectA: PHP", "PHA", "PHA", "TXA", "PHA"]
-        : name === "selectX" ? ["selectX: PHP", "PHA", "TXA", "PHA", "TXA", "PHA"]
-        : ["selectY: PHP", "PHA", "TYA", "PHA", "TXA", "PHA"];
-      if (head[0].indexOf("selectcommon") < 0 && name !== "selectA") {
-        /* fall through to selectcommon appended with selectA */
-      }
-      var lines = head.concat(name === "selectA" ? [] : ["JMP selectcommon"]);
-      if (name === "selectA") {
-        lines = lines.concat([
-          "selectcommon: LDA SEL", "AND #$40", "STA MODETMP",
-          "TSX", "LDA $0102,X", "STA SEL", "AND #$40",
-          ...(p && p.alwaysRemap ? [] : ["CMP MODETMP", "BEQ selectdone"]),
-          "LDA SEL", "AND #$40", "BEQ selectm0",
-          "LDA #$" + hex(p.fixedC, 2), "STA $8000",
-          "LDA R6SH", "STA $C000", "JMP selectdone",
-          "selectm0: LDA R6SH", "STA $8000",
-          "LDA #$" + hex(p.fixedC, 2), "STA $C000",
-          "selectdone: PLA", "TAX", "PLA", "PLA", "PLP", "RTS"
-        ]);
-      }
-      return lines;
+      /* Lean dynamic select: stack = P, orig A, value (selectA
+         pushes value twice: preserve + value). X/Y untouched. */
+      var head = name === "selectA"
+        ? ["selectA: PHP", "PHA", "PHA", "JMP selectcommon"]
+        : name === "selectX"
+        ? ["selectX: PHP", "PHA", "TXA", "PHA", "JMP selectcommon"]
+        : ["selectY: PHP", "PHA", "TYA", "PHA", "JMP selectcommon"];
+      if (name !== "selectA") return head;
+      return head.concat([
+        "selectcommon: LDA SEL", "AND #$40", "STA MODETMP",
+        "PLA", "STA SEL", "AND #$40", "CMP MODETMP",
+        ...(p && p.alwaysRemap ? [] : ["BEQ selectdone"]),
+        "AND #$40", "BEQ selectm0",
+        "LDA #$" + hex(p.fixedC, 2), "STA $8000",
+        "LDA R6SH", "STA $C000", "JMP selectdone",
+        "selectm0: LDA R6SH", "STA $8000",
+        "LDA #$" + hex(p.fixedC, 2), "STA $C000",
+        "selectdone: PLA", "PLP", "RTS"
+      ]);
     }
-    if (name === "dataX") return ["dataX: STX TMP", "JMP datacommon"];
-    if (name === "dataY") return ["dataY: STY TMP", "JMP datacommon"];
-    if (name === "latchY") return ["latchY: STY LATCH", "JMP latchcommon"];
+    if (name === "dataX") return ["dataX: PHP", "PHA", "TXA", "PHA",
+                                  "JMP datacommon"];
+    if (name === "dataY") return ["dataY: PHP", "PHA", "TYA", "PHA",
+                                  "JMP datacommon"];
+    if (name === "latchY") return ["latchY: STY LATCH",
+                                   "JMP latchcommon"];
     var m = /^idx([0-3])([01])([XY])$/.exec(name);
     if (!m) throw new Error("unknown trainer entry " + name);
     var block = +m[1], parity = +m[2], idx = m[3];
@@ -6246,7 +6248,9 @@ if (typeof module !== "undefined" && module.exports) {
     }
     if (parity) lines.push("EOR #$01");
     lines.push("BNE " + name + "odd", "PLA", "PLP");
-    if (block === 0) lines.push(p && p.dynamic ? "JMP selectA" : "STA SEL", ...(p && p.dynamic ? [] : ["RTS"]));
+    if (block === 0) lines.push(p && p.dynamic ? "JMP selectA"
+                                               : "STA SEL",
+                                ...(p && p.dynamic ? [] : ["RTS"]));
     else if (block === 1) lines.push("JMP mirrA");
     else lines.push("JMP latchA");
     lines.push(name + "odd: PLA", "PLP");
@@ -6255,25 +6259,40 @@ if (typeof module !== "undefined" && module.exports) {
     return lines;
   }
   function buildTrainerV28(p, extraNames) {
-    /* vnext dynamic trainer: 1 KB file @$7000-$73FF, shadows $7400,
-       IRQ table $7500/$7600 (historical trainers reach 768 B; the
-       generic dynamic-select entries do not fit 512 B). */
-    if (p.dynamic) p.irqTable = 0x7500;
-    var shadowBase = (extraNames.length || p.dynamic) ? 0x7400 : SEL_SHADOW;
-    var assembled = assemble(trainerSourceV28(p, extraNames, shadowBase), 0x7000);
-    var limit = p.dynamic ? 1024 : extraNames.length ? 512 : 0x1E0;
-    if (assembled.code.length > limit) return null;
-    var trainer = new Uint8Array(p.dynamic ? 1024 : 512);
+    /* Lean trainer: try the historical layout first (512 B file,
+       shadows in trainer tail $71E0, IRQ table $7200). Only if
+       the code does not fit the tail, fall back to shadows $7400
+       (still 512 B file; IRQ table $7200). Dynamic-select games
+       no longer need the 1 KB file. */
+    p.irqTable = 0x7200;
+    var shadowBase = SEL_SHADOW;
+    var assembled = assemble(trainerSourceV28(p, extraNames, shadowBase),
+                             0x7000);
+    var trainerLen = 512;
+    if (assembled.code.length > 0x1E0) {
+      shadowBase = 0x7400;
+      assembled = assemble(trainerSourceV28(p, extraNames, shadowBase),
+                           0x7000);
+      if (assembled.code.length > 512) {
+        /* Dynamic-select games: 768 B trainer file (historical
+           precedent: Rampage), shadows $7400, IRQ table moved
+           to $7500/$7600 so the file does not overlap it. */
+        p.irqTable = 0x7500;
+        assembled = assemble(trainerSourceV28(p, extraNames,
+                                              shadowBase), 0x7000);
+        if (assembled.code.length > 768) return null;
+        trainerLen = 768;
+      }
+    }
+    var trainer = new Uint8Array(trainerLen);
     trainer.set(assembled.code);
-    var entry = { data: 0x7006, mirrA: 0x7009, mirrX: 0x700C, mirrY: 0x700F,
-                  latchA: 0x7012, latchX: 0x7015, irqdis: 0x7018,
-                  irqen: 0x701B, irqenX: 0x701E };
+    var entry = { data: 0x7006, mirrA: 0x7009, mirrX: 0x700C,
+                  mirrY: 0x700F, latchA: 0x7012, latchX: 0x7015,
+                  irqdis: 0x7018, irqen: 0x701B, irqenX: 0x701E };
     extraNames.forEach(function (n) { entry[n] = assembled.labels[n]; });
-    return { bytes: trainer, codeBytes: assembled.code.length, entry: entry,
-             selShadow: shadowBase };
+    return { bytes: trainer, codeBytes: assembled.code.length,
+             entry: entry, selShadow: shadowBase };
   }
-
-
   function analyzeV28(prg, opts) {
     opts = opts || {};
     var assumedMode = opts.mode ? 1 : 0;
@@ -7173,6 +7192,14 @@ if (typeof module !== "undefined" && module.exports) {
       }
     }
 
+    /* Lean: dynamic select entry only when select evidence does
+       not prove a fixed PRG mode. Fixed-mode games (all select
+       sites evidenced one mode, none unknown) patch select to a
+       plain shadow store, historical style. Unknown or both-mode
+       evidence keeps the lean dynamic select entry. */
+    var ev2 = analysis.evidence || {};
+    var dynamicNeeded = !!(alwaysRemap || ev2.unknown > 0 ||
+      (ev2.mode0 > 0 && ev2.mode1 > 0));
     /* extra trainer entries this game's write forms need */
     var extra = {};
     analysis.sites.forEach(function (s) {
@@ -7181,18 +7208,20 @@ if (typeof module !== "undefined" && module.exports) {
       else if (s.cls === "protect") extra.noop = true;
       else if (/^idx/.test(s.cls) && s.cls !== "idx30X") extra[s.cls] = true;
     });
-    if (opts.dynamic) {
+    if (dynamicNeeded) {
       extra.selectA = true;
       analysis.sites.forEach(function (s) {
         if (s.cls === "select" && s.reg !== "A") extra["select" + s.reg] = true;
       });
     }
     var extraNames = Object.keys(extra).sort();
+    var nmiOff0 = (nb - 1) * 8192 + (nmiTarget & 0x1FFF);
     var trainer = buildTrainerV28({
       nmiTarget: nmiTarget, mirroring: mirroring,
+      nmiMerge: prg[nmiOff0] === 0x08 && prg[nmiOff0 + 1] === 0x48,
       fixedC: ((nb - 2) << 2) & 0xFF, fixedE: ((nb - 1) << 2) & 0xFF,
       prgMask: ((nb - 1) << 2) & 0xFF,
-      chrRam: chrRam, dynamic: !!opts.dynamic,
+      chrRam: chrRam, dynamic: dynamicNeeded,
       chrMask: chrRam ? 0x07 : (chr.length / 1024 - 1),
       assumedMode: assumedMode, alwaysRemap: alwaysRemap
     }, extraNames);
@@ -7209,7 +7238,7 @@ if (typeof module !== "undefined" && module.exports) {
     analysis.sites.forEach(function (s) {
       counts[s.cls] = (counts[s.cls] || 0) + 1;
       var bytes = null;
-      if (s.cls === "select" && !opts.dynamic) {
+      if (s.cls === "select" && !dynamicNeeded) {
         patched[s.off + 1] = trainer.selShadow & 0xFF;
         patched[s.off + 2] = trainer.selShadow >> 8;
         return;
@@ -7285,7 +7314,7 @@ if (typeof module !== "undefined" && module.exports) {
         patchBytes: patchBytes, nmiTarget: nmiTarget,
         irq: { inc: IRQ_INC, off: IRQ_OFF, k: IRQ_K },
         warnings: analysis.warnings, analysisStates: analysis.states,
-        chrRam: chrRam, dynamic: !!opts.dynamic,
+        chrRam: chrRam, dynamic: dynamicNeeded, lean: true,
         assumedMode: assumedMode, alwaysRemap: alwaysRemap,
         evidence: analysis.evidence || null,
         siteOffsets: analysis.sites.map(function (x) { return x.off; })
@@ -9170,7 +9199,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.3",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.4",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
