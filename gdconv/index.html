@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.4">· v3.4</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.4">· v3.5</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -5306,6 +5306,42 @@ if (typeof module !== "undefined" && module.exports) {
       return false;
     }
 
+    /* Local code validation (same as vnext localCode): some
+       alignment within 24 B before the site decodes cleanly up
+       to it and the following bytes decode as code. Used so a
+       canonical mapper write in unreached bytes refuses (and
+       retries through vnext scattered patching) instead of
+       being silently missed when strongContext is weak, e.g.
+       a dispatch-chain tail STA $A000 / JMP head preceded by
+       STA zp. */
+    var UNOFFICIAL = { 0x04:1,0x0C:1,0x14:1,0x1A:1,0x1C:1,0x34:1,0x3A:1,
+      0x3C:1,0x44:1,0x54:1,0x5A:1,0x5C:1,0x64:1,0x74:1,0x7A:1,0x7C:1,
+      0x80:1,0x89:1,0xDA:1,0xD4:1,0xDC:1,0xEB:1,0xF4:1,0xFA:1,0xFC:1 };
+    function localCode(off) {
+      for (var start = Math.max(0, off - 24); start < off; start++) {
+        var pc = start, ok = true;
+        while (pc < off) {
+          var len = OP_LEN[prg[pc]];
+          if (!len || prg[pc] === 0x00 || UNOFFICIAL[prg[pc]] || pc + len > off) { ok = false; break; }
+          pc += len;
+        }
+        if (!ok || pc !== off) continue;
+        pc = off;
+        for (var n = 0; n < 8; n++) {
+          if (pc + 2 >= prg.length) return n >= 3;
+          var op3 = prg[pc], len3 = OP_LEN[op3];
+          if (!len3 || op3 === 0x00 || UNOFFICIAL[op3]) return false;
+          pc += len3;
+          if (op3 === 0x60 || op3 === 0x40 || op3 === 0x4C || op3 === 0x6C) {
+            return n >= 1;
+          }
+          if (n >= 3 && (BRANCH[op3] || op3 === 0x20)) return true;
+        }
+        return true;
+      }
+      return false;
+    }
+
     /* Local select proof: a load-immediate / AND-immediate /
        shadow load shortly before the site, decoding cleanly up to
        it with no intervening write to the register, proves bit 6
@@ -5839,7 +5875,8 @@ if (typeof module !== "undefined" && module.exports) {
       var isIndexed = (op2 === 0x9D || op2 === 0x99) &&
         (addr2 === 0x8000 || addr2 === 0xA000 || addr2 === 0xC000 || addr2 === 0xE000);
       var isWram = op2 === 0x8D && addr2 >= 0x7000 && addr2 <= 0x73FF;
-      if ((isCanonical || isIndexed || isWram) && strongContext(i)) {
+      if ((isCanonical || isIndexed || isWram) &&
+          (strongContext(i) || (isCanonical && localCode(i)))) {
         return refuse(isWram && !isCanonical ? "wram-write" : "scattered-unreachable",
           "plausible " + (isWram ? "trainer-area" : "mapper") +
           " write in unreached bytes at PRG $" + hex(i, 5));
@@ -7023,7 +7060,7 @@ if (typeof module !== "undefined" && module.exports) {
       if (/^idx/.test(site.cls)) return false;
       if (!strongContext(site.off) &&
           !(opts.vnext && canonicalAddr[site.addr] &&
-            localCodeStrict(site.off))) return false;
+            localCode(site.off))) return false;
       /* vnext: speculative decode-range (non-canonical) sites are
          data-table false positives too often (Parasol Henbee);
          only canonical addresses are patched speculatively. */
@@ -7050,7 +7087,7 @@ if (typeof module !== "undefined" && module.exports) {
       var isWram = op2 === 0x8D && addr2 >= 0x7000 && addr2 <= (opts.dynamic ? 0x76FF : 0x73FF);
       if ((isCanonical || isIndexed || isWram) &&
           (strongContext(i) ||
-           (opts.scattered && isCanonical && localCodeStrict(i)))) {
+           (opts.scattered && isCanonical && localCode(i)))) {
         if (opts.scattered && isCanonical && !isWram &&
             (localCode(i) || localCodeStrict(i))) {
           var sBlock = (addr2 >> 13) - 4, sParity = addr2 & 1;
@@ -9199,7 +9236,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.4",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.5",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),

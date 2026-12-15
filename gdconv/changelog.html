@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.4</title>
+<title>gdconv 更新紀錄 v3.5</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,16 +29,16 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.4）。</p>
+  <p class="sub">只顯示最新一次更新（v3.5）。</p>
 
   <div class="card">
-    <h2>v3.4 更新內容</h2>
+    <h2>v3.5 更新內容</h2>
     <ul>
-      <li>Mapper 4 protect trainer 改用 lean（歷史老師傅式）entries：fixed PRG mode 嘅 select 寫入變返 plain shadow store（4 cycles），data／mirroring／latch entries 大幅精簡，trainer 由 1KB 縮返做 512B（dynamic 遊戲 768B）。</li>
-      <li>修復 Rockman 4 片頭 jam：舊 trainer 太重，sound update 跨 NMI re-enter 返入錯 bank freeze；lean 版 intro 過到，7200 frame 同歷史版一致，入 stage 穩定。</li>
-      <li>支援清單已按 v3.4 重新產生（分類不變：已驗證 16／可行・測試 1144／不支援 569）。</li>
+      <li>修復 Ninja Ryuukenden 2 attract 黑畫面：recogniser 漏 patch 一個 mirroring 寫入（dispatch tail 寫法），而家 canonical mapper 寫入用 localCode 驗證，唔再 silent miss。</li>
+      <li>同一修復同時補返 Punisher、Daiku No Gen San、Tokkyuu Shirei 漏 patch 嘅 disable 寫入（同歷史轉換檔一致）。</li>
+      <li>支援清單已按 v3.5 重新產生（分類不變：已驗證 16／可行・測試 1144／不支援 569）。</li>
     </ul>
-    <p class="note">Baseline 路徑（Rockman 3 等已證明遊戲）輸出 byte-identical；新 lean 路徑 emulator 已驗證，真機待 Benny 測試（Rockman 4 intro+stage 先，之後一隻 dynamic 768B 同一隻 fixed CHR-ROM）。Ninja Ryuukenden 2 attract 黑畫面係舊有問題，今版未修。</p>
+    <p class="note">Rockman 4、Rockman 3 輸出 byte-identical；Ninja attract emulator 已驗證活返，真機待 Benny 測試。</p>
   </div>
 </div>
 <footer class="brand">VintageGadgetHK</footer>
