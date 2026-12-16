@@ -39,6 +39,9 @@
     background:color-mix(in srgb,var(--red) 10%,transparent);font-size:14px;
   }
   .warn b{color:var(--red)}
+  .warn p{margin:0 0 8px}
+  .warn p:last-child{margin-bottom:0}
+  .warn .en{color:var(--muted);font-size:13px}
   .grid{display:grid;grid-template-columns:1fr;gap:14px}
   @media(min-width:860px){.grid{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
@@ -120,7 +123,11 @@
     <span class="sub">拖 firmware → 拉 tone curve → 打包下載。全程喺你部機做，唔上載。</span>
   </div>
 
-  <div class="warn"><b>警告：</b>實驗 firmware，有變磚／壞圖風險。只用光圈桿卡住嗰部可犧牲 D100，唔好用喺好機。原廠檔一定要保留還原。</div>
+  <div class="warn" role="note" aria-label="免責聲明 Disclaimer">
+    <p><b>免責聲明：</b>呢個係實驗性質嘅非官方 firmware 修改工具，<b>冇做過嚴謹嘅測試</b>，亦冇保證任何組合（curve、開關、相機狀態）都安全或者啱用。刷機有變磚、壞圖、資料遺失嘅風險，後果由使用者自行承擔。刷之前請保留原廠 firmware 以便還原，唔肯定就唔好刷。</p>
+    <p class="en"><b>Disclaimer:</b> This is an experimental, unofficial firmware modification tool. It has <b>not undergone rigorous testing</b>, and no combination of curve, options, or camera condition is guaranteed safe or correct. Flashing may brick the camera, corrupt images, or cause data loss — use entirely at your own risk. Keep the original firmware for recovery; if in doubt, do not flash. Not affiliated with, endorsed by, or supported by Nikon.</p>
+    <p>本工具同 Nikon 無關，唔係 Nikon 官方產品，亦未經 Nikon 認可或支援。</p>
+  </div>
 
   <div class="grid">
     <div>
@@ -204,7 +211,7 @@
     <ol>
       <li>CF 卡格式化，<span class="mono">R100200C.BIN</span> 放根目錄，一次只放一個版本。</li>
       <li>撳住 monitor + enter 開機，等更新完成，唔好斷電。舊機好慢，要等。</li>
-      <li>刷完用 Mode II、Fine JPEG 影相驗證；原檔入 zip 傳返，唔好經相片上載。</li>
+      <li>刷完用 Mode II、Fine JPEG 影相，自己檢查效果同相機運作係咪正常。</li>
       <li>唔啱就刷返原廠檔還原。</li>
     </ol>
   </details>
@@ -944,9 +951,18 @@ function readmeText(built, sha){
     "D100 Curve — custom firmware package",
     "A VintageGadgetHK production",
     "",
-    "EXPERIMENTAL. Only for the sacrificial D100 (stuck aperture rod).",
-    "Brick / bad-image risk. Keep original firmware for recovery.",
-    "Do not use on a good camera.",
+    "DISCLAIMER: Experimental, unofficial firmware modification.",
+    "It has NOT undergone rigorous testing, and no combination of curve,",
+    "options, or camera condition is guaranteed safe or correct.",
+    "Flashing may brick the camera, corrupt images, or cause data loss.",
+    "Use entirely at your own risk. Keep the original firmware for recovery;",
+    "if in doubt, do not flash.",
+    "Not affiliated with, endorsed by, or supported by Nikon.",
+    "",
+    "免責聲明：實驗性質嘅非官方修改，冇做過嚴謹嘅測試，",
+    "唔保證安全或者啱用。刷機有變磚、壞圖、資料遺失風險，",
+    "後果由使用者自行承擔。請保留原廠 firmware 還原，唔肯定就唔好刷。",
+    "本工具同 Nikon 無關，未經 Nikon 認可或支援。",
     "",
     "Curve: "+curveDesc,
     "Net mapping: "+map,
@@ -965,7 +981,7 @@ function readmeText(built, sha){
     "",
     "Flash: format CF, put R100200C.BIN in root (one version only),",
     "hold monitor+enter, power on, wait for finish, do not cut power.",
-    "Test: Mode II, Fine JPEG. Send original JPGs in a zip (not photo upload).",
+    "Test: Mode II, Fine JPEG; check the result and camera operation yourself.",
     "Recovery: reflash original R100200C.BIN.",
     ""
   ].join("\n");
@@ -973,7 +989,7 @@ function readmeText(built, sha){
 $("dlBin").addEventListener("click",function(){
   var built=buildFirmware(); if(!built) return;
   download(new Blob([built.bytes],{type:"application/octet-stream"}),"R100200C.BIN");
-  setMsg("✓ R100200C.BIN 已下載。刷之前再確認：只用可犧牲嗰部機。","ok");
+  setMsg("✓ R100200C.BIN 已下載。刷之前再確認免責聲明：未經嚴謹測試，風險自負，保留原廠檔還原。","ok");
 });
 $("dlZip").addEventListener("click",function(){
   var built=buildFirmware(); if(!built) return;
@@ -985,7 +1001,7 @@ $("dlZip").addEventListener("click",function(){
     ]);
     var tag=exactPreset?exactPreset:"custom";
     download(zip,"D100-curve-"+tag+".zip");
-    setMsg("✓ Zip 已下載（BIN + README）。刷之前再確認：只用可犧牲嗰部機。","ok");
+    setMsg("✓ Zip 已下載（BIN + README）。刷之前再確認免責聲明：未經嚴謹測試，風險自負，保留原廠檔還原。","ok");
   });
 });
 $("optVghk").addEventListener("change",refreshOutput);
