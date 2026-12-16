@@ -1,0 +1,1004 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>D100 Curve</title>
+<style>
+  :root{
+    --bg:#14161a; --panel:#1d2026; --panel2:#23272f; --line:#333945;
+    --text:#e8e6e1; --muted:#9aa3ae; --amber:#e8a33d; --amber-dim:#8a6428;
+    --teal:#4fb3a9; --red:#e05d4f; --green:#7fb069; --grid:#2b3038;
+    --input-bg:#171a1f;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#e9ebee; --panel:#f7f8f9; --panel2:#eef0f2; --line:#c9ced6;
+      --text:#1c1f24; --muted:#5c6570; --amber:#b97a1e; --amber-dim:#d9b877;
+      --teal:#1f7a72; --red:#c0392b; --green:#4a7c3a; --grid:#d5d9df;
+      --input-bg:#ffffff;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;
+    line-height:1.55; font-size:15px;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:14px 14px 40px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .intro{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin:2px 0 12px}
+  .intro h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.02em}
+  .intro .sub{color:var(--muted);font-size:13px}
+  .warn{
+    border:1px solid var(--red);border-radius:10px;padding:10px 14px;margin-bottom:14px;
+    background:color-mix(in srgb,var(--red) 10%,transparent);font-size:14px;
+  }
+  .warn b{color:var(--red)}
+  .grid{display:grid;grid-template-columns:1fr;gap:14px}
+  @media(min-width:860px){.grid{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .panel h2{font-size:15px;margin:0 0 10px;font-weight:700}
+  .panel h2 .step{color:var(--amber);font-family:ui-monospace,Menlo,monospace;margin-right:8px}
+  .hint{color:var(--muted);font-size:13px;margin:8px 0 0}
+  /* drop zone */
+  #drop{
+    border:2px dashed var(--line);border-radius:12px;padding:22px 16px;text-align:center;
+    cursor:pointer;transition:border-color .15s,background .15s;min-height:44px;
+  }
+  #drop:hover,#drop.over{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 7%,transparent)}
+  #drop .big{font-size:16px;font-weight:600}
+  #drop .small{color:var(--muted);font-size:13px;margin-top:4px}
+  #fwStatus{margin-top:10px;font-size:13.5px;display:none}
+  #fwStatus.ok{display:block;color:var(--green)}
+  #fwStatus.err{display:block;color:var(--red)}
+  #fwStatus .detail{color:var(--muted)}
+  /* presets */
+  .presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  button{
+    font:inherit;font-size:14px;min-height:40px;padding:8px 16px;border-radius:10px;
+    border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;
+  }
+  button:hover{border-color:var(--amber)}
+  button.active{background:var(--amber);border-color:var(--amber);color:#1a1408;font-weight:700}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--amber);border-color:var(--amber);color:#1a1408;font-weight:700;font-size:15px;width:100%;padding:12px}
+  button.primary:disabled{background:var(--panel2);border-color:var(--line);color:var(--muted)}
+  /* editor */
+  #editorBox{position:relative;width:100%;aspect-ratio:1/1;max-height:560px;margin:0 auto}
+  #editor{width:100%;height:100%;display:block;border-radius:10px;background:var(--input-bg);border:1px solid var(--line);touch-action:none;outline:none}
+  #editor:focus-visible{border-color:var(--amber)}
+  .pointbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+  .pointbar label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .pointbar input[type=number]{
+    width:64px;min-height:40px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);
+    background:var(--input-bg);color:var(--text);font:inherit;font-family:ui-monospace,Menlo,monospace;
+  }
+  .spacer{flex:1}
+  /* readouts */
+  .readout{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin-top:14px;text-align:center}
+  .readout div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 2px}
+  .readout .in{color:var(--muted);font-size:11.5px;font-family:ui-monospace,Menlo,monospace}
+  .readout .out{font-weight:700;font-size:15px;font-family:ui-monospace,Menlo,monospace}
+  @media(max-width:480px){.readout{grid-template-columns:repeat(5,1fr)}}
+  /* preview */
+  #preview{width:100%;display:block;border-radius:10px;border:1px solid var(--line)}
+  .pvlabels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:4px}
+  #photoBox{margin-top:12px;display:none}
+  #photo{width:100%;display:block;border-radius:10px;border:1px solid var(--line)}
+  /* toggles */
+  .toggle{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;cursor:pointer;background:var(--panel2)}
+  .toggle input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--amber);flex:none}
+  .toggle .t{font-weight:600}
+  .toggle .d{color:var(--muted);font-size:13px}
+  /* output */
+  #outInfo{font-size:13px;margin:12px 0;display:none}
+  #outInfo .row{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)}
+  #outInfo .row span:first-child{color:var(--muted);flex:none}
+  #outInfo .row span:last-child{text-align:right;word-break:break-all}
+  .dlrow{display:flex;gap:8px;margin-top:10px}
+  .dlrow button{flex:1}
+  #msg{margin-top:10px;font-size:13.5px;display:none}
+  #msg.err{display:block;color:var(--red)}
+  #msg.ok{display:block;color:var(--green)}
+  details{margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:6px 16px}
+  summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+  details ol,details ul{margin:6px 0 14px;padding-left:22px}
+  details p{margin:6px 0 12px}
+  .credit{color:var(--muted);font-size:12.5px;text-align:center;margin-top:20px}
+  input[type=file]{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>D100 Curve</h1>
+    <span class="sub">拖 firmware → 拉 tone curve → 打包下載。全程喺你部機做，唔上載。</span>
+  </div>
+
+  <div class="warn"><b>警告：</b>實驗 firmware，有變磚／壞圖風險。只用光圈桿卡住嗰部可犧牲 D100，唔好用喺好機。原廠檔一定要保留還原。</div>
+
+  <div class="grid">
+    <div>
+      <section class="panel" style="margin-bottom:14px">
+        <h2><span class="step">1</span>Firmware</h2>
+        <div id="drop" role="button" tabindex="0" aria-label="選擇 R100200C.BIN">
+          <div class="big">拖 R100200C.BIN 入嚟，或者撳嚟揀檔</div>
+          <div class="small">原廠 v2.00，1,703,936 bytes。用原廠檔最好；已改過嘅檔 curve 會疊加。</div>
+        </div>
+        <input type="file" id="fwFile" accept=".bin,.BIN" />
+        <div id="fwStatus"></div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="step">2</span>Tone curve <span id="curveName" class="mono" style="color:var(--amber);font-size:13px"></span></h2>
+        <div class="presets">
+          <button type="button" data-preset="original">原廠</button>
+          <button type="button" data-preset="logv2">Log v2</button>
+          <button type="button" data-preset="logv3">Log v3</button>
+          <button type="button" id="importBtn">讀入 profile…</button>
+          <button type="button" id="exportBtn">匯出 profile</button>
+          <input type="file" id="profileFile" accept=".ntc,.ncp,.json,.csv,.txt" />
+        </div>
+        <div id="editorBox"><canvas id="editor" tabindex="0" aria-label="Tone curve 編輯器，拖動圓點調整"></canvas></div>
+        <div class="pointbar">
+          <label>輸入 <input type="number" id="ptX" min="0" max="255" step="1"></label>
+          <label>輸出 <input type="number" id="ptY" min="0" max="255" step="1"></label>
+          <span class="spacer"></span>
+          <button type="button" id="addPt">加點</button>
+          <button type="button" id="delPt">刪點</button>
+        </div>
+        <p class="hint">拖圓點調整；雙擊空白加點。橫軸係原廠輸出，縱軸係新輸出。Log v3 未郁過＋預設開關全開，打包結果同實機試過嘅 Log v3＋VGH 改名版逐 byte 相同（Log v2 要關改名，先同舊 v2 版相同）。</p>
+        <div class="readout" id="readout"></div>
+      </section>
+    </div>
+
+    <div>
+      <section class="panel" style="margin-bottom:14px">
+        <h2>預覽</h2>
+        <canvas id="preview" width="640" height="300"></canvas>
+        <div class="pvlabels"><span>上：原廠</span><span>下：新 curve（近似）</span></div>
+        <div id="photoBox">
+          <canvas id="photo"></canvas>
+          <div class="pvlabels"><span id="photoLabel">相片預覽：新 curve</span></div>
+        </div>
+        <div class="dlrow">
+          <button type="button" id="photoBtn">用自己張相預覽…</button>
+          <button type="button" id="photoToggle" disabled>睇原圖</button>
+        </div>
+        <input type="file" id="photoFile" accept="image/*" />
+        <p class="hint">預覽係將 net curve 套落像素嘅近似，唔係相機模擬；實際效果以實機為準。CCD 動態有限，高對比 Tone Comp 仍會較光、較易爆高光。</p>
+      </section>
+
+      <section class="panel">
+        <h2><span class="step">3</span>打包</h2>
+        <label class="toggle">
+          <input type="checkbox" id="optVghk" checked>
+          <span><span class="t">VGHK EXIF</span><br><span class="d">Model 三處 NIKON D100 → VGHK D100（已實機證明）</span></span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="optP3" checked>
+          <span><span class="t">Display P3 ICC 標籤</span><br><span class="d">Mode II 內嵌 ICC 換成 Display P3 (VGHK)。淨係標籤，顏色處理冇變。</span></span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="optRename" checked>
+          <span><span class="t">VGH 檔名／folder 改名（預設開）</span><br><span class="d">DSC_xxxx → VGH_xxxx，DCIM/101ND100 → DCIM/101VGHKC（已實機證明）。</span></span>
+        </label>
+        <p class="hint">Curve 會寫入全部 21 組 tone 表（3 色彩模式 × 7 tone），任何 Tone Comp 設定都生效。</p>
+        <div id="outInfo"></div>
+        <button type="button" class="primary" id="dlZip" disabled>下載 zip（BIN + README）</button>
+        <div class="dlrow">
+          <button type="button" id="dlBin" disabled>只下載 R100200C.BIN</button>
+        </div>
+        <div id="msg"></div>
+      </section>
+    </div>
+  </div>
+
+  <details>
+    <summary>刷機步驟</summary>
+    <ol>
+      <li>CF 卡格式化，<span class="mono">R100200C.BIN</span> 放根目錄，一次只放一個版本。</li>
+      <li>撳住 monitor + enter 開機，等更新完成，唔好斷電。舊機好慢，要等。</li>
+      <li>刷完用 Mode II、Fine JPEG 影相驗證；原檔入 zip 傳返，唔好經相片上載。</li>
+      <li>唔啱就刷返原廠檔還原。</li>
+    </ol>
+  </details>
+
+  <details>
+    <summary>原理／profile 說明</summary>
+    <p>D100 嘅 21 組 tone 表（<span class="mono">0x5E38C–0x60D8B</span>）係 inverse／threshold 表：門檻越高，畫面越暗。呢頁按你條目標 curve 反推每組表，唔係直接填 curve 入去——直接填會死黑加假色（Log v1 已實機證明）。</p>
+    <p>Log v2：<span class="mono">z = 16 + 224·(y/255)^0.75</span>，黑位抬起、高光封頂約 240，實機灰平成功。Log v3 再加高光 soft-knee，封頂約 205–210。</p>
+    <p>Nikon profile（<span class="mono">.ntc</span>／<span class="mono">.ncp</span>）係實驗性解析：搵到 256 點 curve 就讀入，搵唔到會出聲，唔會亂改。讀入後請對照預覽確認先打包。呢頁匯出嘅 profile 係 JSON，可以再讀返入嚟。</p>
+  </details>
+
+  <p class="credit">D100 Curve — a VintageGadgetHK production</p>
+</div>
+
+<script>
+"use strict";
+/* ---------- constants (verified against real firmware / v2 / v3 builds) ---------- */
+var FW_SIZE = 1703936;
+var TONE_START = 0x5E38C, TONE_GROUPS = 21, TONE_LEN = 256;
+var EXIF_OFFSETS = [0x85B34, 0x95880, 0x95A50];
+var ICC_OFFSET = 0x95694, ICC_LEN = 492;
+/* filename/folder templates only: DSC_->VGH_ (8), ND100->VGHKC (10).
+   Do NOT touch the ND100 strings at 0x5B6D0. */
+var RENAME_START = 0x88900, RENAME_END = 0x88AFF; /* inclusive */
+var RENAME_PAIRS = [["DSC_","VGH_"],["ND100","VGHKC"]];
+/* Display P3 (VGHK) compact ICC, 492 bytes, as shipped in the P3-only build */
+var ICC_B64 = "AAAB7FZHSEsEMAAAbW50clJHQiBYWVogB+oADAAQAAAAAAAAYWNzcFZHSEsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbXAAEAAAAA00FWR0hLAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJZGVzYwAAAPAAAAAoclhZWgAAARgAAAAUZ1hZWgAAASwAAAAUYlhZWgAAAUAAAAAUclRSQwAAAVQAAAAgZ1RSQwAAAVQAAAAgYlRSQwAAAVQAAAAgd3RwdAAAAXQAAAAUY3BydAAAAYgAAAAwZGVzYwAAAAAAAAASRGlzcGxheSBQMyAoVkdISykAAAAAAAAAAAAAAFhZWiAAAAAAAACD3AAAPb3///+7WFlaIAAAAAAAAEq9AACxNgAACrlYWVogAAAAAAAAKD0AABEMAADI2HBhcmEAAAAAAAMAAAACZmYAAPKnAAANWQAAE9AAAApbWFlaIAAAAAAAAPbXAAEAAAAA00F0ZXh0AAAAAFZpbnRhZ2VHYWRnZXRISyAtIERpc3BsYXkgUDMgbGFiZWwgb25seQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+function $(id){ return document.getElementById(id); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+
+/* ---------- curve maths ---------- */
+function logV2(y){ return 16 + 224 * Math.pow(y/255, 0.75); }
+function knee(z){ return z<=160 ? z : 160 + 64*(1 - Math.exp(-(z-160)/64)); }
+function logV3(y){ return knee(logV2(y)); }
+
+var PRESETS = {
+  original:{ label:"原廠", fn:function(y){return y;}, xs:[0,64,128,192,255] },
+  logv2:{ label:"Log v2", fn:logV2, xs:[0,16,32,64,96,128,160,192,224,255] },
+  logv3:{ label:"Log v3", fn:logV3, xs:[0,16,32,64,96,128,160,192,224,255] }
+};
+
+var points = [];          /* [{x,y}] sorted, x 0..255, y non-decreasing */
+var exactPreset = null;   /* preset key while untouched, else null (custom) */
+var selected = 0;
+var firmware = null;      /* {bytes, name, tables, alreadyMod, hasVghk, hasP3} */
+var photoImg = null, photoShowOriginal = false;
+
+function setPreset(key){
+  var p = PRESETS[key];
+  points = p.xs.map(function(x){ return {x:x, y:Math.round(p.fn(x))}; });
+  exactPreset = key;
+  selected = Math.floor(points.length/2);
+  syncUI();
+}
+function markCustom(){
+  exactPreset = null;
+  syncUI();
+}
+
+/* monotone cubic (Fritsch-Carlson) through points -> float LUT[256] */
+function pointsLUT(){
+  var n = points.length, xs=[], ys=[], d=[], m=[];
+  for(var i=0;i<n;i++){ xs.push(points[i].x); ys.push(points[i].y); }
+  for(i=0;i<n-1;i++) d.push((ys[i+1]-ys[i]) / Math.max(1,(xs[i+1]-xs[i])));
+  m.push(d[0]);
+  for(i=1;i<n-1;i++) m.push((d[i-1]<=0||d[i]<=0) ? 0 : (d[i-1]+d[i])/2);
+  m.push(d[n-2]);
+  for(i=0;i<n-1;i++){
+    if(d[i]===0){ m[i]=0; m[i+1]=0; }
+    else{
+      var a=m[i]/d[i], b=m[i+1]/d[i], s=a*a+b*b;
+      if(s>9){ var t=3/Math.sqrt(s); m[i]=t*a*d[i]; m[i+1]=t*b*d[i]; }
+    }
+  }
+  var lut=new Array(256), seg=0;
+  for(var x=0;x<256;x++){
+    while(seg<n-2 && x>xs[seg+1]) seg++;
+    var h=xs[seg+1]-xs[seg], t=(x-xs[seg])/h, t2=t*t, t3=t2*t;
+    lut[x]=(2*t3-3*t2+1)*ys[seg] + (t3-2*t2+t)*h*m[seg]
+          +(-2*t3+3*t2)*ys[seg+1] + (t3-t2)*h*m[seg+1];
+    lut[x]=clamp(lut[x],0,255);
+  }
+  for(x=1;x<256;x++) if(lut[x]<lut[x-1]) lut[x]=lut[x-1];
+  return lut;
+}
+function curveLUT(){
+  if(exactPreset){
+    var fn=PRESETS[exactPreset].fn, lut=new Array(256);
+    for(var i=0;i<256;i++) lut[i]=fn(i);
+    return lut;
+  }
+  return pointsLUT();
+}
+
+/* ---------- tone table construction (inverse/threshold model) ---------- */
+function interpTable(tab, x){
+  if(x<=0) return tab[0];
+  if(x>=255) return tab[255];
+  var i=Math.floor(x), fr=x-i;
+  return tab[i]*(1-fr) + tab[i+1]*fr;
+}
+function strictify(row){
+  for(var k=1;k<256;k++) if(row[k]<=row[k-1]) row[k]=row[k-1]+1;
+  if(row[255]>4095) row[255]=4095;
+  for(k=254;k>=0;k--) if(row[k]>=row[k+1]) row[k]=row[k+1]-1;
+  return row;
+}
+function buildLogV2Tables(orig){
+  /* exact reproduction of the hardware-proven v2 build */
+  return orig.map(function(tab){
+    var row=[];
+    for(var k=0;k<256;k++){
+      var y = k<=16 ? 0 : (k>=240 ? 255 : 255*Math.pow((k-16)/224, 4/3));
+      row.push(Math.round(interpTable(tab,y)));
+    }
+    return strictify(row);
+  });
+}
+function buildLogV3Tables(orig){
+  /* exact reproduction of v3: knee on top of v2 tables + exponential tail */
+  var v2 = buildLogV2Tables(orig);
+  return v2.map(function(tab){
+    var row=[];
+    for(var k=0;k<256;k++){
+      var z = k<=160 ? k : (k>=224 ? 255 : 160 - 64*Math.log(1-(k-160)/64));
+      row.push(Math.round(interpTable(tab,z)));
+    }
+    var base=row[204];
+    for(k=205;k<256;k++)
+      row[k]=Math.min(4095, Math.round(4095 - (4095-base)*Math.exp(-(k-204)/3)));
+    return row;
+  });
+}
+function buildCustomTables(orig, lut){
+  /* invert target curve: for output k, find original output y with lut[y]=k */
+  var inv=new Array(256);
+  for(var k=0;k<256;k++){
+    if(k<=lut[0]){ inv[k]=0; continue; }
+    if(k>=lut[255]){ inv[k]=255; continue; }
+    var lo=0, hi=255;
+    while(hi-lo>1){ var mid=(lo+hi)>>1; if(lut[mid]<=k) lo=mid; else hi=mid; }
+    inv[k] = lut[hi]>lut[lo] ? lo + (k-lut[lo])/(lut[hi]-lut[lo]) : lo;
+  }
+  return orig.map(function(tab){
+    var row=[];
+    for(var k=0;k<256;k++) row.push(Math.round(interpTable(tab, inv[k])));
+    return strictify(row);
+  });
+}
+function buildTables(orig){
+  if(exactPreset==="original") return orig.map(function(t){return t.slice();});
+  if(exactPreset==="logv2") return buildLogV2Tables(orig);
+  if(exactPreset==="logv3") return buildLogV3Tables(orig);
+  return buildCustomTables(orig, curveLUT());
+}
+
+/* ---------- firmware handling ---------- */
+function readTables(bytes){
+  var tables=[];
+  for(var t=0;t<TONE_GROUPS;t++){
+    var tab=[], off=TONE_START + t*TONE_LEN*2;
+    for(var i=0;i<TONE_LEN;i++) tab.push((bytes[off+2*i]<<8) | bytes[off+2*i+1]);
+    tables.push(tab);
+  }
+  return tables;
+}
+function asciiAt(bytes, off, len){
+  var s="";
+  for(var i=0;i<len;i++) s+=String.fromCharCode(bytes[off+i]);
+  return s;
+}
+function inspectFirmware(bytes){
+  if(bytes.length!==FW_SIZE)
+    return {error:"大小唔啱："+bytes.length.toLocaleString()+" bytes，應該係 1,703,936。呢個唔係 D100 v2.00 主 firmware（R100200C.BIN）。"};
+  var ver = asciiAt(bytes, 0x5BCCC, 8);
+  var models = EXIF_OFFSETS.map(function(o){ return asciiAt(bytes,o,10); });
+  var hasNikon = models.some(function(s){ return s.indexOf("NIKON D100")===0; });
+  var hasVghk  = models.some(function(s){ return s.indexOf("VGHK D100")===0; });
+  if(ver.indexOf("Ver.2.00")!==0 || (!hasNikon && !hasVghk))
+    return {error:"認唔到係 D100 v2.00 firmware（版本／型號字串唔啱），唔打包，費事刷錯。"};
+  var tables=readTables(bytes);
+  for(var t=0;t<TONE_GROUPS;t++){
+    for(var i=0;i<TONE_LEN;i++){
+      if(tables[t][i]>4095) return {error:"Tone 表數值異常，唔打包。"};
+      if(i>0 && tables[t][i]<tables[t][i-1]) return {error:"Tone 表唔係單調，唔打包。"};
+    }
+  }
+  var iccDesc = asciiAt(bytes, ICC_OFFSET, 492);
+  var hasP3 = iccDesc.indexOf("Display P3")>=0;
+  var template = asciiAt(bytes, RENAME_START, RENAME_END-RENAME_START+1);
+  var hasRename = template.indexOf("VGH_")>=0 || template.indexOf("VGHKC")>=0;
+  /* original table 0 mid value is 719; log builds pull it far down */
+  var looksLog = tables[0][128] < 600;
+  return {tables:tables, hasVghk:hasVghk, hasP3:hasP3, hasRename:hasRename,
+          looksLog:looksLog,
+          alreadyMod: hasVghk || hasP3 || hasRename || looksLog};
+}
+
+function buildFirmware(){
+  if(!firmware) return null;
+  var out=new Uint8Array(firmware.bytes); /* copy */
+  var tables=buildTables(firmware.tables);
+  for(var t=0;t<TONE_GROUPS;t++){
+    var off=TONE_START + t*TONE_LEN*2;
+    for(var i=0;i<TONE_LEN;i++){
+      out[off+2*i]=(tables[t][i]>>8)&0xFF;
+      out[off+2*i+1]=tables[t][i]&0xFF;
+    }
+  }
+  if($("optVghk").checked){
+    var name="VGHK D100  ";
+    EXIF_OFFSETS.forEach(function(o){
+      for(var i=0;i<name.length;i++) out[o+i]=name.charCodeAt(i);
+    });
+  }
+  if($("optP3").checked){
+    var bin=atob(ICC_B64);
+    for(i=0;i<ICC_LEN;i++) out[ICC_OFFSET+i]=bin.charCodeAt(i);
+  }
+  var renameCounts=[0,0];
+  if($("optRename").checked){
+    RENAME_PAIRS.forEach(function(pair,pi){
+      var oldS=pair[0], newS=pair[1];
+      for(var i=RENAME_START;i+oldS.length-1<=RENAME_END;i++){
+        var match=true;
+        for(var j=0;j<oldS.length;j++)
+          if(out[i+j]!==oldS.charCodeAt(j)){ match=false; break; }
+        if(match){
+          for(j=0;j<newS.length;j++) out[i+j]=newS.charCodeAt(j);
+          renameCounts[pi]++;
+          i+=oldS.length-1;
+        }
+      }
+    });
+  }
+  var diff=0;
+  for(i=0;i<out.length;i++) if(out[i]!==firmware.bytes[i]) diff++;
+  return {bytes:out, diff:diff, tables:tables, renameCounts:renameCounts};
+}
+
+/* ---------- zip (stored) ---------- */
+var CRC_TABLE=null;
+function crc32(bytes){
+  if(!CRC_TABLE){
+    CRC_TABLE=new Int32Array(256);
+    for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); CRC_TABLE[n]=c; }
+  }
+  var crc=-1;
+  for(var i=0;i<bytes.length;i++) crc=(crc>>>8)^CRC_TABLE[(crc^bytes[i])&0xFF];
+  return (crc^-1)>>>0;
+}
+function makeZip(files){ /* [{name, bytes}] stored, no compression */
+  var enc=new TextEncoder(), chunks=[], central=[], offset=0;
+  var now=new Date();
+  var dosTime=((now.getHours()&31)<<11)|((now.getMinutes()&63)<<5)|((now.getSeconds()>>1)&31);
+  var dosDate=(((now.getFullYear()-1980)&127)<<9)|(((now.getMonth()+1)&15)<<5)|(now.getDate()&31);
+  files.forEach(function(f){
+    var name=enc.encode(f.name), crc=crc32(f.bytes), size=f.bytes.length;
+    var local=new DataView(new ArrayBuffer(30));
+    local.setUint32(0,0x04034b50,true); local.setUint16(4,20,true);
+    local.setUint16(6,0x0800,true); /* UTF-8 */
+    local.setUint16(8,0,true);
+    local.setUint16(10,dosTime,true); local.setUint16(12,dosDate,true);
+    local.setUint32(14,crc,true); local.setUint32(18,size,true); local.setUint32(22,size,true);
+    local.setUint16(26,name.length,true); local.setUint16(28,0,true);
+    chunks.push(new Uint8Array(local.buffer), name, f.bytes);
+    var cen=new DataView(new ArrayBuffer(46));
+    cen.setUint32(0,0x02014b50,true); cen.setUint16(4,20,true); cen.setUint16(6,20,true);
+    cen.setUint16(8,0x0800,true); cen.setUint16(10,0,true);
+    cen.setUint16(12,dosTime,true); cen.setUint16(14,dosDate,true);
+    cen.setUint32(16,crc,true); cen.setUint32(20,size,true); cen.setUint32(24,size,true);
+    cen.setUint16(28,name.length,true);
+    cen.setUint32(42,offset,true);
+    central.push(new Uint8Array(cen.buffer), name);
+    offset += 30 + name.length + size;
+  });
+  var cenSize=central.reduce(function(s,c){return s+c.length;},0);
+  var end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);
+  end.setUint16(8,files.length,true); end.setUint16(10,files.length,true);
+  end.setUint32(12,cenSize,true); end.setUint32(16,offset,true);
+  return new Blob(chunks.concat(central,[new Uint8Array(end.buffer)]),{type:"application/zip"});
+}
+function download(blob, name){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },4000);
+}
+function sha256Hex(bytes){
+  if(!(window.crypto && crypto.subtle)) return Promise.resolve("(此瀏覽器計唔到)");
+  return crypto.subtle.digest("SHA-256", bytes).then(function(buf){
+    return Array.from(new Uint8Array(buf)).map(function(b){
+      return b.toString(16).padStart(2,"0");
+    }).join("");
+  }).catch(function(){ return "(計唔到)"; });
+}
+
+/* ---------- editor canvas ---------- */
+var editor=$("editor"), ectx=editor.getContext("2d");
+var PAD=34;
+function editorSize(){
+  var box=$("editorBox"), w=box.clientWidth, h=box.clientHeight;
+  var dpr=window.devicePixelRatio||1;
+  if(editor.width!==Math.round(w*dpr)){ editor.width=w*dpr; editor.height=h*dpr; }
+  return {w:w,h:h,dpr:dpr};
+}
+function plotRect(w,h){ return {x:PAD,y:14,w:w-PAD-14,h:h-PAD-14}; }
+function toPx(p,r){ return {x:r.x + p.x/255*r.w, y:r.y + (1-p.y/255)*r.h}; }
+function fromPx(px,py,r){
+  return {x:clamp((px-r.x)/r.w*255,0,255), y:clamp((1-(py-r.y)/r.h)*255,0,255)};
+}
+function cssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function drawEditor(){
+  var s=editorSize(), ctx=ectx;
+  ctx.setTransform(s.dpr,0,0,s.dpr,0,0);
+  ctx.clearRect(0,0,s.w,s.h);
+  var r=plotRect(s.w,s.h);
+  var grid=cssVar("--grid"), muted=cssVar("--muted"), amber=cssVar("--amber"), line=cssVar("--line");
+  ctx.strokeStyle=grid; ctx.lineWidth=1;
+  ctx.fillStyle=muted; ctx.font="11px ui-monospace,Menlo,monospace";
+  for(var v=0;v<=255;v+=51){
+    var gx=r.x+v/255*r.w, gy=r.y+(1-v/255)*r.h;
+    ctx.beginPath(); ctx.moveTo(gx,r.y); ctx.lineTo(gx,r.y+r.h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(r.x,gy); ctx.lineTo(r.x+r.w,gy); ctx.stroke();
+    ctx.textAlign="center"; ctx.fillText(String(v),gx,r.y+r.h+18);
+    ctx.textAlign="right"; ctx.fillText(String(v),r.x-6,gy+4);
+  }
+  /* histogram-ish diagonal */
+  ctx.strokeStyle=line; ctx.setLineDash([5,5]);
+  ctx.beginPath(); ctx.moveTo(r.x,r.y+r.h); ctx.lineTo(r.x+r.w,r.y); ctx.stroke();
+  ctx.setLineDash([]);
+  /* curve */
+  var lut=curveLUT();
+  ctx.strokeStyle=amber; ctx.lineWidth=2.5; ctx.beginPath();
+  for(var x=0;x<256;x++){
+    var p=toPx({x:x,y:lut[x]},r);
+    if(x===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y);
+  }
+  ctx.stroke();
+  /* points */
+  points.forEach(function(pt,i){
+    var p=toPx(pt,r);
+    ctx.beginPath(); ctx.arc(p.x,p.y,i===selected?9:7,0,Math.PI*2);
+    ctx.fillStyle=i===selected?amber:cssVar("--panel");
+    ctx.fill(); ctx.strokeStyle=amber; ctx.lineWidth=2; ctx.stroke();
+  });
+}
+
+var dragging=-1;
+function pointerPos(e){
+  var rect=editor.getBoundingClientRect();
+  return {x:e.clientX-rect.left, y:e.clientY-rect.top};
+}
+function nearestPoint(pos){
+  var s=editorSize(), r=plotRect(s.w,s.h), best=-1, bestD=28;
+  points.forEach(function(pt,i){
+    var p=toPx(pt,r), d=Math.hypot(p.x-pos.x,p.y-pos.y);
+    if(d<bestD){ bestD=d; best=i; }
+  });
+  return best;
+}
+function movePoint(i, nx, ny){
+  var pt=points[i];
+  if(i>0 && i<points.length-1)
+    pt.x=Math.round(clamp(nx, points[i-1].x+1, points[i+1].x-1));
+  var yLo=i>0?points[i-1].y:0, yHi=i<points.length-1?points[i+1].y:255;
+  pt.y=Math.round(clamp(ny,yLo,yHi));
+}
+editor.addEventListener("pointerdown",function(e){
+  var pos=pointerPos(e), i=nearestPoint(pos);
+  if(i>=0){ selected=i; dragging=i; editor.setPointerCapture(e.pointerId); syncUI(); }
+});
+editor.addEventListener("pointermove",function(e){
+  if(dragging<0) return;
+  var s=editorSize(), r=plotRect(s.w,s.h), pos=pointerPos(e), v=fromPx(pos.x,pos.y,r);
+  movePoint(dragging, v.x, v.y);
+  exactPreset=null;
+  syncUI();
+});
+editor.addEventListener("pointerup",function(){ dragging=-1; });
+editor.addEventListener("pointercancel",function(){ dragging=-1; });
+editor.addEventListener("dblclick",function(e){
+  var s=editorSize(), r=plotRect(s.w,s.h), pos=pointerPos(e), v=fromPx(pos.x,pos.y,r);
+  addPointAt(Math.round(v.x), Math.round(v.y));
+});
+editor.addEventListener("keydown",function(e){
+  var pt=points[selected], step=e.shiftKey?5:1, used=true;
+  if(e.key==="ArrowLeft") movePoint(selected,pt.x-step,pt.y);
+  else if(e.key==="ArrowRight") movePoint(selected,pt.x+step,pt.y);
+  else if(e.key==="ArrowUp") movePoint(selected,pt.x,pt.y+step);
+  else if(e.key==="ArrowDown") movePoint(selected,pt.x,pt.y-step);
+  else used=false;
+  if(used){ e.preventDefault(); exactPreset=null; syncUI(); }
+});
+function addPointAt(x,y){
+  if(points.some(function(p){return Math.abs(p.x-x)<2;})) return;
+  var lut=curveLUT();
+  if(y===undefined) y=Math.round(lut[clamp(x,0,255)]);
+  var i=points.findIndex(function(p){return p.x>x;});
+  if(i<0) i=points.length;
+  y=clamp(y, points[i-1].y, points[i].y);
+  points.splice(i,0,{x:x,y:y});
+  selected=i; exactPreset=null; syncUI();
+}
+$("addPt").addEventListener("click",function(){
+  /* add at widest gap */
+  var best=1,bestGap=0;
+  for(var i=1;i<points.length;i++){
+    var g=points[i].x-points[i-1].x;
+    if(g>bestGap){bestGap=g;best=i;}
+  }
+  addPointAt(Math.round((points[best-1].x+points[best].x)/2));
+});
+$("delPt").addEventListener("click",function(){
+  if(selected<=0||selected>=points.length-1) return;
+  points.splice(selected,1);
+  selected=Math.min(selected,points.length-1);
+  exactPreset=null; syncUI();
+});
+$("ptX").addEventListener("change",function(){
+  movePoint(selected, parseInt(this.value,10)||0, points[selected].y);
+  exactPreset=null; syncUI();
+});
+$("ptY").addEventListener("change",function(){
+  movePoint(selected, points[selected].x, parseInt(this.value,10)||0);
+  exactPreset=null; syncUI();
+});
+document.querySelectorAll("[data-preset]").forEach(function(btn){
+  btn.addEventListener("click",function(){ setPreset(btn.dataset.preset); });
+});
+
+/* ---------- preview ---------- */
+function drawPreview(){
+  var c=$("preview"), ctx=c.getContext("2d"), W=c.width, H=c.height;
+  var lut=curveLUT();
+  function scene(y0,h,apply){
+    /* sky gradient + sun + ridge + colour patches + grey ramp */
+    var skyH=h*0.62;
+    for(var x=0;x<W;x++){
+      var t=x/W;
+      var r=Math.round(40+180*t), g=Math.round(70+120*t), b=Math.round(150+60*(1-t));
+      if(apply){ r=lut[r]; g=lut[g]; b=lut[b]; }
+      ctx.fillStyle="rgb("+r+","+g+","+b+")";
+      ctx.fillRect(x,y0,1,skyH);
+    }
+    /* sun */
+    var sr=apply?Math.round(lut[245]):245, sg=apply?Math.round(lut[200]):200, sb=apply?Math.round(lut[90]):90;
+    ctx.fillStyle="rgb("+sr+","+sg+","+sb+")";
+    ctx.beginPath(); ctx.arc(W*0.78,y0+skyH*0.38,26,0,Math.PI*2); ctx.fill();
+    /* dark ridge */
+    function shade(v){ return apply?Math.round(lut[v]):v; }
+    ctx.fillStyle="rgb("+shade(28)+","+shade(34)+","+shade(30)+")";
+    ctx.beginPath(); ctx.moveTo(0,y0+skyH);
+    ctx.lineTo(W*0.3,y0+skyH*0.55); ctx.lineTo(W*0.55,y0+skyH*0.8);
+    ctx.lineTo(W*0.8,y0+skyH*0.5); ctx.lineTo(W,y0+skyH*0.75);
+    ctx.lineTo(W,y0+skyH); ctx.closePath(); ctx.fill();
+    /* grey ramp + patches */
+    var ry=y0+skyH, rh=h-skyH;
+    for(x=0;x<W;x++){
+      var v=Math.round(x/(W-1)*255), o=apply?Math.round(lut[v]):v;
+      ctx.fillStyle="rgb("+o+","+o+","+o+")";
+      ctx.fillRect(x,ry,1,rh*0.55);
+    }
+    var patches=[[180,40,40],[40,150,60],[40,80,190],[200,170,60],[150,60,160],[60,170,180]];
+    patches.forEach(function(p,i){
+      var rr=apply?Math.round(lut[p[0]]):p[0],
+          gg=apply?Math.round(lut[p[1]]):p[1],
+          bb=apply?Math.round(lut[p[2]]):p[2];
+      ctx.fillStyle="rgb("+rr+","+gg+","+bb+")";
+      ctx.fillRect(i*W/6, ry+rh*0.55, W/6, rh*0.45);
+    });
+  }
+  scene(0,H/2,false);
+  scene(H/2,H/2,true);
+  ctx.fillStyle="rgba(0,0,0,.45)"; ctx.fillRect(0,H/2-1,W,2);
+}
+function drawPhoto(){
+  if(!photoImg) return;
+  var c=$("photo"), maxW=900;
+  var scale=Math.min(1,maxW/photoImg.naturalWidth);
+  c.width=Math.round(photoImg.naturalWidth*scale);
+  c.height=Math.round(photoImg.naturalHeight*scale);
+  var ctx=c.getContext("2d");
+  ctx.drawImage(photoImg,0,0,c.width,c.height);
+  if(!photoShowOriginal){
+    var lut=curveLUT(), img=ctx.getImageData(0,0,c.width,c.height), d=img.data;
+    for(var i=0;i<d.length;i+=4){
+      d[i]=lut[d[i]]; d[i+1]=lut[d[i+1]]; d[i+2]=lut[d[i+2]];
+    }
+    ctx.putImageData(img,0,0);
+  }
+  $("photoLabel").textContent="相片預覽："+(photoShowOriginal?"原圖":"新 curve");
+  $("photoToggle").textContent=photoShowOriginal?"睇效果":"睇原圖";
+}
+$("photoBtn").addEventListener("click",function(){ $("photoFile").click(); });
+$("photoFile").addEventListener("change",function(){
+  var f=this.files[0]; if(!f) return;
+  var url=URL.createObjectURL(f), img=new Image();
+  img.onload=function(){
+    photoImg=img; photoShowOriginal=false;
+    $("photoBox").style.display="block";
+    $("photoToggle").disabled=false;
+    drawPhoto();
+  };
+  img.src=url;
+});
+$("photoToggle").addEventListener("click",function(){
+  photoShowOriginal=!photoShowOriginal; drawPhoto();
+});
+
+/* ---------- readout / output info ---------- */
+function drawReadout(){
+  var lut=curveLUT(), xs=[0,32,64,96,128,160,192,224,255];
+  $("readout").innerHTML=xs.map(function(x){
+    return "<div><div class='in'>"+x+" →</div><div class='out'>"+Math.round(lut[x])+"</div></div>";
+  }).join("");
+}
+var outSeq=0;
+function refreshOutput(){
+  var ready=!!firmware;
+  $("dlZip").disabled=!ready;
+  $("dlBin").disabled=!ready;
+  if(!ready){ $("outInfo").style.display="none"; return; }
+  var built=buildFirmware();
+  var seq=++outSeq;
+  var renameTxt = !$("optRename").checked ? "關（保留 DSC_／101ND100）"
+    : (built.renameCounts[0]+built.renameCounts[1]>0
+        ? "VGH_ ×"+built.renameCounts[0]+"，VGHKC ×"+built.renameCounts[1]
+        : (firmware.hasRename ? "輸入檔已改名" : "搵唔到 template，冇改"));
+  $("outInfo").style.display="block";
+  $("outInfo").innerHTML=
+    "<div class='row'><span>輸出</span><span class='mono'>R100200C.BIN · 1,703,936 B</span></div>"+
+    "<div class='row'><span>檔名／folder</span><span class='mono'>"+renameTxt+"</span></div>"+
+    "<div class='row'><span>同輸入差</span><span class='mono'>"+built.diff.toLocaleString()+" bytes</span></div>"+
+    "<div class='row'><span>SHA-256</span><span class='mono' id='shaOut'>計緊…</span></div>";
+  sha256Hex(built.bytes).then(function(hex){
+    if(seq!==outSeq) return;
+    var el=$("shaOut"); if(el) el.textContent=hex;
+  });
+}
+function syncUI(){
+  document.querySelectorAll("[data-preset]").forEach(function(btn){
+    btn.classList.toggle("active", btn.dataset.preset===exactPreset);
+  });
+  $("curveName").textContent = exactPreset ? PRESETS[exactPreset].label : "自訂";
+  var pt=points[selected];
+  if(pt){ $("ptX").value=pt.x; $("ptY").value=pt.y; }
+  $("ptX").disabled = selected<=0||selected>=points.length-1;
+  $("delPt").disabled = selected<=0||selected>=points.length-1;
+  drawEditor(); drawPreview(); drawReadout(); drawPhoto(); refreshOutput();
+}
+
+/* ---------- firmware drop ---------- */
+function setMsg(text, cls){
+  var m=$("msg"); m.textContent=text||""; m.className=cls||"";
+}
+function loadFirmware(file){
+  file.arrayBuffer().then(function(buf){
+    var bytes=new Uint8Array(buf);
+    var info=inspectFirmware(bytes);
+    var st=$("fwStatus");
+    if(info.error){
+      firmware=null;
+      st.className="err"; st.textContent="✕ "+info.error;
+      syncUI(); return;
+    }
+    firmware={bytes:bytes,name:file.name,tables:info.tables,
+              hasVghk:info.hasVghk,hasP3:info.hasP3,hasRename:info.hasRename,
+              looksLog:info.looksLog,alreadyMod:info.alreadyMod};
+    var notes=[];
+    if(info.hasVghk) notes.push("已有 VGHK EXIF");
+    if(info.hasP3) notes.push("已有 Display P3 標籤");
+    if(info.hasRename) notes.push("已有 VGH 檔名／folder 改名");
+    if(info.looksLog) notes.push("tone 表似已改 log");
+    st.className="ok";
+    st.innerHTML="✓ "+file.name+" — D100 v2.00，1,703,936 B"+
+      (notes.length?"<br><span class='detail'>注意："+notes.join("、")+"。Curve 會疊加喺現有表上面；想乾淨就用原廠檔。「原廠」preset 只係唔再改表，唔會還原已改嘅檔。</span>":"<span class='detail'>（原廠檔）</span>");
+    setMsg("");
+    syncUI();
+  }).catch(function(){
+    var st=$("fwStatus"); st.className="err"; st.textContent="✕ 讀唔到呢個檔。";
+  });
+}
+var drop=$("drop");
+drop.addEventListener("click",function(){ $("fwFile").click(); });
+drop.addEventListener("keydown",function(e){
+  if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("fwFile").click(); }
+});
+$("fwFile").addEventListener("change",function(){
+  if(this.files[0]) loadFirmware(this.files[0]);
+});
+["dragenter","dragover"].forEach(function(ev){
+  document.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.add("over"); });
+});
+["dragleave","drop"].forEach(function(ev){
+  document.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.remove("over"); });
+});
+document.addEventListener("drop",function(e){
+  var f=e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if(!f) return;
+  if(/\.(ntc|ncp|json|csv|txt)$/i.test(f.name)) loadProfile(f);
+  else if(/^image\//.test(f.type)){
+    var dt=new DataTransfer(); dt.items.add(f);
+    $("photoFile").files=dt.files;
+    $("photoFile").dispatchEvent(new Event("change"));
+  }
+  else loadFirmware(f);
+});
+
+/* ---------- profile import / export ---------- */
+function lutToPoints(lut){
+  var xs=[0,16,32,48,64,96,128,160,192,224,240,255], pts=[], lastY=-1;
+  xs.forEach(function(x){
+    var y=clamp(Math.round(lut[x]),lastY,255); lastY=y;
+    pts.push({x:x,y:y});
+  });
+  return pts;
+}
+function applyImportedLUT(lut, sourceNote){
+  points=lutToPoints(lut);
+  exactPreset=null; selected=5;
+  setMsg("✓ 已讀入 profile（"+sourceNote+"）。請對照預覽確認先打包。","ok");
+  syncUI();
+}
+function parseBinaryProfile(bytes){
+  /* best-effort: find a 256-entry monotonic curve, 8-bit or 16-bit BE/LE */
+  var best=null;
+  function consider(lut, score, note){
+    if(lut[0]>32 || lut[255]<200) return;
+    for(var i=1;i<256;i++){ if(lut[i]<lut[i-1]) return; if(lut[i]-lut[i-1]>24) return; }
+    /* prefer a real curve over zero padding / flat runs */
+    var distinct=1, lead=0, trail=0;
+    for(i=1;i<256;i++) if(Math.round(lut[i])!==Math.round(lut[i-1])) distinct++;
+    while(lead<255 && Math.round(lut[lead])===Math.round(lut[0])) lead++;
+    while(trail<255 && Math.round(lut[255-trail])===Math.round(lut[255])) trail++;
+    score += distinct - lead*3 - trail*3;
+    if(!best || score>best.score) best={lut:lut,score:score,note:note};
+  }
+  var i,j;
+  for(i=0;i+256<=bytes.length;i++){
+    var lut=[]; for(j=0;j<256;j++) lut.push(bytes[i+j]);
+    consider(lut, 1, "256 點 8-bit curve，offset 0x"+i.toString(16).toUpperCase());
+  }
+  for(i=0;i+512<=bytes.length;i+=2){
+    var be=[],le=[],okBe=true,okLe=true;
+    for(j=0;j<256;j++){
+      var b=(bytes[i+2*j]<<8)|bytes[i+2*j+1];
+      var l=(bytes[i+2*j+1]<<8)|bytes[i+2*j];
+      if(b>4095) okBe=false; if(l>4095) okLe=false;
+      be.push(b/4095*255); le.push(l/4095*255);
+    }
+    if(okBe) consider(be,2,"256 點 16-bit curve");
+    if(okLe) consider(le,2,"256 點 16-bit curve");
+  }
+  return best;
+}
+function loadProfile(file){
+  file.arrayBuffer().then(function(buf){
+    var bytes=new Uint8Array(buf);
+    var text=new TextDecoder().decode(bytes.slice(0,Math.min(bytes.length,200000)));
+    /* JSON */
+    try{
+      var obj=JSON.parse(text), lut=null;
+      var arr = Array.isArray(obj)?obj:(obj.curve||obj.lut||null);
+      var pts = obj && obj.points;
+      if(arr && arr.length===256 && typeof arr[0]==="number") lut=arr;
+      else if(pts && pts.length>=2){
+        points=pts.map(function(p){
+          return Array.isArray(p)?{x:clamp(Math.round(p[0]),0,255),y:clamp(Math.round(p[1]),0,255)}
+                                 :{x:clamp(Math.round(p.x),0,255),y:clamp(Math.round(p.y),0,255)};
+        }).sort(function(a,b){return a.x-b.x;});
+        /* enforce endpoints + monotonic y */
+        points[0].x=0; points[points.length-1].x=255;
+        for(var i=1;i<points.length;i++) points[i].y=Math.max(points[i].y,points[i-1].y);
+        exactPreset=null; selected=Math.floor(points.length/2);
+        setMsg("✓ 已讀入 profile 點位。請對照預覽確認先打包。","ok");
+        syncUI(); return;
+      }
+      if(lut){ applyImportedLUT(lut,"JSON 256 點"); return; }
+    }catch(e){ /* not JSON */ }
+    /* CSV / text pairs */
+    if(/\.csv$|\.txt$/i.test(file.name)){
+      var pairs=[], re=/(\d{1,3})\s*[,;\t ]\s*(\d{1,3})/g, m;
+      while((m=re.exec(text))!==null){
+        var x=+m[1],y=+m[2];
+        if(x<=255&&y<=255) pairs.push({x:x,y:y});
+      }
+      if(pairs.length>=2){
+        pairs.sort(function(a,b){return a.x-b.x;});
+        if(pairs[0].x!==0) pairs.unshift({x:0,y:pairs[0].y});
+        if(pairs[pairs.length-1].x!==255) pairs.push({x:255,y:pairs[pairs.length-1].y});
+        for(i=1;i<pairs.length;i++) pairs[i].y=Math.max(pairs[i].y,pairs[i-1].y);
+        points=pairs; exactPreset=null; selected=Math.floor(points.length/2);
+        setMsg("✓ 已讀入 "+pairs.length+" 個點。請對照預覽確認先打包。","ok");
+        syncUI(); return;
+      }
+    }
+    /* binary Nikon profile, best-effort */
+    var found=parseBinaryProfile(bytes);
+    if(found){ applyImportedLUT(found.lut,"實驗性解析："+found.note); return; }
+    setMsg("✕ 認唔到呢個 profile 格式，冇改 curve。支援 .ntc／.ncp 入面嘅 256 點 curve、JSON、CSV 點位。","err");
+  }).catch(function(){ setMsg("✕ 讀唔到 profile 檔。","err"); });
+}
+$("importBtn").addEventListener("click",function(){ $("profileFile").click(); });
+$("profileFile").addEventListener("change",function(){
+  if(this.files[0]) loadProfile(this.files[0]);
+});
+$("exportBtn").addEventListener("click",function(){
+  var lut=curveLUT().map(function(v){return Math.round(v);});
+  var obj={
+    name:"D100 curve profile",
+    credit:"VintageGadgetHK",
+    preset:exactPreset||"custom",
+    points:points.map(function(p){return [p.x,p.y];}),
+    curve:lut
+  };
+  download(new Blob([JSON.stringify(obj,null,2)],{type:"application/json"}),
+           "d100-curve-profile.json");
+  setMsg("✓ Profile 已匯出（JSON）。","ok");
+});
+
+/* ---------- download ---------- */
+function readmeText(built, sha){
+  var lut=curveLUT();
+  var curveDesc = exactPreset==="original" ? "Original (tone tables unchanged)"
+    : exactPreset==="logv2" ? "Log v2: z = 16 + 224*(y/255)^0.75 (hardware-proven grey/flat)"
+    : exactPreset==="logv3" ? "Log v3: Log v2 + highlight soft-knee, cap about 205-210"
+    : "Custom curve, points (in->out): " +
+      points.map(function(p){return p.x+"->"+p.y;}).join(", ");
+  var map=[0,32,64,96,128,160,192,224,255].map(function(x){
+    return x+"->"+Math.round(lut[x]);
+  }).join("  ");
+  return [
+    "D100 Curve — custom firmware package",
+    "A VintageGadgetHK production",
+    "",
+    "EXPERIMENTAL. Only for the sacrificial D100 (stuck aperture rod).",
+    "Brick / bad-image risk. Keep original firmware for recovery.",
+    "Do not use on a good camera.",
+    "",
+    "Curve: "+curveDesc,
+    "Net mapping: "+map,
+    "Applied to all 21 tone tables (0x5E38C-0x60D8B, inverse/threshold model).",
+    "VGHK EXIF: "+($("optVghk").checked?"yes (Model -> VGHK D100)":"no"),
+    "Display P3 ICC label: "+($("optP3").checked?"yes (label only, colour processing unchanged)":"no"),
+    "VGH filename/folder rename: "+($("optRename").checked
+      ?"yes (DSC_xxxx -> VGH_xxxx, DCIM/101ND100 -> DCIM/101VGHKC; "+
+       built.renameCounts[0]+" + "+built.renameCounts[1]+" templates patched)"
+      :"no"),
+    "JPEG quality unchanged.",
+    "",
+    "R100200C.BIN  1,703,936 bytes",
+    "SHA-256  "+sha,
+    "Diff vs input file: "+built.diff+" bytes",
+    "",
+    "Flash: format CF, put R100200C.BIN in root (one version only),",
+    "hold monitor+enter, power on, wait for finish, do not cut power.",
+    "Test: Mode II, Fine JPEG. Send original JPGs in a zip (not photo upload).",
+    "Recovery: reflash original R100200C.BIN.",
+    ""
+  ].join("\n");
+}
+$("dlBin").addEventListener("click",function(){
+  var built=buildFirmware(); if(!built) return;
+  download(new Blob([built.bytes],{type:"application/octet-stream"}),"R100200C.BIN");
+  setMsg("✓ R100200C.BIN 已下載。刷之前再確認：只用可犧牲嗰部機。","ok");
+});
+$("dlZip").addEventListener("click",function(){
+  var built=buildFirmware(); if(!built) return;
+  sha256Hex(built.bytes).then(function(sha){
+    var readme=new TextEncoder().encode(readmeText(built,sha));
+    var zip=makeZip([
+      {name:"R100200C.BIN",bytes:built.bytes},
+      {name:"README.txt",bytes:readme}
+    ]);
+    var tag=exactPreset?exactPreset:"custom";
+    download(zip,"D100-curve-"+tag+".zip");
+    setMsg("✓ Zip 已下載（BIN + README）。刷之前再確認：只用可犧牲嗰部機。","ok");
+  });
+});
+$("optVghk").addEventListener("change",refreshOutput);
+$("optP3").addEventListener("change",refreshOutput);
+$("optRename").addEventListener("change",refreshOutput);
+window.addEventListener("resize",drawEditor);
+if(window.matchMedia){
+  var mq=window.matchMedia("(prefers-color-scheme: dark)");
+  if(mq.addEventListener) mq.addEventListener("change",drawEditor);
+}
+
+/* start on Log v3 (current proven direction) */
+setPreset("logv3");
+</script>
+</body>
+</html>
