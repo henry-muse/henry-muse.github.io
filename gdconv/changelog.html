@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.12</title>
+<title>gdconv 更新紀錄 v3.13</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,12 +29,12 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.12）。</p>
+  <p class="sub">只顯示最新一次更新（v3.13）。</p>
 
   <div class="card">
-    <h2>v3.12 更新內容</h2>
+    <h2>v3.13 更新內容</h2>
     <ul>
-      <li>Astro Fang 條路／背景爛：raster loop 每行 split 俾 trainer overhead 拖遲，地平線遲 5 行、HUD 遲 3 行，條路扁咗。v3.12 clone 類遊戲 IRQ 提早約 4 行 arm，split 位置返返接近原版（emulator 量到地平線 +1 行、HUD -1 行），attract／駕駛路形正常。其他遊戲輸出不變；真機待 Benny 測試。</li>
+      <li>Mapper 4 全面掃描修復（美版 226 隻 emulator 對比原版）：dynamic select 轉 PRG mode 時會整爛 A register、PRG bank 寫入會整爛 carry、NMI exit 巢狀時機、dispatch tail 嘅 mirroring 寫入漏 patch（Ninja Gaiden 2 attract 黑屏回歸），同埋兩種 WRAM clear 寫法漏認（Felix the Cat／Home Alone 以前轉出灰屏，而家正確拒絕）。Blue Marlin、James Bond Jr、Ninja Gaiden 2、Mendel Palace emulator 修復證明；Astro Fang 無回歸。真機待 Benny 測試。</li>
       <li>支援清單數字不變：已驗證 16／可行・測試 1178／不支援 535。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>

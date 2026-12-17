@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.12">· v3.12</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.13">· v3.13</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -5206,7 +5206,7 @@ if (typeof module !== "undefined" && module.exports) {
       "ASL A", "ASL A", "TAY", "LDA NMISEL0,Y", "STA SEL",
       "LDA NMITMP0,Y", "STA TMP", "LDA NMIPCH0,Y", "PHA",
       "LDA NMIPCL0,Y", "PHA", "LDA NMIP0,Y", "PHA",
-      "DEC NMIDEPTH", "LDA NMIA0,Y", "LDY NMIY", "RTI"
+      "LDA NMIA0,Y", "LDY NMIY", "DEC NMIDEPTH", "RTI"
     ];
     extraNames.forEach(function (name) {
       src = src.concat(extraEntrySource(name));
@@ -5919,6 +5919,37 @@ if (typeof module !== "undefined" && module.exports) {
         siteSet[k] = true;
       }
     });
+    /* Local code validation (same as vnext localCode): canonical
+       mapper write in unreached bytes refuses (retries via vnext
+       scattered patching) instead of being silently missed when
+       strongContext is weak, e.g. dispatch tail STA $A000/JMP. */
+    function localCode(off) {
+      var UNOFF = { 0x04:1,0x0C:1,0x14:1,0x1A:1,0x1C:1,0x34:1,0x3A:1,
+        0x3C:1,0x44:1,0x54:1,0x5A:1,0x5C:1,0x64:1,0x74:1,0x7A:1,0x7C:1,
+        0x80:1,0x89:1,0xDA:1,0xD4:1,0xDC:1,0xEB:1,0xF4:1,0xFA:1,0xFC:1 };
+      for (var start = Math.max(0, off - 24); start < off; start++) {
+        var pc = start, ok = true;
+        while (pc < off) {
+          var len = OP_LEN[prg[pc]];
+          if (!len || prg[pc] === 0x00 || UNOFF[prg[pc]] || pc + len > off) { ok = false; break; }
+          pc += len;
+        }
+        if (!ok || pc !== off) continue;
+        pc = off;
+        for (var n = 0; n < 8; n++) {
+          if (pc + 2 >= prg.length) return n >= 3;
+          var op3 = prg[pc], len3 = OP_LEN[op3];
+          if (!len3 || op3 === 0x00 || UNOFF[op3]) return false;
+          pc += len3;
+          if (op3 === 0x60 || op3 === 0x40 || op3 === 0x4C || op3 === 0x6C) {
+            return n >= 1;
+          }
+          if (n >= 3 && (BRANCH[op3] || op3 === 0x20)) return true;
+        }
+        return true;
+      }
+      return false;
+    }
     var canonical = canonicalAddr;
     for (i = 3; i + 2 < prg.length; i++) {
       if (siteSet[i] || result.covered[i]) continue;
@@ -5927,7 +5958,8 @@ if (typeof module !== "undefined" && module.exports) {
       var isIndexed = (op2 === 0x9D || op2 === 0x99) &&
         (addr2 === 0x8000 || addr2 === 0xA000 || addr2 === 0xC000 || addr2 === 0xE000);
       var isWram = op2 === 0x8D && addr2 >= 0x7000 && addr2 <= 0x73FF;
-      if ((isCanonical || isIndexed || isWram) && strongContext(i)) {
+      if ((isCanonical || isIndexed || isWram) &&
+          (strongContext(i) || (isCanonical && localCode(i)))) {
         return refuse(isWram && !isCanonical ? "wram-write" : "scattered-unreachable",
           "plausible " + (isWram ? "trainer-area" : "mapper") +
           " write in unreached bytes at PRG $" + hex(i, 5));
@@ -6236,8 +6268,8 @@ if (typeof module !== "undefined" && module.exports) {
         return acc.concat(["LDA " + nmiSlot[v] + ",Y", "STA " + v]);
       }, []),
       ["LDA NMIPCH0,Y", "PHA", "LDA NMIPCL0,Y", "PHA",
-       "LDA NMIP0,Y", "PHA", "DEC NMIDEPTH", "LDA NMIA0,Y",
-       "LDY NMIY", "RTI"]);
+       "LDA NMIP0,Y", "PHA", "LDA NMIA0,Y",
+       "LDY NMIY", "DEC NMIDEPTH", "RTI"]);
     var src = [
       "JMP nmihook", "JMP init",
       ...nmiHook,
@@ -6355,14 +6387,14 @@ if (typeof module !== "undefined" && module.exports) {
       /* Lean dynamic select: stack = P, orig A, value (selectA
          pushes value twice: preserve + value). X/Y untouched. */
       var head = name === "selectA" && !(p && (p.alwaysRemap || p.leanSelectA))
-        ? ["selectA: PHP", "PHA", "ASL A", "ASL A", "BCS selectA1",
+        ? ["selectA: PHP", "PHA", "PHA", "ASL A", "ASL A", "BCS selectA1",
            "BIT SEL", "BVC selectAstore",
            "PLA", "STA SEL", "LDA R6SH", "STA $8000",
-           "LDA #$" + hex(p.fixedC, 2), "STA $C000", "PLP", "RTS",
+           "LDA #$" + hex(p.fixedC, 2), "STA $C000", "PLA", "PLP", "RTS",
            "selectA1: BIT SEL", "BVS selectAstore",
            "PLA", "STA SEL", "LDA #$" + hex(p.fixedC, 2),
-           "STA $8000", "LDA R6SH", "STA $C000", "PLP", "RTS",
-           "selectAstore: PLA", "STA SEL", "PLP", "RTS",
+           "STA $8000", "LDA R6SH", "STA $C000", "PLA", "PLP", "RTS",
+           "selectAstore: PLA", "STA SEL", "PLA", "PLP", "RTS",
            "PHA", "PHA", "JMP selectcommon"]
         : name === "selectA"
         ? ["selectA: PHP", "PHA", "PHA", "JMP selectcommon"]
@@ -7255,7 +7287,7 @@ if (typeof module !== "undefined" && module.exports) {
       if (/^idx/.test(site.cls)) return false;
       if (!strongContext(site.off) &&
           !(opts.vnext && canonicalAddr[site.addr] &&
-            localCodeStrict(site.off))) return false;
+            localCode(site.off))) return false;
       /* vnext: speculative decode-range (non-canonical) sites are
          data-table false positives too often (Parasol Henbee);
          only canonical addresses are patched speculatively. */
@@ -7282,7 +7314,7 @@ if (typeof module !== "undefined" && module.exports) {
       var isWram = op2 === 0x8D && addr2 >= 0x7000 && addr2 <= (opts.dynamic ? 0x76FF : 0x73FF);
       if ((isCanonical || isIndexed || isWram) &&
           (strongContext(i) ||
-           (opts.scattered && isCanonical && localCodeStrict(i)))) {
+           (opts.scattered && isCanonical && localCode(i)))) {
         if (opts.scattered && isCanonical && !isWram &&
             (localCode(i) || localCodeStrict(i))) {
           var sBlock = (addr2 >> 13) - 4, sParity = addr2 & 1;
@@ -7894,7 +7926,10 @@ if (typeof module !== "undefined" && module.exports) {
     }
     analysis.sites.forEach(function (site) {
       if (site.cls !== "data" || site.reg !== "A") return;
-      var nz = site.firm && nzDead(site.off) ? "NZ" : "";
+      /* NZ entries for PRG regs 6/7 use ASL A, which clobbers
+         carry (nzDead only proves N/Z dead) -- full entry there. */
+      var nz = site.firm && nzDead(site.off) &&
+               !(site.sel && (site.sel.v & 7) >= 6) ? "NZ" : "";
       if (site.sel && (site.sel.m & 0xC7) === 0xC7)
         site.dataEntry = "dataS" + (site.sel.v & 0xC7) + nz;
       else site.dataEntry = "dataFastChk" + nz;
@@ -8168,7 +8203,11 @@ if (typeof module !== "undefined" && module.exports) {
           (descending) -- Base Wars clears $6000-$7FFF with
           INC zp+1 / LDX zp+1 / CPX #$80 / BCC, which the
           LDA/CMP/BNE-only tail missed, wiping the trainer and
-          BRKing into the IRQ handler on the first trainer call
+          BRKing into the IRQ handler on the first trainer call;
+          Felix the Cat reloads the clear value between CMP and
+          BCC (CMP #$80 / LDA #$00 / BCC, carry preserved), and
+          Home Alone counts pages in X instead of comparing
+          (INC zp+1 / DEX / BPL with LDX #$1F in the setup)
        2. indexed page loop: STA $7x00,X|Y (x = 0..6) / INX|INY|
           DEX|DEY / BNE back over the store
        3. unrolled page stores: >= 8 distinct STA $xx00,X|Y pages
@@ -8188,22 +8227,65 @@ if (typeof module !== "undefined" && module.exports) {
           if (prg[j] !== 0x91 || prg[j + 1] !== zp) continue;
           k = j + 2;
           var cmpOp = { 0xA5: 0xC9, 0xA6: 0xE0, 0xA4: 0xC0 }[prg[k + 5]];
+          /* One immediate load (reloading the clear value) may
+             sit between the compare and a carry branch: loads
+             preserve carry, so BCC/BCS still test the compare
+             (Felix: CMP #$80 / LDA #$00 / BCC). */
+          var brAt = k + 9;
+          if ((prg[brAt] === 0xA9 || prg[brAt] === 0xA2 ||
+               prg[brAt] === 0xA0) &&
+              (prg[brAt + 2] === 0x90 || prg[brAt + 2] === 0xB0))
+            brAt += 2;
           if ((prg[k] === 0x88 || prg[k] === 0xC8) && prg[k + 1] === 0xD0 &&
               (prg[k + 3] === 0xC6 || prg[k + 3] === 0xE6) &&
               prg[k + 4] === zp1 && cmpOp !== undefined &&
               prg[k + 6] === zp1 && prg[k + 7] === cmpOp &&
-              (prg[k + 9] === 0xD0 ||
-               (prg[k] === 0xC8 && prg[k + 9] === 0x90) ||
-               (prg[k] === 0x88 && prg[k + 9] === 0xB0))) {
+              (prg[brAt] === 0xD0 ||
+               (prg[k] === 0xC8 && prg[brAt] === 0x90) ||
+               (prg[k] === 0x88 && prg[brAt] === 0xB0))) {
             var bound = prg[k + 8];
             var lo = prg[k] === 0x88
-              ? (prg[k + 9] === 0xB0 ? bound : bound + 1) : hi;
+              ? (prg[brAt] === 0xB0 ? bound : bound + 1) : hi;
             var top = prg[k] === 0x88 ? hi : bound - 1;
             if (lo <= 0x76 && top >= 0x70) {
               return refuse("wram-clear",
                 "game clears WRAM pages $" + hex(lo, 2) + "-$" +
                 hex(top, 2) + "00, covering the $7000 trainer area " +
                 "(loop at PRG $" + hex(i, 5) + ")");
+            }
+          } else if ((prg[k] === 0x88 || prg[k] === 0xC8) &&
+              prg[k + 1] === 0xD0 &&
+              (prg[k + 3] === 0xC6 || prg[k + 3] === 0xE6) &&
+              prg[k + 4] === zp1 &&
+              (prg[k + 5] === 0xCA || prg[k + 5] === 0x88) &&
+              (prg[k + 6] === 0x10 || prg[k + 6] === 0xD0)) {
+            /* Page counter in X/Y instead of a bound compare
+               (Home Alone: LDX #$1F / ... / INC zp+1 / DEX /
+               BPL). The branch must loop back over the store;
+               the page count comes from the counter load in
+               the setup, and without one only a loop starting
+               on a trainer page is refused. */
+            var boff = prg[k + 7] >= 0x80 ? prg[k + 7] - 256 : prg[k + 7];
+            var target = k + 8 + boff;
+            if (target <= j && target >= i - 16) {
+              var cntOp = prg[k + 5] === 0xCA ? 0xA2 : 0xA0;
+              var pages = null;
+              for (var m = Math.max(0, i - 16); m < j; m++)
+                if (prg[m] === cntOp)
+                  pages = prg[m + 1] + (prg[k + 6] === 0x10 ? 1 : 0);
+              var asc = prg[k + 3] === 0xE6;
+              var lo2 = asc ? hi : (pages ? hi - pages + 1 : hi);
+              var top2 = asc ? (pages ? hi + pages - 1 : hi) : hi;
+              /* Range must stay inside the WRAM window: a count
+                 running past $7F (Baseball Stars 2's unexecuted
+                 $6E + 128-page loop) is not a WRAM clear. */
+              if (lo2 >= 0x60 && top2 <= 0x7F &&
+                  lo2 <= 0x76 && top2 >= 0x70) {
+                return refuse("wram-clear",
+                  "game clears WRAM pages $" + hex(lo2, 2) + "-$" +
+                  hex(top2, 2) + "00, covering the $7000 trainer area " +
+                  "(loop at PRG $" + hex(i, 5) + ")");
+              }
             }
           }
           break;
@@ -10769,7 +10851,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.12",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.13",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
