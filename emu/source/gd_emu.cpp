@@ -401,6 +401,7 @@ static void cycle(){
   checkIRQ();
 }
 static void insert(std::vector<uint8_t> st){stream=std::move(st);inserted=true;diskPos=0;endTrack=true;endOfHead=false;ready=false;motorRunning=false;rewind=1200;markFound=false;dataAvail=false;transferFlag=false;pendingData=false;}
+static void rewindToStart(){if(inserted){diskPos=0;endTrack=true;endOfHead=false;ready=false;motorRunning=false;rewind=1200;markFound=false;dataAvail=false;transferFlag=false;pendingData=false;}}
 static void eject(){inserted=false;stream.clear();motorRunning=false;ready=false;endTrack=true;endOfHead=false;diskPos=0;dataAvail=false;transferFlag=false;pendingData=false;}
 } // namespace FDSDrive
 
@@ -1402,8 +1403,9 @@ int gd_bios_boot() {
   Doctor::takeoverPending = false;
   Doctor::awaitingSide = false;
   Doctor::takeoverSides.clear();
+  FDSDrive::rewindToStart();
   Doctor::loaded = true;
-  Doctor::status = "BIOS 模式";
+  Doctor::status = FDSDrive::inserted ? "BIOS 模式，碟已入" : "BIOS 模式";
   resetMachine(true);
   return 1;
 }
@@ -1423,7 +1425,22 @@ int gd_insert_disk(const uint8_t* data, int len) {
       Doctor::awaitingSide = false;
       return loadSides(Doctor::takeoverSides) ? 1 : 0;
     }
-    Doctor::status = "請入下一面磁碟";
+    Doctor::status = "請入下一面磁碟（已收 " +
+      std::to_string(Doctor::takeoverSides.size()) + "/" +
+      std::to_string(Doctor::insertedFinal + 1) + " 面）";
+    return 1;
+  }
+  // Manual one-by-one flow: the user may eject/insert the next side before
+  // the BIOS has finished reading side A (logo takes seconds).  Queue such
+  // sides instead of replacing the stream the BIOS is still reading.
+  if (Doctor::haveBIOS && !Doctor::gameMode && Doctor::biosIsFDS &&
+      Doctor::insertedDoctor && FDSDrive::inserted &&
+      Doctor::insertedFinal > 0 &&
+      (int)Doctor::takeoverSides.size() < Doctor::insertedFinal) {
+    Doctor::takeoverSides.push_back(side);
+    Doctor::status = "已排隊下一面（連第一面共 " +
+      std::to_string(Doctor::takeoverSides.size() + 1) + "/" +
+      std::to_string(Doctor::insertedFinal + 1) + " 面）";
     return 1;
   }
   // Raw FDS side image (65500 bytes, blocks without gaps/CRC): parse the
@@ -1448,6 +1465,7 @@ int gd_insert_disk(const uint8_t* data, int len) {
     }
   }
   Doctor::insertedSide = side;
+  Doctor::takeoverSides.clear();
   Doctor::insertedDoctor = (pFlag >= 0);
   Doctor::insertedFinal = 0;
   if (pFlag >= 0) {
@@ -1501,7 +1519,28 @@ int gd_insert_disk(const uint8_t* data, int len) {
   Doctor::status = "已入碟";
   return 1;
 }
-void gd_eject_disk() { FDSDrive::eject(); Doctor::awaitingSide = false; Doctor::takeoverSides.clear(); Doctor::status = "已蚊碟"; }
+void gd_eject_disk() {
+  // Ejecting between sides is the normal manual flow: it must not cancel
+  // a takeover that is waiting for the next side.
+  if (Doctor::awaitingSide) {
+    FDSDrive::eject();
+    Doctor::status = "請入下一面磁碟（已收 " +
+      std::to_string(Doctor::takeoverSides.size()) + "/" +
+      std::to_string(Doctor::insertedFinal + 1) + " 面）";
+    return;
+  }
+  bool wasBiosLoading = Doctor::haveBIOS && !Doctor::gameMode && Doctor::insertedDoctor;
+  FDSDrive::eject();
+  Doctor::takeoverSides.clear();
+  Doctor::insertedDoctor = false;
+  Doctor::takeoverPending = false;
+  if (wasBiosLoading) {
+    // Ejected mid-BIOS-load with nothing queued: restart the BIOS cleanly
+    // so a fresh side A can be inserted (the half-read load is unusable).
+    gd_bios_boot();
+    Doctor::status = "已蚊碟，BIOS 等入碟";
+  } else Doctor::status = "已蚊碟";
+}
 int gd_disk_inserted() { return FDSDrive::inserted ? 1 : 0; }
 
 void gd_reset() { if (Doctor::loaded) { if (Doctor::haveBIOS && !Doctor::gameMode) { gd_bios_boot(); } else resetMachine(false); } }
@@ -1514,12 +1553,13 @@ int gd_run_frame() {
   if (!Doctor::loaded) return 0;
   if (Doctor::takeoverPending) {
     Doctor::takeoverPending = false;
-    Doctor::takeoverSides.clear();
-    Doctor::takeoverSides.push_back(Doctor::insertedSide);
-    if (Doctor::insertedFinal > 0) {
+    Doctor::takeoverSides.insert(Doctor::takeoverSides.begin(), Doctor::insertedSide);
+    if ((int)Doctor::takeoverSides.size() <= Doctor::insertedFinal) {
       Doctor::awaitingSide = true;
       FDSDrive::eject();
-      Doctor::status = "請入下一面磁碟";
+      Doctor::status = "請入下一面磁碟（已收 " +
+        std::to_string(Doctor::takeoverSides.size()) + "/" +
+        std::to_string(Doctor::insertedFinal + 1) + " 面）";
       convertFrame();
       return 0;
     }
