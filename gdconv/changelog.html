@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.6</title>
+<title>gdconv 更新紀錄 v3.7</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,16 +29,16 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.6）。</p>
+  <p class="sub">只顯示最新一次更新（v3.7）。</p>
 
   <div class="card">
-    <h2>v3.6 更新內容</h2>
+    <h2>v3.7 更新內容</h2>
     <ul>
-      <li>新增 Mapper 7（AxROM）protect 支援：之前 Battletoads &amp; Double Dragon 轉出嚟灰 mon，因為 gdconv 未識呢個 mapper，跌咗落純包裝估計。而家 recogniser 會 patch latch 寫入加 trainer，single-screen mirroring 正確處理。</li>
-      <li>Battletoads &amp; Double Dragon（256K，4 碟）同 Cabal（128K，2 碟）emulator 已驗證入到 title／gameplay；Cabal 同歷史轉換檔 checkpoint 一致。</li>
-      <li>支援清單已按 v3.6 重新產生：Mapper 7 共 34 隻由不支援轉可行／測試（已驗證 16／可行・測試 1178／不支援 535）。</li>
+      <li>修復 Mapper 7（AxROM）入到遊戲後黑 mon：trainer 逐個 window 轉 bank 嗰陣，如果 NMI 啱啱插咗入嚟，handler 自己轉咗 bank，返嚟之後剩低嘅 window 先寫，結果幾個 window 唔同 bank，行行吓 crash（Battletoads &amp; Double Dragon tester dump f5291）。</li>
+      <li>Trainer 而家轉完會 readback 第一個 window 嘅 register，唔啱就成個 mapping 重寫，寫到啱為止。Emulator 已驗證：Battletoads &amp; Double Dragon 隨機輸入 20000 frame 冇 crash，Cabal 正常。</li>
+      <li>支援清單已按 v3.7 重新產生（已驗證 16／可行・測試 1178／不支援 535，數字不變）。</li>
     </ul>
-    <p class="note">Mapper 7 真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
+    <p class="note">Mapper 7 真機待 Benny 測試（包括 readback register 喺真 6M 上嘅行為）；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>
 </div>
 <footer class="brand">VintageGadgetHK</footer>

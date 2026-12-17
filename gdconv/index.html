@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.6">· v3.6</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.7">· v3.7</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -7479,8 +7479,9 @@ if (typeof module !== "undefined" && module.exports) {
  *
  * Standalone module, written in gdconv's style (var/function, no
  * dependencies) so it can be pasted into gdconv's GD closure or
- * loaded on its own in a browser or under Node. Integrated in gdconv v3.6;
- * emulator-proven, not yet hardware-proven. Design
+ * loaded on its own in a browser or under Node. Integrated into
+ * gdconv/index.html (v3.6, NMI-atomicity fix v3.7); mapper 7
+ * hardware proof by Benny still pending. Design
  * generalised from the emulator-proven Cabal prototype
  * (trainer-research/complex-b.md, build_prototype.py build_cabal())
  * and proven here against Cabal (128K) and Battletoads-Double
@@ -7535,19 +7536,41 @@ if (typeof module !== "undefined" && module.exports) {
  * 32K/64K produce a 1-side set (meta.warnings flags this: a
  * 1-side trainer container is unconfirmed on real 6M hardware).
  *
- * Trainer ($7000, 512 B file, ~90 B code): jump table $7000 JMP
- * A-source entry, $7003 JMP init (BIOS boot entry), $7006 JMP
- * X-source, $7009 JMP Y-source. Entries preserve A/X/Y/flags
- * (SEI inside, stack temps, so NMI reentry is safe), write
- * $20/$30 to $42FE (mode 1, single-screen 0/1 from latch bit 4
- * -- faithful AxROM mirroring), then map the selected 32K bank
- * (latch bits 0-2 masked by PRG size) as four 8K latch windows
- * (bank<<4, +4, +8, +12). Latch low bits are always 0, so CHR
- * RAM bank 0 stays selected and writable in mode 1. Init:
- * $4411 TGD-PRG on / CHR banking off, mode 1 single-0, bank 0
- * mapped, RTS to BIOS. Original vectors are kept; each bank's
- * reset stub switches to bank 0 through a patched site.
+ * Trainer ($7000, 512 B file): jump table $7000 JMP A-source
+ * entry, $7003 JMP init (BIOS boot entry), $7006 JMP X-source,
+ * $7009 JMP Y-source. Entries preserve A/X/Y/flags (SEI inside,
+ * stack temps), write $20/$30 to $42FE (mode 1, single-screen
+ * 0/1 from latch bit 4 -- faithful AxROM mirroring), then map
+ * the selected 32K bank (latch bits 0-2 masked by PRG size) as
+ * four 8K latch windows (bank<<4, +4, +8, +12). Latch low bits
+ * are always 0, so CHR RAM bank 0 stays selected and writable
+ * in mode 1. Init: $4411 TGD-PRG on / CHR banking off, mode 1
+ * single-0, bank 0 mapped, RTS to BIOS. Reset/IRQ vectors are
+ * kept; each bank's reset stub switches to bank 0 through a
+ * patched site.
  *
+ * NMI atomicity (v3.7, Battletoads-Double Dragon dump f5291):
+ * mapping four windows is not atomic. An NMI landing mid-map
+ * runs a handler that itself switches banks through this
+ * trainer; when it returns, the outer invocation only writes
+ * the remaining windows, leaving the earlier ones on the
+ * handler's bank -- mixed mapping, crash into data (dump:
+ * prgMC=24,1,2,35, PC=$0000; reproduced in gd-emu). The
+ * trainer therefore reads back the $8000 window register
+ * ($4408) after mapping: any handler switch that corrupted
+ * the first window shows up as a mismatch and the whole
+ * mapping (mirroring included) is rewritten, repeating
+ * until it reads back clean. (If the handler restored the
+ * target bank, the mapping is already consistent and reads
+ * back clean. A mirroring-only corruption with clean
+ * windows is left to the next switch, which rewrites it.)
+ * No NMI vector patching and no handler delay: an earlier
+ * wrapper design, and even a few dozen extra trainer cycles
+ * per switch, shifted timing enough to break Battletoads'
+ * sprite-0 wait in gd-emu, so the trainer path is kept as
+ * short as the v3.6 one. IRQ needs no handling: SEI covers
+ * the mapping. $4408 readback is emulator-proven; real-6M
+ * readback behaviour still needs Benny hardware proof. *
  * Recogniser: reachable-code traversal over every 32K bank
  * (CPU $8000-$FFFF = that bank), seeded from (a) each bank's
  * NMI/reset/IRQ vectors, (b) a bank-head JMP table when present
@@ -7743,10 +7766,11 @@ var GDMapper7 = (function () {
 
   /* ---------- trainer ----------
      Jump table: $7000 A-source, $7003 init (BIOS entry),
-     $7006 X-source, $7009 Y-source. Entry stack after
-     PHP/SEI/PHA(A)/TXA/PHA/TYA/PHA + TSX:
-       $0101,X = Yorig, $0102,X = Xorig, $0103,X = Aorig.
-     Common body takes the latch value in A. */
+     $7006 X-source, $7009 Y-source (patched sites JSR the
+     entry bodies directly, saving the jump). Entries stack
+     P/A/X plus a copy of the latch value; Y is preserved by
+     the common body. No WRAM state: the expected window
+     base lives on the stack for the readback check. */
   function buildTrainer(bankMask) {
     var code = [];
     var labels = {}, fix = [];
@@ -7760,51 +7784,62 @@ var GDMapper7 = (function () {
     }
     function branch(op, target) {
       db(op, 0);
-      fix.push([code.length - 1, target, true]);
+      fix.push([code.length - 1, target, "rel"]);
     }
+    function abs(op, addr) { db(op, addr & 0xFF, addr >> 8); }
     jmpAbs("entryA");          /* $7000 */
     jmpAbs("init");            /* $7003 BIOS boot entry */
     jmpAbs("entryX");          /* $7006 */
     jmpAbs("entryY");          /* $7009 */
     function entry(name, stackOff) {
       label(name);
+      /* Y is preserved by the common body, so only P/A/X
+         are stacked, then a copy of the latch value. */
       db(0x08,             /* PHP */
          0x78,             /* SEI */
          0x48,             /* PHA (Aorig) */
-         0x8A, 0x48,       /* TXA / PHA (Xorig) */
-         0x98, 0x48,       /* TYA / PHA (Yorig) */
-         0xBA,             /* TSX */
-         0xBD, stackOff, 0x01); /* LDA $0100+stackOff,X = value */
+         0x8A, 0x48);      /* TXA / PHA (Xorig) */
+      if (stackOff === 0x03) {          /* A-source */
+        db(0xBA, 0xBD, 0x02, 0x01, 0x48);
+      } else if (stackOff === 0x02) {   /* X-source: A = Xorig */
+        db(0x48);
+      } else {                          /* Y-source */
+        db(0x98, 0x48);
+      }
       jmpAbs("common");
     }
     entry("entryA", 0x03);
     entry("entryX", 0x02);
     entry("entryY", 0x01);
     label("common");
-    db(0x48,               /* PHA (latch value) */
-       0x29, 0x10);        /* AND #$10 (mirroring bit) */
-    branch(0xF0, "s0");    /* BEQ s0 */
-    db(0xA9, 0x30);        /* LDA #$30 mode 1 single-screen 1 */
-    branch(0xD0, "mir");   /* BNE mir */
-    label("s0");
-    db(0xA9, 0x20);        /* LDA #$20 mode 1 single-screen 0 */
-    label("mir");
-    db(0x8D, 0xFE, 0x42,   /* STA $42FE */
-       0x68,               /* PLA (latch value) */
-       0x29, bankMask,     /* AND #bankMask */
-       0x0A, 0x0A, 0x0A, 0x0A, /* ASL x4: latch base = bank<<4 */
-       0x8D, 0x00, 0x80,   /* STA $8000 */
-       0x18, 0x69, 0x04,   /* CLC / ADC #$04 */
-       0x8D, 0x00, 0xA0,   /* STA $A000 */
-       0x69, 0x04,         /* ADC #$04 */
-       0x8D, 0x00, 0xC0,   /* STA $C000 */
-       0x69, 0x04,         /* ADC #$04 */
-       0x8D, 0x00, 0xE0,   /* STA $E000 */
-       0x68, 0xA8,         /* PLA / TAY */
+    db(0xBA,
+       0xBD, 0x01, 0x01,   /* LDA latch value */
+       0x29, 0x10,
+       0x09, 0x20);        /* mode 1 + mirroring */
+    abs(0x8D, 0x42FE);
+    label("mapLoop");
+    db(0xBA,
+       0xBD, 0x01, 0x01,
+       0x29, bankMask,
+       0x0A, 0x0A, 0x0A, 0x0A,
+       0x48,               /* PHA (base) */
+       0x8D, 0x00, 0x80,
+       0x09, 0x04, 0x8D, 0x00, 0xA0,
+       0x09, 0x0C, 0x8D, 0x00, 0xE0,
+       0x29, 0xFB, 0x8D, 0x00, 0xC0);
+    abs(0xAD, 0x4408);
+    db(0x29, 0xFC,
+       0xBA,
+       0xDD, 0x01, 0x01);
+    branch(0xF0, "done");
+    db(0x68);
+    jmpAbs("common");
+    label("done");
+    db(0x68, 0x68,         /* PLA base / PLA value */
        0x68, 0xAA,         /* PLA / TAX */
        0x68,               /* PLA (Aorig) */
-       0x28,               /* PLP */
-       0x60);              /* RTS */
+       0x28,
+       0x60);
     label("init");
     db(0xAD, 0x11, 0x44,   /* LDA $4411 */
        0x29, 0xBF,         /* AND #$BF (CHR banking off: CHR RAM) */
@@ -7818,7 +7853,7 @@ var GDMapper7 = (function () {
        0x60);              /* RTS to BIOS */
     fix.forEach(function (f) {
       var target = labels[f[1]];
-      if (f[2]) {
+      if (f[2] === "rel") {
         var off = target - (0x7000 + f[0] + 1);
         code[f[0]] = off & 0xFF;
       } else {
@@ -7826,10 +7861,14 @@ var GDMapper7 = (function () {
         code[f[0] + 1] = target >> 8;
       }
     });
+    if (code.length > TRAINER_SIZE) {
+      throw new Error("mapper7 trainer code overruns trainer file");
+    }
     var trainer = new Uint8Array(TRAINER_SIZE);
     trainer.set(code, 0);
     return { bytes: trainer, codeBytes: code.length,
-             entries: { A: 0x7000, X: 0x7006, Y: 0x7009 } };
+             entries: { A: labels.entryA, X: labels.entryX,
+                        Y: labels.entryY } };
   }
 
   /* ---------- main entry ---------- */
@@ -9923,7 +9962,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.6",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.7",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
