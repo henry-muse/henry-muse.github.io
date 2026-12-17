@@ -428,7 +428,6 @@ static bool haveBIOS = false;
 static bool biosIsFDS = false;      // supplied BIOS is a plain FDS BIOS
 static bool takeoverPending = false;
 static bool awaitingSide = false;
-static int biosLogoPleaseY = -1; // tracked PLEASE row of BIOS logo
 static int insertedFinal = 0;
 static bool insertedDoctor = false;
 static std::vector<uint8_t> insertedSide;
@@ -1313,82 +1312,87 @@ static void convertFrame() {
       dst[0] = r; dst[1] = g; dst[2] = b; dst[3] = 255;
     }
   }
-  // Runtime patch: the BIOS boot logo reads VGHK-TEST instead of the
-  // big trademark logo.  The BIOS file itself is never modified; this
-  // only paints over the logo word of the presented frame while the
-  // BIOS (not a game) is running.  The logo sign drops in from the top
-  // and cycles colours, so track it: the white PLEASE SET DISK CARD
-  // line is a 7-row cluster of wide white rows, and the trademark word
-  // sits 32..8 rows above it inside the sign (x 40..215).
-  if (Doctor::haveBIOS && !Doctor::gameMode && Doctor::loaded) {
-    for (int y = 8; y < 200; y++) {
-      int rows = 0;
-      for (int dy = 0; dy < 9 && y + dy < 240; dy++) {
-        int w = 0;
-        for (int x = 40; x < 216; x++) {
-          uint8_t* d = &rgba[((y + dy) * 256 + x) * 4];
-          if (d[0] > 240 && d[1] > 240 && d[2] > 240) w++;
-        }
-        if (w >= 40) rows++; else break;
-      }
-      if (rows >= 5 && rows <= 8) { Doctor::biosLogoPleaseY = y; break; }
-    }
-    int py = Doctor::biosLogoPleaseY;
-    if (py >= 40) {
-      // Dominant colours inside the sign word area: background + letters.
-      // Adapt to whichever colour phase the logo is in (red/blue/green).
-      int bestN = 0, fgN = 0; uint8_t bg[3] = {0,0,0}, fg[3] = {255,255,255};
-      {
-        struct Col { uint8_t r,g,b; int n; } cols[64]; int ncols = 0;
-        for (int y = py - 36; y < py - 4; y++)
-          for (int x = 40; x < 216; x++) {
-            uint8_t* d = &rgba[(y * 256 + x) * 4];
-            int i = 0;
-            while (i < ncols && !(cols[i].r==d[0] && cols[i].g==d[1] && cols[i].b==d[2])) i++;
-            if (i == ncols && ncols < 64) { cols[ncols] = {d[0],d[1],d[2],0}; ncols++; }
-            if (i < ncols) cols[i].n++;
-          }
-        for (int i = 0; i < ncols; i++) {
-          if (cols[i].n > bestN) { fgN = bestN; fg[0]=bg[0]; fg[1]=bg[1]; fg[2]=bg[2];
-            bestN = cols[i].n; bg[0]=cols[i].r; bg[1]=cols[i].g; bg[2]=cols[i].b; }
-          else if (cols[i].n > fgN) { fgN = cols[i].n; fg[0]=cols[i].r; fg[1]=cols[i].g; fg[2]=cols[i].b; }
-        }
-      }
-      bool bgIsLogo = bestN > 2500 && (bg[0] + bg[1] + bg[2] > 60);
-      if (bgIsLogo && fgN > 500) {
-        static const char* glyphs[][7] = {
-          {"10001","10001","10001","10001","10001","01010","00100"}, // V
-          {"01110","10001","10000","10111","10001","10001","01110"}, // G
-          {"10001","10001","10001","11111","10001","10001","10001"}, // H
-          {"10001","10010","10100","11000","10100","10010","10001"}, // K
-          {"00000","00000","00000","11111","00000","00000","00000"}, // -
-          {"11111","00100","00100","00100","00100","00100","00100"}, // T
-          {"11111","10000","10000","11110","10000","10000","11111"}, // E
-          {"01111","10000","10000","01110","00001","00001","11110"}, // S
-        };
-        static const int text[] = {0,1,2,3,4,5,6,7,5}; // VGHK-TEST
-        const int sx = 3, sy = 3, gw = 5 * sx, gh = 7 * sy, gap = 4;
-        const int tw = 9 * gw + 8 * gap;
-        const int x0 = (256 - tw) / 2, y0 = py - 31;
-        for (int y = py - 34; y < py - 5; y++)
-          for (int x = 40; x < 216; x++) {
-            uint8_t* d = &rgba[(y * 256 + x) * 4];
-            d[0] = bg[0]; d[1] = bg[1]; d[2] = bg[2]; d[3] = 255;
-          }
-        for (int i = 0; i < 9; i++)
-          for (int gy = 0; gy < 7; gy++)
-            for (int gx = 0; gx < 5; gx++)
-              if (glyphs[text[i]][gy][gx] == '1')
-                for (int dy = 0; dy < sy; dy++)
-                  for (int dx = 0; dx < sx; dx++) {
-                    int x = x0 + i * (gw + gap) + gx * sx + dx;
-                    int y = y0 + gy * sy + dy;
-                    uint8_t* d = &rgba[(y * 256 + x) * 4];
-                    d[0] = fg[0]; d[1] = fg[1]; d[2] = fg[2]; d[3] = 255;
-                  }
-      }
-    }
+
+}
+
+// Direct runtime replacement of the BIOS boot logo: patch the in-memory
+// copy of the supplied BIOS (the user's file is never modified) so the
+// BIOS itself draws VGHK-TEST.  No framebuffer overlay, so nothing can
+// flicker through.  Layout verified against the supplied FDS BIOS:
+// the sign's nametable rows 9-12, cols 6-25 are stored verbatim at BIOS
+// offsets 0x16A3/0x16BA/0x16D1/0x16E8 (each preceded by 21 xx 14, a PPU
+// address+length), and BG tiles 0x30-0x6C are copied verbatim from BIOS
+// offset 0x1735 to CHR $1300.  Tile 0x24 is the solid sign background
+// (colour 3); letters are colour 2 with a colour-1 shadow, matching the
+// original logo's palette use, so the colour cycling still works.
+// Only applied when the original nametable signature matches exactly;
+// any other BIOS is left completely untouched.
+static void patchBiosLogo() {
+  static const uint8_t origNT[4][20] = {
+    {0x30,0x34,0x38,0x3B,0x3F,0x24,0x24,0x47,0x4B,0x24,0x24,0x24,0x24,0x24,0x24,0x5D,0x61,0x24,0x24,0x28},
+    {0x31,0x35,0x32,0x3C,0x40,0x43,0x46,0x48,0x4C,0x4E,0x51,0x3C,0x54,0x57,0x5A,0x5E,0x62,0x65,0x68,0x6B},
+    {0x32,0x36,0x39,0x3D,0x41,0x44,0x32,0x49,0x4D,0x4F,0x52,0x3D,0x55,0x58,0x5B,0x5F,0x63,0x66,0x69,0x6C},
+    {0x33,0x37,0x3A,0x3E,0x42,0x45,0x33,0x4A,0x45,0x50,0x53,0x3E,0x56,0x59,0x5C,0x60,0x64,0x67,0x6A,0x24},
+  };
+  static const int ntOff[4] = {0x16A3, 0x16BA, 0x16D1, 0x16E8};
+  for (int r = 0; r < 4; r++) {
+    const uint8_t* pre = &Doctor::bios[ntOff[r] - 3];
+    if (pre[0] != 0x21 || pre[1] != 0x26 + 0x20 * r || pre[2] != 0x14) return;
+    if (memcmp(&Doctor::bios[ntOff[r]], origNT[r], 20)) return;
   }
+  // Bitmap 160x32 (20x4 tiles): 5x7 glyphs scaled 3x4, gap 2, centred.
+  static const char* glyphs[][7] = {
+    {"10001","10001","10001","10001","10001","01010","00100"}, // V
+    {"01110","10001","10000","10111","10001","10001","01110"}, // G
+    {"10001","10001","10001","11111","10001","10001","10001"}, // H
+    {"10001","10010","10100","11000","10100","10010","10001"}, // K
+    {"00000","00000","00000","11111","00000","00000","00000"}, // -
+    {"11111","00100","00100","00100","00100","00100","00100"}, // T
+    {"11111","10000","10000","11110","10000","10000","11111"}, // E
+    {"01111","10000","10000","01110","00001","00001","11110"}, // S
+  };
+  static const int text[] = {0,1,2,3,4,5,6,7,5}; // VGHK-TEST
+  static uint8_t bm[32][160];
+  for (int y = 0; y < 32; y++) for (int x = 0; x < 160; x++) bm[y][x] = 3;
+  const int sx = 3, sy = 4, gap = 2, x0 = (160 - (9 * 5 * sx + 8 * gap)) / 2, y0 = 2;
+  for (int i = 0; i < 9; i++)
+    for (int gy = 0; gy < 7; gy++)
+      for (int gx = 0; gx < 5; gx++)
+        if (glyphs[text[i]][gy][gx] == '1')
+          for (int dy = 0; dy < sy; dy++)
+            for (int dx = 0; dx < sx; dx++) {
+              int x = x0 + i * (5 * sx + gap) + gx * sx + dx;
+              int y = y0 + gy * sy + dy;
+              if (y + 1 < 32 && x + 1 < 160 && bm[y + 1][x + 1] == 3) bm[y + 1][x + 1] = 1;
+              bm[y][x] = 2;
+            }
+  // Dedupe tiles; blank tiles reuse 0x24, the rest take 0x30..0x6C
+  // (61 tiles available, this bitmap needs exactly 61).
+  static uint8_t tiles[61][16];
+  int nTiles = 0;
+  for (int ty = 0; ty < 4; ty++)
+    for (int tx = 0; tx < 20; tx++) {
+      uint8_t t[16] = {0};
+      bool blank = true;
+      for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++) {
+          int v = bm[ty * 8 + y][tx * 8 + x];
+          if (v != 3) blank = false;
+          if (v & 1) t[y] |= 0x80 >> x;
+          if (v & 2) t[8 + y] |= 0x80 >> x;
+        }
+      if (blank) { Doctor::bios[ntOff[ty] + tx] = 0x24; continue; }
+      int idx = -1;
+      for (int i = 0; i < nTiles; i++)
+        if (!memcmp(tiles[i], t, 16)) { idx = i; break; }
+      if (idx < 0) {
+        if (nTiles >= 61) return; // cannot happen with the bitmap above
+        idx = nTiles++;
+        memcpy(tiles[idx], t, 16);
+        memcpy(&Doctor::bios[0x1735 + idx * 16], t, 16);
+      }
+      Doctor::bios[ntOff[ty] + tx] = (uint8_t)(0x30 + idx);
+    }
 }
 
 extern "C" {
@@ -1413,6 +1417,7 @@ int gd_set_bios(const uint8_t* data, int len) {
     crc ^= 0xFFFFFFFFu;
     Doctor::biosIsFDS = (crc == 0x5E607DCFu || crc == 0x4DF24A6Cu || crc == 0x1C7AE5D5u);
   }
+  patchBiosLogo();
   Doctor::haveBIOS = true;
   Doctor::status = "BIOS 已載入（8KB）";
   return 1;
@@ -1434,7 +1439,6 @@ int gd_bios_boot() {
   Doctor::gameMode = false;
   Doctor::takeoverPending = false;
   Doctor::awaitingSide = false;
-  Doctor::biosLogoPleaseY = -1;
   Doctor::takeoverSides.clear();
   FDSDrive::rewindToStart();
   Doctor::loaded = true;
