@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.9">· v3.9</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.9">· v3.10</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -6027,7 +6027,7 @@ if (typeof module !== "undefined" && module.exports) {
     analysis.sites.forEach(function (s) {
       if (s.cls === "data" && s.reg !== "A") extra["data" + s.reg] = true;
       else if (s.cls === "latch" && s.reg === "Y") extra.latchY = true;
-      else if (s.cls === "protect") extra.noop = true;
+      else if (s.cls === "protect" || s.cls === "reload") extra.noop = true;
       else if (/^idx/.test(s.cls) && s.cls !== "idx30X") extra[s.cls] = true;
     });
     var extraNames = Object.keys(extra).sort();
@@ -6057,7 +6057,7 @@ if (typeof module !== "undefined" && module.exports) {
       else if (s.cls === "mirroring") bytes = jsr(trainer.entry["mirr" + s.reg]);
       else if (s.cls === "protect") bytes = jsr(trainer.entry.noop);
       else if (s.cls === "latch") bytes = jsr(trainer.entry["latch" + s.reg]);
-      else if (s.cls === "reload") { patched[s.off] = 0x2C; return; } /* BIT */
+      else if (s.cls === "reload") bytes = jsr(trainer.entry.noop); /* flags preserved; BIT clobbered Z (Blue Marlin) */
       else if (s.cls === "disable") bytes = jsr(trainer.entry.irqdis);
       else if (s.cls === "enable") bytes = jsr(trainer.entry.irqen);
       else if (s.cls === "idx30X") bytes = jsr(trainer.entry.irqenX);
@@ -7669,21 +7669,21 @@ if (typeof module !== "undefined" && module.exports) {
         var s = siteByOff[ins.off];
         if (!s) return null;
         var preserveA = !aDead[ins.off];
-        var body;
+        var cache = s.cls === "mirroring" ? 0x74F0 : 0x74F1;
+        var miss = (preserveA ? [0x48] : [])
+          .concat([0x8D, cache & 0xFF, cache >> 8]);
         if (s.cls === "mirroring") {
-          body = (preserveA ? [0x48] : [])
-            .concat([0x4A, 0xA9,mirrBase|0x10, 0xB0,0x02,
-                     0xA9,mirrBase, 0x8D,0xFF,0x42])
-            .concat(preserveA ? [0x68] : []);
+          miss = miss.concat([0x4A, 0xA9,mirrBase|0x10, 0xB0,0x02,
+                     0xA9,mirrBase, 0x8D,0xFF,0x42]);
         } else {
-          body = (preserveA ? [0x48] : [])
-            .concat([0x29,pairMask])
+          miss = miss.concat([0x29,pairMask])
             .concat(opts.chrRam ? [0x09,0x78] : [])
             .concat([0x8D,0x00+slot,0x44, 0x09,0x01,
-                     0x8D,0x01+slot,0x44])
-            .concat(preserveA ? [0x68] : []);
+                     0x8D,0x01+slot,0x44]);
         }
-        return body;
+        miss = miss.concat(preserveA ? [0x68] : []);
+        return [0xCD, cache & 0xFF, cache >> 8, 0xF0, miss.length]
+          .concat(miss);
       }
       /* padding removal budget per segment (inline-write overhead) */
       var drop = {}, segOverhead = 0, segSaved = 0;
@@ -7705,8 +7705,7 @@ if (typeof module !== "undefined" && module.exports) {
         }
         if (siteByOff[ins.off]) {
           var st2 = siteByOff[ins.off], pa = !aDead[ins.off];
-          segOverhead += st2.cls === "mirroring" ? (pa ? 15 : 8)
-            : (pa ? 15 : 8) + (opts.chrRam ? 2 : 0);
+          segOverhead += 10;
         }
         if (ins.op === 0x60) { segOverhead = 0; segSaved = 0; return; }
         if (!segOverhead || targetSet[ins.pc]) return;
@@ -7906,7 +7905,7 @@ if (typeof module !== "undefined" && module.exports) {
       else if (s.cls === "data" && s.dataEntry) extra[s.dataEntry] = true;
       else if (s.cls === "latch" && s.reg !== "A") extra["latch" + s.reg] = true;
       else if (s.cls === "mirroring" && s.reg !== "A") extra["mirr" + s.reg] = true;
-      else if (s.cls === "protect") extra.noop = true;
+      else if (s.cls === "protect" || s.cls === "reload") extra.noop = true;
       else if (s.cls === "idx30X") extra.irqenX = true;
       else if (/^idx/.test(s.cls)) extra[s.cls] = true;
     });
@@ -7949,13 +7948,19 @@ if (typeof module !== "undefined" && module.exports) {
         return sslot === cslot || sslot === cslot + 1;
       });
       if (overlap) clonePlan = null;
-      /* Clone expansion is cache-free constant-time inline writes.
-         Do NOT set trainerParams.clone: cache maintenance in the
-         trainer bloated it past 768 B, the overflow retry dropped
-         dataFastChkNZ/dataS1NZ, and the fallback timing made the
-         whole screen flash (Astro Fang v3.8, title black 15/16
-         frames, attract scrambled/frozen). Padding removal in the
-         clone compensates the inline overhead instead. */
+      if (clonePlan) {
+        /* Cache-skip clone (v3.10): raster writes repeat the same
+           mirroring/CHR-pair value per scanline, so CMP/BEQ hit
+           path is 7 cycles vs 12-19 constant-time; constant-time
+           drifted the road/scroll splits (Astro Fang v3.10 road/
+           background broken, HUD 3 lines late). Cache maintenance
+           bloated the trainer past 768 B in v3.8 and the overflow
+           retry dropped fast entries (flashing); forcing the lean
+           alwaysRemap select entry shrinks selectA enough that all
+           fast entries fit again (Astro code exactly 768 B). */
+        trainerParams.clone = { reg: clonePlan.reg, inv: clonePlan.inv };
+        trainerParams.alwaysRemap = true;
+      }
     }
     /* If specialised entries push the trainer past 768 B, drop
        them lowest-value first (CHR single, then R6/R7, then pair)
@@ -8038,7 +8043,7 @@ if (typeof module !== "undefined" && module.exports) {
       else if (s.cls === "mirroring") bytes = jsr(trainer.entry["mirr" + s.reg]);
       else if (s.cls === "protect") bytes = jsr(trainer.entry.noop);
       else if (s.cls === "latch") bytes = jsr(trainer.entry["latch" + s.reg]);
-      else if (s.cls === "reload") { patched[s.off] = 0x2C; return; } /* BIT */
+      else if (s.cls === "reload") bytes = jsr(trainer.entry.noop); /* flags preserved; BIT clobbered Z (Blue Marlin) */
       else if (s.cls === "disable") bytes = jsr(trainer.entry.irqdis);
       else if (s.cls === "enable") bytes = jsr(trainer.entry.irqen);
       else if (s.cls === "idx30X") bytes = jsr(trainer.entry.irqenX);
@@ -10736,7 +10741,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.9",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.10",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),

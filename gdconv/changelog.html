@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.9</title>
+<title>gdconv 更新紀錄 v3.10</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,14 +29,14 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.9）。</p>
+  <p class="sub">只顯示最新一次更新（v3.10）。</p>
 
   <div class="card">
-    <h2>v3.9 更新內容</h2>
+    <h2>v3.10 更新內容</h2>
     <ul>
-      <li>修復 v3.8 Astro Fang 全畫面閃爍：v3.8 嘅 raster clone 用 cache-skip，trainer 入面嘅 cache 維護令 trainer 超出 768B，溢出重試時刪走咗 dataFastChkNZ／dataS1NZ 兩個快速 entry，慢咗嘅 fallback 路徑打亂 palette／rendering 時序——title 15/16 格黑畫面、駕駛背景顏色間歇消失、無 input 嘅 preview attract 畫面重複花晒，之後仲會定格。</li>
-      <li>v3.9 clone 改用無 cache 嘅 constant-time inline 寫入，用 region 入面嘅 NOP／JMP padding 補返 overhead，trainer 保持返 clone 前嘅大細同全部快速 entry。Emulator 驗證：title 恆定唔再黑閃、無 input attract 行足 7200 frame 唔定格、駕駛 HUD 喺底部正常。已知殘留：駕駛背景顏色喺 emulator 仍會間歇單格變暗，真機待 Benny 測試。</li>
-      <li>支援清單已按 v3.9 重新產生（已驗證 16／可行・測試 1178／不支援 535，數字不變）。</li>
+      <li>Astro Fang 駕駛畫面條路同背景爛：v3.9 constant-time clone 每條 scanline 慢咗，scroll／CHR split 逐行漂移，HUD 低咗 3 行。v3.10 clone 改返 cache-skip（重複寫同一 mirroring／CHR pair 值時 7 cycle 跳過），同時用 lean alwaysRemap select entry 縮細 trainer，令全部快速 entry 保留，唔會重演 v3.8 閃爍。Emulator 驗證 title／attract／駕駛行到，HUD 位置改善；真機待 Benny 測試。</li>
+      <li>Blue Marlin 海浪變片假名：$C001 reload 寫入之前 patch 成 BIT，踩爛 Z flag，game 每 frame 自己 disable IRQ，海浪 CHR bank 換唔到。v3.10 reload 改 JSR noop 保留全部 flags，海浪正常。</li>
+      <li>支援清單已按 v3.10 重新產生（已驗證 16／可行・測試 1178／不支援 535，數字不變）。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>
