@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.7</title>
+<title>gdconv 更新紀錄 v3.8</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,16 +29,16 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.7）。</p>
+  <p class="sub">只顯示最新一次更新（v3.8）。</p>
 
   <div class="card">
-    <h2>v3.7 更新內容</h2>
+    <h2>v3.8 更新內容</h2>
     <ul>
-      <li>修復 Mapper 7（AxROM）入到遊戲後黑 mon：trainer 逐個 window 轉 bank 嗰陣，如果 NMI 啱啱插咗入嚟，handler 自己轉咗 bank，返嚟之後剩低嘅 window 先寫，結果幾個 window 唔同 bank，行行吓 crash（Battletoads &amp; Double Dragon tester dump f5291）。</li>
-      <li>Trainer 而家轉完會 readback 第一個 window 嘅 register，唔啱就成個 mapping 重寫，寫到啱為止。Emulator 已驗證：Battletoads &amp; Double Dragon 隨機輸入 20000 frame 冇 crash，Cabal 正常。</li>
-      <li>支援清單已按 v3.7 重新產生（已驗證 16／可行・測試 1178／不支援 535，數字不變）。</li>
+      <li>修復 Mapper 4（MMC3）部分遊戲入到 raster IRQ 畫面花機：trainer 處理時間拖長咗遊戲嘅 raster IRQ handler，撞正 NMI 之後，handler 返嚟寫 bank register 寫錯位，畫面花兼定格（Astro Fang tester dump f2057）。</li>
+      <li>Trainer 而家喺 NMI 入嚟嗰陣會保存被打斷嗰邊嘅 select 狀態，NMI handler 行完之後先還原，唔會再寫錯 bank；同時 lean trainer entry 再瘦身；逐 scanline 行 mirroring／CHR 寫入嘅 raster subroutine 會 clone 入 WRAM inline 執行（值冇變就 skip），唔再被 trainer entry 拖到 split 位移，Astro Fang 駕駛畫面 HUD 返返去畫面底部，冇花帶。Emulator 已驗證：Astro Fang 正常入駕駛畫面運行 7200 frame 冇 crash，Double Dragon 2、Rockman 3／4、Ninja Ryuukenden 2、Tiny Toon、Daiku No Gen San 回歸測試正常。</li>
+      <li>支援清單已按 v3.8 重新產生（已驗證 16／可行・測試 1178／不支援 535，數字不變）。</li>
     </ul>
-    <p class="note">Mapper 7 真機待 Benny 測試（包括 readback register 喺真 6M 上嘅行為）；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
+    <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>
 </div>
 <footer class="brand">VintageGadgetHK</footer>

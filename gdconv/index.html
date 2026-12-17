@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.7">· v3.7</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.8">· v3.8</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -4907,16 +4907,20 @@ if (typeof module !== "undefined" && module.exports) {
  * data/mirroring/latch/disable/enable -> JSR lean trainer entries
  * (A/X/Y and indexed-parity variants), $A001 protect -> JSR no-op
  * entry, $C001 reload -> BIT neutralise (flags clobbered, as in
- * the prototype). The NMI vector is hooked
- * to the trainer ack entry, then jumps to the original handler.
+ * the prototype). The NMI vector is hooked to the trainer ack
+ * entry, which also builds a return trampoline (see
+ * trainerSource) so the interrupted context's SEL shadow and
+ * live trainer scratch survive the game NMI handler, then
+ * jumps to the original handler.
  *
- * Trainer: own 512 B code at $7000 (jump table $7000-$7023, BIOS
- * init at $7003), parameterised by PRG size (fixed windows
+ * Trainer: own code at $7000 (jump table $7000-$7023, BIOS
+ * init at $7003; 512 B file, 768 B only if extra entries push
+ * the code past 512 B), parameterised by PRG size (fixed windows
  * second-last/last 8 KB bank, dispatcher bank mask), initial
  * mirroring and original NMI target; extra entries for write forms
  * a game actually uses are appended after the base code, with
- * shadows relocated from $71E0 to $7400 to make room (the base
- * layout is unchanged when no extra entries are needed). Lean dispatcher: only the changed PRG window /
+ * shadows at $7400 when the code no longer fits the trainer
+ * tail at $71E0. Lean dispatcher: only the changed PRG window /
  * CHR slot(s) are written. IRQ: scanline latch -> device cycle
  * counter $440C/$440D via a 256-entry table generated at init,
  * table[n] = $8000 + OFF + (n+1)*INC with INC=114, OFF=-172.
@@ -4943,8 +4947,9 @@ if (typeof module !== "undefined" && module.exports) {
  * CHR is copied byte-for-byte (before 32 KB padding duplication).
  *
  * Verification only for archive ROMs: never publish converted
- * archive games. Rockman 3 output is byte-identical to the v2
- * prototype sides (see test harness notes in RESEARCH.md).
+ * archive games. (Rockman 3 output was byte-identical to the
+ * v2 prototype sides until the 2026-12-17 NMI trampoline
+ * changed the trainer; see trainerSource.)
  */
 (function (root) {
   "use strict";
@@ -4987,12 +4992,12 @@ if (typeof module !== "undefined" && module.exports) {
     "CMP #":0xC9, "CMP a":0xCD, "CPX #":0xE0, "CPY #":0xC0,
     "AND #":0x29, "ORA #":0x09, "ADC #":0x69, "ADC a":0x6D,
     "EOR #":0x49, "ORA a":0x0D,
-    "JMP a":0x4C, "JSR a":0x20, "BIT a":0x2C,
+    "JMP a":0x4C, "JMP i":0x6C, "JSR a":0x20, "BIT a":0x2C,
     "BCC r":0x90, "BCS r":0xB0, "BEQ r":0xF0, "BNE r":0xD0,
     "BMI r":0x30, "BPL r":0x10,
-    "RTS ":0x60, "PHP ":0x08, "PLP ":0x28, "PHA ":0x48, "PLA ":0x68,
+    "RTS ":0x60, "RTI ":0x40, "PHP ":0x08, "PLP ":0x28, "PHA ":0x48, "PLA ":0x68,
     "TXA ":0x8A, "TYA ":0x98, "TAX ":0xAA, "TAY ":0xA8,
-    "INX ":0xE8, "INC a":0xEE, "INY ":0xC8, "DEX ":0xCA,
+    "INX ":0xE8, "INC a":0xEE, "DEC a":0xCE, "INY ":0xC8, "DEX ":0xCA,
     "CLC ":0x18, "SEC ":0x38, "ASL A":0x0A, "LSR A":0x4A
   };
   function assemble(src, org) {
@@ -5024,6 +5029,7 @@ if (typeof module !== "undefined" && module.exports) {
       else if (/,X$/i.test(arg)) { mode = "ax"; val = arg.slice(0, -2); }
       else if (/,Y$/i.test(arg)) { mode = "ay"; val = arg.slice(0, -2); }
       else if (arg === "A" || arg === "") { mode = arg; val = ""; }
+      else if (arg.charAt(0) === "(") { mode = "i"; val = arg.slice(1, -1); }
       else if (mn.charAt(0) === "B" && mn !== "BIT") { mode = "r"; val = arg; }
       else { mode = "a"; val = arg; }
       var size = (mode === "" || mode === "A") ? 1 : (mode === "#" || mode === "r") ? 2 : 3;
@@ -5037,13 +5043,22 @@ if (typeof module !== "undefined" && module.exports) {
       if (op === undefined) throw new Error("assembler: " + it.mn + " " + it.mode);
       code.push(op);
       if (it.mode === "#") {
-        code.push((it.val.charAt(0) === "$"
-          ? parseInt(it.val.slice(1), 16) : parseInt(it.val, 10)) & 0xFF);
+        /* #<label / #>label: low/high byte of a label address
+           (NMI return-trampoline frame construction) */
+        if (it.val.charAt(0) === "<" || it.val.charAt(0) === ">") {
+          var lv = labels[it.val.slice(1)];
+          if (lv === undefined) throw new Error("assembler: label " + it.val);
+          code.push(it.val.charAt(0) === "<" ? lv & 0xFF : (lv >> 8) & 0xFF);
+        } else {
+          code.push((it.val.charAt(0) === "$"
+            ? parseInt(it.val.slice(1), 16) : parseInt(it.val, 10)) & 0xFF);
+        }
       } else if (it.mode === "r") {
         var off = labels[it.val] - (it.addr + 2);
         if (off < -128 || off >= 128) throw new Error("branch range " + it.val);
         code.push(off & 0xFF);
-      } else if (it.mode === "a" || it.mode === "ax" || it.mode === "ay") {
+      } else if (it.mode === "a" || it.mode === "ax" || it.mode === "ay" ||
+                 it.mode === "i") {
         var v = (it.val in labels) ? labels[it.val] : parseInt(it.val.slice(1), 16);
         code.push(v & 0xFF, (v >> 8) & 0xFF);
       }
@@ -5064,21 +5079,72 @@ if (typeof module !== "undefined" && module.exports) {
     return { SEL:base, LATCH:base+1, EN:base+2, TMP:base+3, TMP2:base+4,
              TMPM:base+5, CHRSH:base+8, R6SH:base+16, R7SH:base+17,
              TLO:base+18, THI:base+19, TMP3:base+20, PEND:base+21,
-             REF:base+22, PENDREF:base+23 };
+             REF:base+22, PENDREF:base+23, NMIDEPTH:base+24,
+             NMIY:base+25, NMIA:base+26, NMIP0:base+32,
+             NMIPCL0:base+33, NMIPCH0:base+34, NMIA0:base+35,
+             NMISEL0:base+36, NMITMP0:base+37 };
   }
+  /* NMI return trampoline (Astro Fang / Double Dragon 2 fix,
+     2026-12-17).
+     Trainer overhead stretches a raster IRQ handler past vblank;
+     the game NMI handler then runs its own select/data writes and
+     restores the select register to the GAME's shadow, so when
+     the IRQ handler resumes, its next data write (which relies
+     on the select it set before the NMI) hits the wrong MMC3
+     register and corrupts a bank (Astro Fang: R7 overwritten,
+     crash on entering the driving screen). The same hazard
+     applies to trainer scratch that is live across an entry
+     (TMP here, XSAVE/MODETMP in the lean trainer) if the NMI
+     lands inside a trainer entry and the handler calls trainer
+     entries, and to main-line code interrupted between a select
+     write and its data write.
+     Fix: the NMI hook saves the interrupted context's SEL and
+     live scratch in dedicated slots, pops the real interrupt
+     frame into slots, and pushes a synthetic frame pointing at
+     nmiexit IN ITS PLACE -- stack depth and layout during the
+     handler are exactly as unpatched, which matters: some
+     handlers discard the frame with a fixed PLA count and RTS
+     into a scheduler (Double Dragon 2), and inserting extra
+     stack bytes breaks them (verified in emulator), while the
+     in-place frame keeps their PLA/RTS arithmetic intact and
+     simply never runs nmiexit. A handler that RTIs lands in
+     nmiexit, which restores SEL/scratch, the interrupted A and
+     flags, and jumps through the saved PC. Handler-entry A and
+     flags are restored exactly before jumping to the handler
+     (Double Dragon 2's handler depends on them), X/Y are never
+     touched, and the synthetic frame's P is $24 so IRQs stay
+     masked inside nmiexit. State shadows (LATCH/EN/PEND/REF/
+     R6SH) are deliberately NOT restored: the handler's changes
+     to them are real. Saves are depth-indexed slots (stride 8,
+     depth capped at 4): a nested NMI whose handler RTIs (long
+     handler with CLI, e.g. Daiku No Gen San / Tiny Toon
+     Adventures) restores its own context without clobbering
+     the outer one, and a scheduler handler that discards the
+     frame every frame saturates the depth instead of running
+     off the slot area. Cost: trainer code grows ~92 B (fixed/
+     baseline) to ~104 B (lean dynamic), which moves most
+     512 B trainers to the 768 B tier. */
   function trainerSource(p, extraNames, shadowBase) {
     var PRESERVE = "PHP\nPHA\nTXA\nPHA\nTYA\nPHA\n";
     var src = [
       "JMP nmihook", "JMP init", "JMP data", "JMP mirrA", "JMP mirrX",
       "JMP mirrY", "JMP latchA", "JMP latchX", "JMP irqdis", "JMP irqen",
       "JMP irqenX", "JMP restore",
-      "nmihook: PHP", "PHA", "LDA #$00", "STA $440C", "LDA #$01",
-      "STA REF", "LDA #$FF", "STA $440D", "STA $440C", "PLA", "PLP",
+      "nmihook: STA NMIA", "STY NMIY", "LDA #$00", "STA $440C",
+      "LDA #$01", "STA REF", "LDA #$FF", "STA $440D", "STA $440C",
+      "LDY NMIDEPTH", "CPY #$04", "BCS nmicap", "INY",
+      "STY NMIDEPTH", "nmicap: TYA", "ASL A", "ASL A", "ASL A",
+      "TAY", "PLA", "STA NMIP0,Y", "PLA", "STA NMIPCL0,Y",
+      "PLA", "STA NMIPCH0,Y", "LDA NMIA", "STA NMIA0,Y",
+      "LDA SEL", "STA NMISEL0,Y", "LDA TMP", "STA NMITMP0,Y",
+      "LDA #>nmiexit", "PHA", "LDA #<nmiexit", "PHA",
+      "LDA #$24", "PHA", "LDA NMIP0,Y", "PHA", "LDA NMIA0,Y",
+      "LDY NMIY", "PLP",
       "JMP $" + hex(p.nmiTarget, 4),
       "init: LDA $4411", "ORA #$C0", "STA $4411",
       "LDA #$" + hex(p.mirroring === "horizontal" ? 0x90 : 0x80, 2),
       "STA $42FF", "LDA #$00", "STA SEL", "STA LATCH", "STA EN",
-      "STA PEND", "STA REF", "LDX #$07",
+      "STA PEND", "STA REF", "STA NMIDEPTH", "LDX #$07",
       "initchr: TXA", "STA $4400,X", "DEX", "BPL initchr",
       "LDA #$00", "STA $8000", "LDA #$04", "STA $A000",
       "LDA #$" + hex(p.fixedC, 2), "STA $C000",
@@ -5087,8 +5153,9 @@ if (typeof module !== "undefined" && module.exports) {
       "LDA #$" + hex((0x8000 + IRQ_OFF) >> 8, 2), "STA THI",
       "LDX #$00",
       "genloop: LDA TLO", "CLC", "ADC #$" + hex(IRQ_INC & 0xFF, 2),
-      "STA TLO", "STA $7200,X", "LDA THI",
-      "ADC #$" + hex(IRQ_INC >> 8, 2), "STA THI", "STA $7300,X",
+      "STA TLO", "STA $" + hex(p.irqTable || 0x7200, 4) + ",X", "LDA THI",
+      "ADC #$" + hex(IRQ_INC >> 8, 2), "STA THI",
+      "STA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X",
       "INX", "BNE genloop", "RTS",
       "data: STA TMP",
       "datacommon: " + PRESERVE.trim().split("\n").join("\n"),
@@ -5126,14 +5193,20 @@ if (typeof module !== "undefined" && module.exports) {
       "irqoff: LDA #$00", "STA $440C",
       "irqdone: PLA", "PLP", "RTS",
       "arm: LDA #$00", "STA PEND", "STA REF", "LDX LATCH",
-      "LDA $7200,X", "STA TLO", "LDA $7300,X", "STA THI",
+      "LDA $" + hex(p.irqTable || 0x7200, 4) + ",X", "STA TLO",
+      "LDA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X", "STA THI",
       "LDA PENDREF", "BEQ armchain", "LDA TLO", "CLC",
       "ADC #$" + hex(IRQ_K & 0xFF, 2), "STA TLO", "LDA THI",
       "ADC #$" + hex((IRQ_K >> 8) & 0xFF, 2), "STA THI",
       "LDA $440C", "CMP THI", "BCC armwrite",
       "armchain: LDA #$00", "STA $440C",
       "armwrite: LDA TLO", "STA $440D", "LDA THI", "STA $440C", "RTS",
-      "restore: PLA", "TAY", "PLA", "TAX", "PLA", "PLP", "RTS"
+      "restore: PLA", "TAY", "PLA", "TAX", "PLA", "PLP", "RTS",
+      "nmiexit: STY NMIY", "LDY NMIDEPTH", "TYA", "ASL A",
+      "ASL A", "ASL A", "TAY", "LDA NMISEL0,Y", "STA SEL",
+      "LDA NMITMP0,Y", "STA TMP", "LDA NMIPCH0,Y", "PHA",
+      "LDA NMIPCL0,Y", "PHA", "LDA NMIP0,Y", "PHA",
+      "DEC NMIDEPTH", "LDA NMIA0,Y", "LDY NMIY", "RTI"
     ];
     extraNames.forEach(function (name) {
       src = src.concat(extraEntrySource(name));
@@ -5175,11 +5248,26 @@ if (typeof module !== "undefined" && module.exports) {
     return lines;
   }
   function buildTrainer(p, extraNames) {
-    var shadowBase = extraNames.length ? 0x7400 : SEL_SHADOW;
+    /* Same layout tiers as the lean trainer: shadows in the
+       trainer tail ($71E0) when the code fits, else $7400 with
+       a 512 B file, else a 768 B file with the IRQ table moved
+       to $7500. The NMI trampoline pushed the base code past
+       the tail, so baseline games now take the $7400 tier. */
+    p.irqTable = 0x7200;
+    var shadowBase = SEL_SHADOW;
     var assembled = assemble(trainerSource(p, extraNames, shadowBase), 0x7000);
-    var limit = extraNames.length ? 512 : 0x1E0;
-    if (assembled.code.length > limit) return null;
-    var trainer = new Uint8Array(512);
+    var trainerLen = 512;
+    if (assembled.code.length > 0x1E0) {
+      shadowBase = 0x7400;
+      assembled = assemble(trainerSource(p, extraNames, shadowBase), 0x7000);
+      if (assembled.code.length > 512) {
+        p.irqTable = 0x7500;
+        assembled = assemble(trainerSource(p, extraNames, shadowBase), 0x7000);
+        if (assembled.code.length > 768) return null;
+        trainerLen = 768;
+      }
+    }
+    var trainer = new Uint8Array(trainerLen);
     trainer.set(assembled.code);
     var entry = { data: 0x7006, mirrA: 0x7009, mirrX: 0x700C, mirrY: 0x700F,
                   latchA: 0x7012, latchX: 0x7015, irqdis: 0x7018,
@@ -5303,42 +5391,6 @@ if (typeof module !== "undefined" && module.exports) {
       /* load then zero-page shadow store then mapper store */
       if (i >= 4 && [0xA9, 0xA2, 0xA0, 0xA5, 0xA6, 0xA4].indexOf(prg[i - 4]) >= 0 &&
           [0x85, 0x86, 0x84].indexOf(p2) >= 0) return true;
-      return false;
-    }
-
-    /* Local code validation (same as vnext localCode): some
-       alignment within 24 B before the site decodes cleanly up
-       to it and the following bytes decode as code. Used so a
-       canonical mapper write in unreached bytes refuses (and
-       retries through vnext scattered patching) instead of
-       being silently missed when strongContext is weak, e.g.
-       a dispatch-chain tail STA $A000 / JMP head preceded by
-       STA zp. */
-    var UNOFFICIAL = { 0x04:1,0x0C:1,0x14:1,0x1A:1,0x1C:1,0x34:1,0x3A:1,
-      0x3C:1,0x44:1,0x54:1,0x5A:1,0x5C:1,0x64:1,0x74:1,0x7A:1,0x7C:1,
-      0x80:1,0x89:1,0xDA:1,0xD4:1,0xDC:1,0xEB:1,0xF4:1,0xFA:1,0xFC:1 };
-    function localCode(off) {
-      for (var start = Math.max(0, off - 24); start < off; start++) {
-        var pc = start, ok = true;
-        while (pc < off) {
-          var len = OP_LEN[prg[pc]];
-          if (!len || prg[pc] === 0x00 || UNOFFICIAL[prg[pc]] || pc + len > off) { ok = false; break; }
-          pc += len;
-        }
-        if (!ok || pc !== off) continue;
-        pc = off;
-        for (var n = 0; n < 8; n++) {
-          if (pc + 2 >= prg.length) return n >= 3;
-          var op3 = prg[pc], len3 = OP_LEN[op3];
-          if (!len3 || op3 === 0x00 || UNOFFICIAL[op3]) return false;
-          pc += len3;
-          if (op3 === 0x60 || op3 === 0x40 || op3 === 0x4C || op3 === 0x6C) {
-            return n >= 1;
-          }
-          if (n >= 3 && (BRANCH[op3] || op3 === 0x20)) return true;
-        }
-        return true;
-      }
       return false;
     }
 
@@ -5875,8 +5927,7 @@ if (typeof module !== "undefined" && module.exports) {
       var isIndexed = (op2 === 0x9D || op2 === 0x99) &&
         (addr2 === 0x8000 || addr2 === 0xA000 || addr2 === 0xC000 || addr2 === 0xE000);
       var isWram = op2 === 0x8D && addr2 >= 0x7000 && addr2 <= 0x73FF;
-      if ((isCanonical || isIndexed || isWram) &&
-          (strongContext(i) || (isCanonical && localCode(i)))) {
+      if ((isCanonical || isIndexed || isWram) && strongContext(i)) {
         return refuse(isWram && !isCanonical ? "wram-write" : "scattered-unreachable",
           "plausible " + (isWram ? "trainer-area" : "mapper") +
           " write in unreached bytes at PRG $" + hex(i, 5));
@@ -6068,7 +6119,7 @@ if (typeof module !== "undefined" && module.exports) {
         chrPaddedKB: chrPaddedLen / 1024, mirroring: mirroring,
         flag: 0x40, mode: 0x20, final: sideCount - 1,
         catalogue: CATALOGUE, sideCount: sideCount,
-        trainerBytes: 512, trainerCodeBytes: trainer.codeBytes,
+        trainerBytes: trainer.bytes.length, trainerCodeBytes: trainer.codeBytes,
         extraEntries: extraNames, patchSites: counts,
         patchBytes: patchBytes, nmiTarget: nmiTarget,
         irq: { inc: IRQ_INC, off: IRQ_OFF, k: IRQ_K },
@@ -6082,9 +6133,10 @@ if (typeof module !== "undefined" && module.exports) {
    * before the "var api = { convertMapper4: ..." line, and add
    * convertMapper4VNext to that api object. Then point the PROTECT
    * table's mapper-4 entry at GDMapper4.convertMapper4VNext.
-   * Nothing above this block changes: convertMapper4 (baseline) is
-   * untouched and runs first, so baseline games (e.g. Rockman 3)
-   * produce byte-identical sides. Only baseline refusals
+   * convertMapper4 (baseline) runs first; since the 2026-12-17
+   * NMI trampoline it shares the same SEL/scratch preservation
+   * as the lean trainer below, so baseline sides are no longer
+   * byte-identical to the old prototype. Only baseline refusals
    * prg-mode1 / prg-mode-unproven / scattered-unreachable /
    * rmw-mapper / chr-ram retry through the vnext path, and only
    * after the WRAM-clear guard below passes.
@@ -6111,6 +6163,7 @@ if (typeof module !== "undefined" && module.exports) {
    * which the baseline trainer source never emits.
    */
   OPS["TSX "] = 0xBA;
+  OPS["BVC r"] = 0x50; OPS["BVS r"] = 0x70; // fast selectA
   OPS["STA ay"] = 0x99; // lean init shadow-clear loop
   OPS["DEY "] = 0x88;
 
@@ -6137,25 +6190,66 @@ if (typeof module !== "undefined" && module.exports) {
              TMPM:base+5, CHRSH:base+8, R6SH:base+16, R7SH:base+17,
              TLO:base+18, THI:base+19, TMP3:base+20, PEND:base+21,
              REF:base+22, PENDREF:base+23, MODETMP:base+24,
-             XSAVE:base+25, YSAVE:base+26 };
+             XSAVE:base+25, YSAVE:base+26, NMIDEPTH:base+27,
+             NMIY:base+28, NMIA:base+29, NMIP0:base+32,
+             NMIPCL0:base+33, NMIPCH0:base+34, NMIA0:base+35,
+             NMISEL0:base+36, NMIXSAVE0:base+37, NMIMODE0:base+38,
+             CLONEMIRR:base+0xF0, CLONEDATA:base+0xF1 };
   }
   function trainerSourceV28(p, extraNames, shadowBase) {
     var chrBase = p.chrRam ? 0x78 : 0x00;
+    /* NMI return trampoline: see trainerSource comment. Lean
+       live scratch is XSAVE (data/latch/enable entries) plus
+       MODETMP (dynamic select entry only, so fixed-mode games
+       do not save it). nmiMerge handlers skip their own
+       PHP/PHA and expect the interrupted A/P on the stack at
+       their PLA/PLP, so the merge hook pushes exact copies
+       above the synthetic frame; the plain hook restores A/P
+       in registers instead. */
+    var nmiSaves = p.dynamic ? ["SEL", "XSAVE", "MODETMP"]
+                             : ["SEL", "XSAVE"];
+    var nmiSlot = { SEL: "NMISEL0", XSAVE: "NMIXSAVE0",
+                    MODETMP: "NMIMODE0" };
+    var nmiHook = ["nmihook: STA NMIA", "STY NMIY",
+      "LDA #$00", "STA $440C", "LDA #$01", "STA REF",
+      ...(p.clone ? ["LDA #$FF", "STA CLONEMIRR", "STA CLONEDATA"]
+                   : []),
+      "LDA #$FF", "STA $440D", "STA $440C",
+      "LDY NMIDEPTH", "CPY #$04", "BCS nmicap", "INY",
+      "STY NMIDEPTH", "nmicap: TYA", "ASL A", "ASL A", "ASL A",
+      "TAY", "PLA", "STA NMIP0,Y", "PLA", "STA NMIPCL0,Y",
+      "PLA", "STA NMIPCH0,Y", "LDA NMIA", "STA NMIA0,Y"]
+      .concat(nmiSaves.reduce(function (acc, v) {
+        return acc.concat(["LDA " + v, "STA " + nmiSlot[v] + ",Y"]);
+      }, []),
+      ["LDA #>nmiexit", "PHA", "LDA #<nmiexit", "PHA",
+       "LDA #$24", "PHA"],
+      p.nmiMerge ? ["LDA NMIP0,Y", "PHA", "LDA NMIA0,Y", "PHA",
+                    "LDY NMIY"]
+                 : ["LDA NMIP0,Y", "PHA", "LDA NMIA0,Y",
+                    "LDY NMIY", "PLP"],
+      ["JMP $" + hex(p.nmiTarget + (p.nmiMerge ? 2 : 0), 4)]);
+    var nmiExit = ["nmiexit: STY NMIY", "LDY NMIDEPTH", "TYA",
+      "ASL A", "ASL A", "ASL A", "TAY"]
+      .concat(nmiSaves.reduce(function (acc, v) {
+        return acc.concat(["LDA " + nmiSlot[v] + ",Y", "STA " + v]);
+      }, []),
+      ["LDA NMIPCH0,Y", "PHA", "LDA NMIPCL0,Y", "PHA",
+       "LDA NMIP0,Y", "PHA", "DEC NMIDEPTH", "LDA NMIA0,Y",
+       "LDY NMIY", "RTI"]);
     var src = [
-      "JMP nmihook", "JMP init", "JMP data", "JMP mirrA", "JMP mirrX",
-      "JMP mirrY", "JMP latchA", "JMP latchX", "JMP irqdis", "JMP irqen",
-      "JMP irqenX", "JMP restore",
-      "nmihook: PHP", "PHA", "LDA #$00", "STA $440C", "LDA #$01",
-      "STA REF", "LDA #$FF", "STA $440D", "STA $440C",
-      ...(p.nmiMerge ? [] : ["PLA", "PLP"]),
-      "JMP $" + hex(p.nmiTarget + (p.nmiMerge ? 2 : 0), 4),
+      "JMP nmihook", "JMP init",
+      ...nmiHook,
       "init: LDA $4411", "ORA #$C0", "STA $4411",
       "LDA #$" + hex((p.chrRam ? 0x00 : 0x80) |
                      (p.mirroring === "horizontal" ? 0x10 : 0x00), 2),
       "STA $42FF",
       "LDA #$" + hex(p.assumedMode ? 0x40 : 0x00, 2), "STA SEL",
-      "LDY #$1A", "LDA #$00",
-      "initclr: STA SEL,Y", "DEY", "BNE initclr", "LDX #$07",
+      "LDY #$1D", "LDA #$00",
+      "initclr: STA SEL,Y", "DEY", "BNE initclr",
+      ...(p.clone ? ["LDA #$FF", "STA CLONEMIRR", "STA CLONEDATA"]
+                   : []),
+      "LDX #$07",
       "initchr: TXA", ...(p.chrRam ? ["ORA #$78"] : []),
       "STA $4400,X", "DEX", "BPL initchr",
       ...(p.assumedMode
@@ -6177,7 +6271,9 @@ if (typeof module !== "undefined" && module.exports) {
          CHR single slot = $4402,X norm / $43FE,X inverted;
          pair slot = reg*2 (+4 inverted). R6/R7 fixed = 74/75. */
       "data: PHP", "PHA", "PHA",
-      "datacommon: STX XSAVE",
+      ...(p.clone ? ["datacommon: PHA", "LDA #$FF", "STA CLONEDATA",
+                      "PLA", "STX XSAVE"]
+                   : ["datacommon: STX XSAVE"]),
       "LDA SEL", "AND #$07", "TAX", "PLA",
       "CPX #$06", "BCS prgdata", "CPX #$02", "BCC chrpair",
       "AND #$" + hex(p.chrMask || 0xFF, 2),
@@ -6202,14 +6298,12 @@ if (typeof module !== "undefined" && module.exports) {
            "JMP restore"]),
       "r7data: STA $A000",
       "restore: LDX XSAVE", "PLA", "PLP", "RTS",
-      "mirrX: PHP", "PHA", "TXA", "JMP mirrcommon",
-      "mirrY: PHP", "PHA", "TYA", "JMP mirrcommon",
       "mirrA: PHP", "PHA",
-      "mirrcommon: LSR A",
+      ...(p.clone ? ["mirrcommon: STA CLONEMIRR", "LSR A"]
+                   : ["mirrcommon: LSR A"]),
       "LDA #$" + hex(p.chrRam ? 0x00 : 0x80, 2), "BCC mirrstore",
       "LDA #$" + hex((p.chrRam ? 0x00 : 0x80) | 0x10, 2),
       "mirrstore: STA $42FF", "PLA", "PLP", "RTS",
-      "latchX: STX LATCH", "JMP latchcommon",
       "latchA: STA LATCH",
       "latchcommon: PHP", "PHA", "STX XSAVE",
       "LDA REF", "STA PENDREF", "LDA #$00", "STA REF",
@@ -6217,7 +6311,6 @@ if (typeof module !== "undefined" && module.exports) {
       "latchdone: LDX XSAVE", "PLA", "PLP", "RTS",
       "irqdis: PHP", "PHA", "LDA #$00", "STA EN", "STA $440C",
       "PLA", "PLP", "RTS",
-      "irqenX: PHP", "PHA", "TXA", "AND #$01", "JMP irqcommon",
       "irqen: PHP", "PHA", "LDA #$01",
       "irqcommon: STA EN", "BEQ irqoff", "LDA PEND", "BEQ irqdone",
       "STX XSAVE", "JSR arm", "LDX XSAVE", "JMP irqdone",
@@ -6231,7 +6324,8 @@ if (typeof module !== "undefined" && module.exports) {
       "ADC #$" + hex((IRQ_K >> 8) & 0xFF, 2), "STA THI",
       "LDA $440C", "CMP THI", "BCC armwrite",
       "armchain: LDA #$00", "STA $440C",
-      "armwrite: LDA TLO", "STA $440D", "LDA THI", "STA $440C", "RTS"
+      "armwrite: LDA TLO", "STA $440D", "LDA THI", "STA $440C", "RTS",
+      ...nmiExit
     ];
     extraNames.forEach(function (name) {
       src = src.concat(extraEntrySourceV28(name, p));
@@ -6246,10 +6340,30 @@ if (typeof module !== "undefined" && module.exports) {
   }
   function extraEntrySourceV28(name, p) {
     if (name === "noop") return ["noop: RTS"];
+    if (name === "mirrX") return ["mirrX: PHP", "PHA", "TXA",
+                                  "JMP mirrcommon"];
+    if (name === "mirrY") return ["mirrY: PHP", "PHA", "TYA",
+                                  "JMP mirrcommon"];
+    if (name === "latchX") return ["latchX: STX LATCH",
+                                   "JMP latchcommon"];
+    if (name === "irqenX") return ["irqenX: PHP", "PHA", "TXA",
+                                   "AND #$01", "JMP irqcommon"];
+    if (name === "specrestore") return ["specrestore: PLA",
+                                        "PLP", "RTS"];
     if (name === "selectA" || name === "selectX" || name === "selectY") {
       /* Lean dynamic select: stack = P, orig A, value (selectA
          pushes value twice: preserve + value). X/Y untouched. */
-      var head = name === "selectA"
+      var head = name === "selectA" && !(p && p.alwaysRemap)
+        ? ["selectA: PHP", "PHA", "ASL A", "ASL A", "BCS selectA1",
+           "BIT SEL", "BVC selectAstore",
+           "PLA", "STA SEL", "LDA R6SH", "STA $8000",
+           "LDA #$" + hex(p.fixedC, 2), "STA $C000", "PLP", "RTS",
+           "selectA1: BIT SEL", "BVS selectAstore",
+           "PLA", "STA SEL", "LDA #$" + hex(p.fixedC, 2),
+           "STA $8000", "LDA R6SH", "STA $C000", "PLP", "RTS",
+           "selectAstore: PLA", "STA SEL", "PLP", "RTS",
+           "PHA", "PHA", "JMP selectcommon"]
+        : name === "selectA"
         ? ["selectA: PHP", "PHA", "PHA", "JMP selectcommon"]
         : name === "selectX"
         ? ["selectX: PHP", "PHA", "TXA", "PHA", "JMP selectcommon"]
@@ -6266,6 +6380,81 @@ if (typeof module !== "undefined" && module.exports) {
         "LDA #$" + hex(p.fixedC, 2), "STA $C000",
         "selectdone: PLA", "PLP", "RTS"
       ]);
+    }
+    if (name === "dataFastChk" || name === "dataFastChkNZ") {
+      var nz = name === "dataFastChkNZ";
+      /* Raster-handler fast path (Astro Fang): data sites whose
+         SEL the recogniser cannot prove still usually run with
+         SEL=0/1 (CHR pair) inside scanline handlers, where the
+         generic dispatcher overhead (~101 cycles vs the original
+         4-cycle STA) drags the handler across vblank. Check SEL
+         at runtime; fall back to the generic dispatcher with
+         A/flags restored. A/flags/X/Y preserved on every path. */
+      var pairMask = (p.chrMask || 0xFF) & 0xFE;
+      var base = p.chrRam ? ["ORA #$78"] : [];
+      /* Stack only (P, orig A, value): a TMP shadow byte at $7403
+         broke Astro Fang -- the game uses that WRAM cell through
+         a pointer the recogniser cannot see. */
+      var tail = nz ? ["PLA", "RTS"] : ["JMP specrestore"];
+      var l0 = nz ? "dfn0" : "dfc0", l1 = nz ? "dfn1" : "dfc1";
+      var body0 = p.specSet && p.specSet[0] &&
+                  !!(p.specNZSet && p.specNZSet[0]) === nz
+        ? [l0 + ": PLA", "JMP dataS0" + (nz ? "NZ" : "") + "body"]
+        : [l0 + ": PLA",
+           ...(p.clone && p.clone.reg === 0 ? ["STA CLONEDATA"] : []),
+           "AND #$" + hex(pairMask, 2), ...base,
+           "STA $4400", "ORA #$01", "STA $4401", ...tail];
+      var body1 = p.specSet && p.specSet[1] &&
+                  !!(p.specNZSet && p.specNZSet[1]) === nz
+        ? [l1 + ": PLA", "JMP dataS1" + (nz ? "NZ" : "") + "body"]
+        : [l1 + ": PLA",
+           ...(p.clone && p.clone.reg === 1 ? ["STA CLONEDATA"] : []),
+           "AND #$" + hex(pairMask, 2), ...base,
+           "STA $4402", "ORA #$01", "STA $4403", ...tail];
+      if (nz) {
+        /* N/Z-dead site (recogniser proof): skip PHP/PLP, check
+           SEL with LDA/EOR so carry is preserved on every path. */
+        return ["dataFastChkNZ: PHA", "PHA", "LDA SEL", "BEQ dfn0",
+          "EOR #$01", "BEQ dfn1", "PLA", "PLA", "JMP data",
+          ...body0, ...body1];
+      }
+      return ["dataFastChk: PHP", "PHA", "PHA", "LDA SEL", "BEQ dfc0",
+        "CMP #$01", "BEQ dfc1", "PLA", "PLA", "PLP", "JMP data",
+        ...body0, ...body1];
+    }
+    var specM = /^dataS(\d+)(NZ)?$/.exec(name);
+    if (specM) {
+      /* Data site with recogniser-proven SEL: unconditional lean
+         entry for that register (no dispatch). A/flags preserved,
+         X/Y untouched. */
+      var selV = +specM[1], reg = selV & 7, inv = selV & 0x80;
+      var lines = specM[2]
+        ? [name + ": PHA", name + "body:"]
+        : [name + ": PHP", "PHA", name + "body:"];
+      if (p.clone && reg === p.clone.reg && inv === p.clone.inv)
+        lines.push("STA CLONEDATA");
+      if (reg < 2) {
+        var slot = reg * 2 + (inv ? 4 : 0);
+        lines.push("AND #$" + hex((p.chrMask || 0xFF) & 0xFE, 2));
+        if (p.chrRam) lines.push("ORA #$78");
+        lines.push("STA $" + hex(0x4400 + slot, 4), "ORA #$01",
+                   "STA $" + hex(0x4401 + slot, 4));
+      } else if (reg < 6) {
+        var sslot = inv ? reg - 2 : reg + 2;
+        lines.push("AND #$" + hex(p.chrMask || 0xFF, 2));
+        if (p.chrRam) lines.push("ORA #$78");
+        lines.push("STA $" + hex(0x4400 + sslot, 4));
+      } else if (reg === 6) {
+        lines.push("ASL A", "ASL A", "AND #$" + hex(p.prgMask, 2));
+        if (p.dynamic) lines.push("STA R6SH");
+        lines.push("STA $" + ((selV & 0x40) ? "C000" : "8000"));
+      } else {
+        lines.push("ASL A", "ASL A", "AND #$" + hex(p.prgMask, 2),
+                   "STA $A000");
+      }
+      if (specM[2]) lines.push("PLA", "RTS");
+      else lines.push("JMP specrestore");
+      return lines;
     }
     if (name === "dataX") return ["dataX: PHP", "PHA", "TXA", "PHA",
                                   "JMP datacommon"];
@@ -6296,36 +6485,32 @@ if (typeof module !== "undefined" && module.exports) {
     return lines;
   }
   function buildTrainerV28(p, extraNames) {
-    /* Lean trainer: try the historical layout first (512 B file,
-       shadows in trainer tail $71E0, IRQ table $7200). Only if
-       the code does not fit the tail, fall back to shadows $7400
-       (still 512 B file; IRQ table $7200). Dynamic-select games
-       no longer need the 1 KB file. */
+    /* Lean trainer: 512 B file when the code fits, else 768 B
+       (historical precedent: Rampage) with the IRQ table moved to
+       $7500/$7600. Shadows always at $7400: the NMI trampoline
+       per-depth slots ($7420+) would overwrite the $7200 IRQ
+       table if shadows sat in the trainer tail at $71E0. The
+       recogniser already refuses reachable writes to $7000-$76FF,
+       so $7400 shadows are protected the same way. Patch sites
+       JSR the entry labels directly (no jump-table JMP hop). */
     p.irqTable = 0x7200;
-    var shadowBase = SEL_SHADOW;
+    var shadowBase = 0x7400;
     var assembled = assemble(trainerSourceV28(p, extraNames, shadowBase),
                              0x7000);
     var trainerLen = 512;
-    if (assembled.code.length > 0x1E0) {
-      shadowBase = 0x7400;
-      assembled = assemble(trainerSourceV28(p, extraNames, shadowBase),
-                           0x7000);
-      if (assembled.code.length > 512) {
-        /* Dynamic-select games: 768 B trainer file (historical
-           precedent: Rampage), shadows $7400, IRQ table moved
-           to $7500/$7600 so the file does not overlap it. */
-        p.irqTable = 0x7500;
-        assembled = assemble(trainerSourceV28(p, extraNames,
-                                              shadowBase), 0x7000);
-        if (assembled.code.length > 768) return null;
-        trainerLen = 768;
-      }
+    if (assembled.code.length > 512 || p.clone) {
+      p.irqTable = 0x7500;
+      assembled = assemble(trainerSourceV28(p, extraNames,
+                                            shadowBase), 0x7000);
+      if (assembled.code.length > 768) return null;
+      trainerLen = 768;
     }
     var trainer = new Uint8Array(trainerLen);
     trainer.set(assembled.code);
-    var entry = { data: 0x7006, mirrA: 0x7009, mirrX: 0x700C,
-                  mirrY: 0x700F, latchA: 0x7012, latchX: 0x7015,
-                  irqdis: 0x7018, irqen: 0x701B, irqenX: 0x701E };
+    var entry = {};
+    ["data", "mirrA", "latchA", "irqdis", "irqen"].forEach(function (n) {
+      entry[n] = assembled.labels[n];
+    });
     extraNames.forEach(function (n) { entry[n] = assembled.labels[n]; });
     return { bytes: trainer, codeBytes: assembled.code.length,
              entry: entry, selShadow: shadowBase };
@@ -6452,6 +6637,7 @@ if (typeof module !== "undefined" && module.exports) {
       }
       return false;
     }
+    var selAtSite = {}; var curSel = { m: 0, v: 0 };
     var evidence = {}; /* off -> {mode:0|1|-1, firm:bool} select bit6 */
     var UNOFFICIAL = { 0x04:1,0x0C:1,0x14:1,0x1A:1,0x1C:1,0x34:1,0x3A:1,
       0x3C:1,0x44:1,0x54:1,0x5A:1,0x5C:1,0x64:1,0x74:1,0x7A:1,0x7C:1,
@@ -6575,6 +6761,14 @@ if (typeof module !== "undefined" && module.exports) {
         if (!sites[off]) {
           sites[off] = { off: off, cls: cls, reg: reg, addr: addr, firm: !spec };
         } else if (!spec) sites[off].firm = true;
+        if (cls === "data") {
+          var cur = selAtSite[off];
+          if (!cur) selAtSite[off] = { m: curSel.m, v: curSel.v };
+          else {
+            var j = joinBits(cur, curSel);
+            cur.m = j.m; cur.v = j.v;
+          }
+        }
       }
       function refuseHere(r, spec) {
         if (spec) warnings.speculativeRefusals++;
@@ -6893,7 +7087,7 @@ if (typeof module !== "undefined" && module.exports) {
               valSrc.kind === "zp" && !shadowCells[valSrc.cell]) {
             shadowCells[valSrc.cell] = true; changed = true;
           }
-          recordSite(off, cls, reg, addr, st.spec);
+          curSel = sel; recordSite(off, cls, reg, addr, st.spec);
           if (cls === "select") {
             var mode1 = (val.m & 0x40 && val.v & 0x40) ||
               (val.lo >= 0x40 && val.hi < 0x80) || val.lo >= 0xC0;
@@ -7060,7 +7254,7 @@ if (typeof module !== "undefined" && module.exports) {
       if (/^idx/.test(site.cls)) return false;
       if (!strongContext(site.off) &&
           !(opts.vnext && canonicalAddr[site.addr] &&
-            localCode(site.off))) return false;
+            localCodeStrict(site.off))) return false;
       /* vnext: speculative decode-range (non-canonical) sites are
          data-table false positives too often (Parasol Henbee);
          only canonical addresses are patched speculatively. */
@@ -7087,7 +7281,7 @@ if (typeof module !== "undefined" && module.exports) {
       var isWram = op2 === 0x8D && addr2 >= 0x7000 && addr2 <= (opts.dynamic ? 0x76FF : 0x73FF);
       if ((isCanonical || isIndexed || isWram) &&
           (strongContext(i) ||
-           (opts.scattered && isCanonical && localCode(i)))) {
+           (opts.scattered && isCanonical && localCodeStrict(i)))) {
         if (opts.scattered && isCanonical && !isWram &&
             (localCode(i) || localCodeStrict(i))) {
           var sBlock = (addr2 >> 13) - 4, sParity = addr2 & 1;
@@ -7137,10 +7331,436 @@ if (typeof module !== "undefined" && module.exports) {
       else if (e.mode === 1) { evSummary.mode1++; if (e.firm) evSummary.firmMode1++; }
       else evSummary.unknown++;
     });
+    siteList.forEach(function (site) {
+      if (selAtSite[site.off]) site.sel = selAtSite[site.off];
+    });
     return { ok: true, sites: siteList, warnings: result.warnings,
              evidence: evSummary, assumedMode: assumedMode,
              states: result.states };
   }
+  /* ===== Raster subroutine clone (Astro Fang HUD fix, 2026-12-17) =====
+   * Some mapper-4 games run a cycle-timed per-scanline loop inside
+   * the IRQ handler (Astro Fang: latch 97, ~95 iterations of
+   * mirroring + CHR-pair writes, HUD split at line ~192). A JSR
+   * trainer entry costs ~38-45 cycles vs the original 4-cycle STA,
+   * so the loop drifts ~75 cycles/line and the final split lands
+   * in vblank (HUD wraps to the top, garble band at the bottom).
+   * Firing the IRQ earlier cannot fix this generically: it steals
+   * main-line time before the handler and shifts the first split.
+   *
+   * Fix: clone the handler-called raster subroutine region into
+   * WRAM at $7300 (trainer file extended, IRQ table forced to
+   * $7500) with the mirroring/data writes expanded inline and
+   * cache-skipped when the value is unchanged (CMP shadow / BEQ
+   * skip: 7 cycles vs 4, instead of ~40). Call sites found by
+   * IRQ-handler traversal are patched to the clone; the original
+   * region stays in ROM with normal trainer-entry patches.
+   *
+   * Cache coherence: mirrcommon stores every mirroring value to
+   * CLONEMIRR; the generic data dispatcher invalidates CLONEDATA;
+   * fast-check / specialised pair entries for the clone register
+   * store CLONEDATA; the NMI hook invalidates both caches and
+   * init sets them to $FF. A write through any other path therefore
+   * cannot leave a stale cache that skips a needed write (the one
+   * residual race is an NMI landing between the clone's CMP and
+   * its BEQ/Doctor write, which can skip or repeat one scanline's
+   * write and self-heals on the next call).
+   *
+   * Strict guards (any failure = no clone, current behaviour):
+   * handler and region in the fixed $E000 bank; region is a
+   * contiguous clean decode of <=256 B clone output containing
+   * only mirroring-A and data-A mapper sites, all firm, data
+   * sites with handler-traversal-proven exact SEL (CHR pair reg
+   * 0/1, same reg), flags (N/Z/C) proven dead after every site,
+   * at least one call site inside a backward-branch loop in the
+   * handler, no indirect jumps / BRK / unofficial opcodes / other
+   * absolute writes >= $7000 in the region, and no specialised
+   * inverted-single entry overlapping the clone pair slots.
+   * A is preserved on the cache-miss path unless proven dead. */
+  function planCloneV28(prg, analysis, opts) {
+    var nb = prg.length / 8192;
+    var lastBase = (nb - 1) * 8192;
+    function vec(a) { return prg[lastBase + (a & 0x1FFF)] |
+                             (prg[lastBase + (a & 0x1FFF) + 1] << 8); }
+    var irqTarget = vec(0xFFFE);
+    if (irqTarget < 0xE000) return null;
+    function offOf(cpu) { return lastBase + (cpu & 0x1FFF); }
+    /* --- IRQ handler traversal with SEL/A known-bits, call stack --- */
+    var jsrSites = [], jsrSeen = {}, loops = [], siteSel = {};
+    var states = {}, work = [];
+    function joinBits2(a, b) {
+      var m = a.m & b.m & ~(a.v ^ b.v);
+      return { m: m, v: a.v & m };
+    }
+    function pushState(pc, sel, a, stack) {
+      if (pc < 0xE000 || pc > 0xFFFF) return;
+      var key = pc + "|" + stack.join(",");
+      var old = states[key];
+      if (old) {
+        var ns = joinBits2(old.sel, sel), na = joinBits2(old.a, a);
+        if (ns.m === old.sel.m && na.m === old.a.m) return;
+        old.sel = ns; old.a = na;
+      } else {
+        if (Object.keys(states).length > 60000) return;
+        states[key] = { sel: sel, a: a };
+      }
+      work.push({ pc: pc, sel: states[key].sel, a: states[key].a,
+                  stack: stack });
+    }
+    pushState(irqTarget, { m: 0, v: 0 }, { m: 0, v: 0 }, []);
+    var siteOffs = {};
+    analysis.sites.forEach(function (s) { siteOffs[s.off] = s; });
+    var guard = 0;
+    while (work.length && guard++ < 300000) {
+      var st = work.pop(), pc = st.pc, off = offOf(pc);
+      var op = prg[off], len = OP_LEN[op];
+      if (!len || op === 0x00) continue;
+      var operand = len === 3 ? prg[off + 1] | (prg[off + 2] << 8) : 0;
+      var sel = st.sel, a = st.a, next = pc + len;
+      /* record SEL arrival at mapper sites in fixed bank */
+      if (siteOffs[off]) {
+        var prev = siteSel[off];
+        siteSel[off] = prev ? joinBits2(prev, sel) : sel;
+      }
+      if (BRANCH[op]) {
+        var tgt = pc + 2 + (prg[off + 1] >= 128 ? prg[off + 1] - 256
+                                                : prg[off + 1]);
+        if (tgt < pc) loops.push([tgt, pc]);
+        pushState(tgt, sel, a, st.stack);
+        pushState(next, sel, a, st.stack);
+        continue;
+      }
+      if (op === 0x20) { /* JSR */
+        var jk = off + ">" + operand;
+        if (!jsrSeen[jk]) {
+          jsrSeen[jk] = true;
+          jsrSites.push({ off: off, pc: pc, target: operand,
+                          ret: next });
+        }
+        if (operand >= 0xE000 && st.stack.length < 5)
+          pushState(operand, sel, a, st.stack.concat([next]));
+        else pushState(next, { m: 0, v: 0 }, { m: 0, v: 0 }, st.stack);
+        continue;
+      }
+      if (op === 0x4C) { pushState(operand, sel, a, st.stack); continue; }
+      if (op === 0x6C) continue; /* indirect: stop path */
+      if (op === 0x60) { /* RTS */
+        if (st.stack.length)
+          pushState(st.stack[st.stack.length - 1], sel, a,
+                    st.stack.slice(0, -1));
+        continue;
+      }
+      if (op === 0x40) continue; /* RTI */
+      /* A known-bits */
+      if (op === 0xA9) a = konst(prg[off + 1]);
+      else if (op === 0x29) a = andBits(a, konst(prg[off + 1]));
+      else if (op === 0x09) a = orBits(a, konst(prg[off + 1]));
+      else if (op === 0x49) a = xorBits(a, konst(prg[off + 1]));
+      else if ([0xA5,0xAD,0xB5,0xBD,0xB9,0xA1,0xB1,0x8A,0x98,0x68,
+                0x69,0xE9,0x0A,0x4A,0x2A,0x6A].indexOf(op) >= 0)
+        a = { m: 0, v: 0 };
+      /* select write: STA $8000-block even */
+      if (op === 0x8D && operand >= 0x8000 && !(operand & 0x2001) &&
+          (operand & 0xE000) === 0x8000)
+        sel = a;
+      pushState(next, sel, a, st.stack);
+    }
+    if (guard >= 300000) return null;
+    /* --- candidate region: cluster of handler JSR targets --- */
+    var targets = {};
+    jsrSites.forEach(function (j) {
+      if (j.target >= 0xE000) targets[j.target] = true;
+    });
+    var tlist = Object.keys(targets).map(Number).sort(function (x, y) {
+      return x - y;
+    });
+    var clusters = [], cur = [];
+    tlist.forEach(function (t) {
+      if (cur.length && t - cur[cur.length - 1] > 80) {
+        clusters.push(cur); cur = [];
+      }
+      cur.push(t);
+    });
+    if (cur.length) clusters.push(cur);
+    /* flag / A liveness helpers (forward BFS from a site) */
+    function flagFx(op) {
+      /* returns [nzDef, cDef, nzUse, cUse] */
+      if ([0x10,0x30,0xF0,0xD0].indexOf(op) >= 0) return [0,0,1,0];
+      if ([0x90,0xB0].indexOf(op) >= 0) return [0,0,0,1];
+      if (op === 0x08) return [0,0,1,1]; /* PHP */
+      if (op === 0x28) return [1,1,0,0]; /* PLP */
+      if ([0x18,0x38].indexOf(op) >= 0) return [0,1,0,0]; /* CLC/SEC */
+      if ([0xC9,0xC5,0xCD,0xD5,0xDD,0xD9,0xC1,0xD1,0xE0,0xE4,0xEC,
+           0xC0,0xC4,0xCC].indexOf(op) >= 0) return [1,1,0,0];
+      if ([0x69,0x65,0x6D,0x75,0x7D,0x79,0x61,0x71,0xE9,0xE5,0xED,
+           0xF5,0xFD,0xF9,0xE1,0xF1,0x2A,0x26,0x2E,0x36,0x3E,0x6A,
+           0x66,0x6E,0x76,0x7E].indexOf(op) >= 0) return [1,1,0,1];
+      if ([0x0A,0x06,0x0E,0x16,0x1E,0x4A,0x46,0x4E,0x56,0x5E]
+          .indexOf(op) >= 0) return [1,1,0,0];
+      if ([0xA9,0xA5,0xAD,0xB5,0xBD,0xB9,0xA1,0xB1,0xA2,0xA6,0xAE,
+           0xB6,0xBE,0xA0,0xA4,0xAC,0xB4,0xBC,0xAA,0xA8,0x8A,0x98,
+           0xBA,0xE6,0xC6,0xEE,0xCE,0xE8,0xC8,0xCA,0x88,0x29,0x25,
+           0x2D,0x35,0x3D,0x39,0x21,0x31,0x09,0x05,0x0D,0x15,0x1D,
+           0x19,0x01,0x11,0x49,0x45,0x4D,0x55,0x5D,0x59,0x41,0x51,
+           0x68,0x24,0x2C].indexOf(op) >= 0) return [1,0,0,0];
+      return [0,0,0,0];
+    }
+    function aFx(op) { /* [aDef, aUse] */
+      if ([0xA9,0xA5,0xAD,0xB5,0xBD,0xB9,0xA1,0xB1,0x8A,0x98,0x68]
+          .indexOf(op) >= 0) return [1,0];
+      if ([0x85,0x8D,0x95,0x9D,0x99,0x81,0x91,0xAA,0xA8,0x48,
+           0xC9,0xC5,0xCD,0xD5,0xDD,0xD9,0xC1,0xD1,0x24,0x2C]
+          .indexOf(op) >= 0) return [0,1];
+      if ([0x29,0x25,0x2D,0x35,0x3D,0x39,0x21,0x31,0x09,0x05,0x0D,
+           0x15,0x1D,0x19,0x01,0x11,0x49,0x45,0x4D,0x55,0x5D,0x59,
+           0x41,0x51,0x69,0x65,0x6D,0x75,0x7D,0x79,0x61,0x71,0xE9,
+           0xE5,0xED,0xF5,0xFD,0xF9,0xE1,0xF1,0x0A,0x4A,0x2A,0x6A]
+          .indexOf(op) >= 0) return [1,1];
+      return [0,0];
+    }
+    var retPcs = jsrSites.map(function (j) { return j.ret; });
+    function deadAfter(sitePc, kind) {
+      /* kind "flags": N/Z and C redefined before use on all paths;
+         kind "a": A redefined before use on all paths. */
+      var seen = {}, queue = [{ pc: sitePc + 3, d1: 0, d2: 0, stack: [] }];
+      var steps = 0;
+      while (queue.length) {
+        if (++steps > 20000) return false;
+        var q = queue.pop();
+        if (q.pc < 0xE000) return false;
+        var key = q.pc + "|" + q.d1 + q.d2 + "|" + q.stack.join(",");
+        if (seen[key]) continue;
+        seen[key] = true;
+        var off = offOf(q.pc), op = prg[off], len = OP_LEN[op];
+        if (!len || op === 0x00 || op === 0x6C) return false;
+        var operand = len === 3 ? prg[off + 1] | (prg[off + 2] << 8) : 0;
+        var d1 = q.d1, d2 = q.d2;
+        if (kind === "flags") {
+          var fx = flagFx(op);
+          if ((fx[2] && !d1) || (fx[3] && !d2)) return false;
+          d1 = d1 || fx[0]; d2 = d2 || fx[1];
+          if (d1 && d2) continue;
+        } else {
+          var ax = aFx(op);
+          if (ax[1] && !d1) return false;
+          d1 = d1 || ax[0];
+          if (d1) continue;
+        }
+        if (op === 0x40) continue; /* RTI restores flags/A context */
+        if (BRANCH[op]) {
+          var tgt = q.pc + 2 + (prg[off + 1] >= 128 ? prg[off + 1] - 256
+                                                    : prg[off + 1]);
+          queue.push({ pc: tgt, d1: d1, d2: d2, stack: q.stack });
+          queue.push({ pc: q.pc + len, d1: d1, d2: d2, stack: q.stack });
+        } else if (op === 0x20) {
+          if (operand < 0xE000 || q.stack.length >= 5) return false;
+          queue.push({ pc: operand, d1: d1, d2: d2,
+                       stack: q.stack.concat([q.pc + len]) });
+        } else if (op === 0x4C) {
+          queue.push({ pc: operand, d1: d1, d2: d2, stack: q.stack });
+        } else if (op === 0x60) {
+          if (q.stack.length)
+            queue.push({ pc: q.stack[q.stack.length - 1], d1: d1, d2: d2,
+                         stack: q.stack.slice(0, -1) });
+          else retPcs.forEach(function (r) {
+            queue.push({ pc: r, d1: d1, d2: d2, stack: [] });
+          });
+        } else {
+          queue.push({ pc: q.pc + len, d1: d1, d2: d2, stack: q.stack });
+        }
+      }
+      return true;
+    }
+    for (var ci = 0; ci < clusters.length; ci++) {
+      var cluster = clusters[ci];
+      var rStart = cluster[0], rMax = cluster[cluster.length - 1];
+      if (rMax - rStart > 220) continue;
+      /* decode contiguous region */
+      var insns = [], pc = rStart, ok = true, boundaries = {};
+      while (pc <= rMax || (insns.length &&
+             [0x60,0x40,0x4C].indexOf(insns[insns.length - 1].op) < 0)) {
+        if (pc > 0xFFFF || pc - rStart > 260) { ok = false; break; }
+        var off = offOf(pc), op = prg[off], len = OP_LEN[op];
+        if (!len || op === 0x00 || op === 0x6C) { ok = false; break; }
+        boundaries[pc] = true;
+        insns.push({ pc: pc, off: off, op: op, len: len,
+                     operand: len === 3
+                       ? prg[off + 1] | (prg[off + 2] << 8) : 0 });
+        pc += len;
+      }
+      if (!ok) continue;
+      var rEnd = pc;
+      if (!cluster.every(function (t) { return boundaries[t]; }))
+        continue;
+      /* sites in region */
+      var rSites = analysis.sites.filter(function (s) {
+        return s.off >= offOf(rStart) && s.off < offOf(rEnd);
+      });
+      var mirrSites = rSites.filter(function (s) {
+        return s.cls === "mirroring" && s.reg === "A" && s.firm;
+      });
+      var dataSites = rSites.filter(function (s) {
+        return s.cls === "data" && s.reg === "A" && s.firm;
+      });
+      if (!mirrSites.length || !dataSites.length) continue;
+      if (rSites.length !== mirrSites.length + dataSites.length)
+        continue;
+      /* data SEL proof, same pair reg */
+      var cloneReg = -1, cloneInv = 0, selOk = true;
+      dataSites.forEach(function (s) {
+        var sel = siteSel[s.off];
+        if (!sel || (sel.m & 0x87) !== 0x87) { selOk = false; return; }
+        var reg = sel.v & 7, inv = sel.v & 0x80;
+        if (reg >= 2) { selOk = false; return; }
+        if (cloneReg < 0) { cloneReg = reg; cloneInv = inv; }
+        else if (reg !== cloneReg || inv !== cloneInv) selOk = false;
+      });
+      if (!selOk) continue;
+      /* region instruction guards */
+      var siteByOff = {};
+      rSites.forEach(function (s) { siteByOff[s.off] = s; });
+      var guardOk = true;
+      insns.forEach(function (ins) {
+        if (siteByOff[ins.off]) {
+          if (ins.op !== 0x8D) guardOk = false;
+          return;
+        }
+        if (ins.len === 3 && ins.operand >= 0x7000 &&
+            [0x8D,0x8E,0x8C,0x9D,0x99,0xEE,0xCE,0x0E,0x2E,0x4E,0x6E,
+             0x1E,0x3E,0x5E,0x7E,0xDE,0xFE].indexOf(ins.op) >= 0)
+          guardOk = false;
+        if (BRANCH[ins.op]) {
+          var tgt = ins.pc + 2 + (prg[ins.off + 1] >= 128
+            ? prg[ins.off + 1] - 256 : prg[ins.off + 1]);
+          if (!boundaries[tgt]) guardOk = false;
+        }
+        if ((ins.op === 0x20 || ins.op === 0x4C) &&
+            ins.operand >= rStart && ins.operand < rEnd &&
+            !boundaries[ins.operand])
+          guardOk = false;
+      });
+      if (!guardOk) continue;
+      /* flags-dead at every site; A-dead optional per site */
+      var aDead = {};
+      var flagsOk = rSites.every(function (s) {
+        var sitePc = 0xE000 + (s.off - lastBase);
+        aDead[s.off] = deadAfter(sitePc, "a");
+        return deadAfter(sitePc, "flags");
+      });
+      if (!flagsOk) continue;
+      /* at least one call site inside a handler loop */
+      var callSites = jsrSites.filter(function (j) {
+        return cluster.indexOf(j.target) >= 0;
+      });
+      var inLoop = callSites.some(function (j) {
+        return loops.some(function (L) {
+          return j.pc >= L[0] && j.pc <= L[1];
+        });
+      });
+      if (!inLoop) continue;
+      /* --- assemble clone --- */
+      var cloneBase = 0x7300;
+      var mirrBase = opts.chrRam ? 0x00 : 0x80;
+      var pairMask = (opts.chrMask || 0xFF) & 0xFE;
+      var slot = cloneReg * 2 + (cloneInv ? 4 : 0);
+      function expansion(ins) {
+        var s = siteByOff[ins.off];
+        if (!s) return null;
+        var preserveA = !aDead[ins.off];
+        var body;
+        if (s.cls === "mirroring") {
+          body = [0xCD,0xF0,0x74, 0xF0,0, 0x8D,0xF0,0x74]
+            .concat(preserveA ? [0x48] : [])
+            .concat([0x4A, 0xA9,mirrBase|0x10, 0xB0,0x02,
+                     0xA9,mirrBase, 0x8D,0xFF,0x42])
+            .concat(preserveA ? [0x68] : []);
+        } else {
+          body = [0xCD,0xF1,0x74, 0xF0,0, 0x8D,0xF1,0x74]
+            .concat(preserveA ? [0x48] : [])
+            .concat([0x29,pairMask])
+            .concat(opts.chrRam ? [0x09,0x78] : [])
+            .concat([0x8D,0x00+slot,0x44, 0x09,0x01,
+                     0x8D,0x01+slot,0x44])
+            .concat(preserveA ? [0x68] : []);
+        }
+        body[4] = body.length - 5;
+        return body;
+      }
+      /* padding removal budget per segment (cache-hit overhead) */
+      var drop = {}, segOverhead = 0, segSaved = 0;
+      var targetSet = {};
+      insns.forEach(function (ins) {
+        if (BRANCH[ins.op]) {
+          var tgt = ins.pc + 2 + (prg[ins.off + 1] >= 128
+            ? prg[ins.off + 1] - 256 : prg[ins.off + 1]);
+          targetSet[tgt] = true;
+        }
+        if ((ins.op === 0x20 || ins.op === 0x4C) &&
+            ins.operand >= rStart && ins.operand < rEnd)
+          targetSet[ins.operand] = true;
+      });
+      cluster.forEach(function (t) { targetSet[t] = true; });
+      insns.forEach(function (ins, idx) {
+        if (targetSet[ins.pc] && cluster.indexOf(ins.pc) >= 0) {
+          segOverhead = 0; segSaved = 0;
+        }
+        if (siteByOff[ins.off]) segOverhead += 3;
+        if (ins.op === 0x60) { segOverhead = 0; segSaved = 0; return; }
+        if (!segOverhead || targetSet[ins.pc]) return;
+        var nextIns = insns[idx + 1];
+        if (ins.op === 0xEA && segSaved + 2 <= segOverhead + 1) {
+          drop[ins.pc] = true; segSaved += 2;
+        } else if (ins.op === 0x4C && nextIns &&
+                   ins.operand === nextIns.pc &&
+                   segSaved + 3 <= segOverhead + 1) {
+          drop[ins.pc] = true; segSaved += 3;
+        }
+      });
+      var amap = {}, clonePc = cloneBase, parts = [];
+      insns.forEach(function (ins) {
+        amap[ins.pc] = clonePc;
+        if (drop[ins.pc]) { parts.push(null); return; }
+        var exp = expansion(ins);
+        var size = exp ? exp.length : ins.len;
+        parts.push({ ins: ins, exp: exp, addr: clonePc });
+        clonePc += size;
+      });
+      amap[rEnd] = clonePc;
+      if (clonePc - cloneBase > 256) continue;
+      var clone = [];
+      parts.forEach(function (part) {
+        if (!part) return;
+        var ins = part.ins;
+        if (part.exp) { clone = clone.concat(part.exp); return; }
+        var bytes = [];
+        for (var i = 0; i < ins.len; i++) bytes.push(prg[ins.off + i]);
+        if (BRANCH[ins.op]) {
+          var tgt = ins.pc + 2 + (prg[ins.off + 1] >= 128
+            ? prg[ins.off + 1] - 256 : prg[ins.off + 1]);
+          var rel = amap[tgt] - (part.addr + 2);
+          if (rel < -128 || rel >= 128) { ok = false; return; }
+          bytes[1] = rel & 0xFF;
+        } else if ((ins.op === 0x20 || ins.op === 0x4C) &&
+                   ins.operand >= rStart && ins.operand < rEnd) {
+          bytes[1] = amap[ins.operand] & 0xFF;
+          bytes[2] = amap[ins.operand] >> 8;
+        }
+        clone = clone.concat(bytes);
+      });
+      if (!ok) continue;
+      return {
+        base: cloneBase, bytes: new Uint8Array(clone),
+        reg: cloneReg, inv: cloneInv,
+        region: [rStart, rEnd],
+        callSites: callSites.map(function (j) {
+          return { off: j.off, target: amap[j.target] };
+        }),
+        mirrSites: mirrSites.length, dataSites: dataSites.length
+      };
+    }
+    return null;
+  }
+
   function convertMapper4V28(prgIn, chrIn, headerInfo) {
     /* v2.8 fixed feature set: dynamic PRG mode (item 1), scattered /
        JMP-table patching (item 3 only), CHR RAM (item 7). */
@@ -7237,31 +7857,157 @@ if (typeof module !== "undefined" && module.exports) {
     var ev2 = analysis.evidence || {};
     var dynamicNeeded = !!(alwaysRemap || ev2.unknown > 0 ||
       (ev2.mode0 > 0 && ev2.mode1 > 0));
+    /* Data A sites: proven SEL (reg+inversion+mode bits all known)
+       gets an unconditional specialised entry; unproven SEL gets
+       the runtime SEL=0/1 fast-check entry (raster handlers).
+       Scattered sites have no SEL proof and also take fast-check,
+       whose fallback is the generic dispatcher. */
+    /* N/Z-dead proof for leaner data entries: scan straight-line
+       code after the site; N/Z must be redefined before any
+       branch/call/return/flag use. Entries preserve A/X/Y/carry,
+       clobber only N/Z. */
+    var NZDEF = {};
+    [0xA9,0xA5,0xAD,0xB5,0xBD,0xB9,0xA1,0xB1,0xA2,0xA6,0xAE,0xB6,0xBE,
+     0xA0,0xA4,0xAC,0xB4,0xBC,0xAA,0xA8,0x8A,0x98,0xBA,0xE6,0xC6,0xEE,
+     0xCE,0xE8,0xC8,0xCA,0x88,0x29,0x25,0x2D,0x35,0x3D,0x39,0x21,0x31,
+     0x09,0x05,0x0D,0x15,0x1D,0x19,0x01,0x11,0x49,0x45,0x4D,0x55,0x5D,
+     0x59,0x41,0x51,0x69,0x65,0x6D,0x75,0x7D,0x79,0x61,0x71,0xE9,0xE5,
+     0xED,0xF5,0xFD,0xF9,0xE1,0xF1,0xC9,0xC5,0xCD,0xD5,0xDD,0xD9,0xC1,
+     0xD1,0xE0,0xE4,0xEC,0xC0,0xC4,0xCC,0x0A,0x06,0x0E,0x16,0x1E,0x4A,
+     0x46,0x4E,0x56,0x5E,0x2A,0x26,0x2E,0x36,0x3E,0x6A,0x66,0x6E,0x76,
+     0x7E,0x24,0x2C,0x68,0x28].forEach(function (op) { NZDEF[op] = true; });
+    function nzDead(off) {
+      var pc = off + 3, bankEnd = (off & ~0x1FFF) + 0x2000;
+      for (var n = 0; n < 8 && pc < bankEnd; n++) {
+        var op = prg[pc], len = OP_LEN[op];
+        if (!len) return false;
+        if (NZDEF[op]) return true;
+        if (BRANCH[op] || op === 0x20 || op === 0x4C || op === 0x6C ||
+            op === 0x60 || op === 0x40 || op === 0x00 || op === 0x08)
+          return false;
+        pc += len;
+      }
+      return false;
+    }
+    analysis.sites.forEach(function (site) {
+      if (site.cls !== "data" || site.reg !== "A") return;
+      var nz = site.firm && nzDead(site.off) ? "NZ" : "";
+      if (site.sel && (site.sel.m & 0xC7) === 0xC7)
+        site.dataEntry = "dataS" + (site.sel.v & 0xC7) + nz;
+      else site.dataEntry = "dataFastChk" + nz;
+    });
     /* extra trainer entries this game's write forms need */
     var extra = {};
     analysis.sites.forEach(function (s) {
       if (s.cls === "data" && s.reg !== "A") extra["data" + s.reg] = true;
-      else if (s.cls === "latch" && s.reg === "Y") extra.latchY = true;
+      else if (s.cls === "data" && s.dataEntry) extra[s.dataEntry] = true;
+      else if (s.cls === "latch" && s.reg !== "A") extra["latch" + s.reg] = true;
+      else if (s.cls === "mirroring" && s.reg !== "A") extra["mirr" + s.reg] = true;
       else if (s.cls === "protect") extra.noop = true;
-      else if (/^idx/.test(s.cls) && s.cls !== "idx30X") extra[s.cls] = true;
+      else if (s.cls === "idx30X") extra.irqenX = true;
+      else if (/^idx/.test(s.cls)) extra[s.cls] = true;
     });
+    if (Object.keys(extra).some(function (n) {
+          return n === "dataFastChk" || /^dataS\d+$/.test(n);
+        })) extra.specrestore = true;
     if (dynamicNeeded) {
       extra.selectA = true;
       analysis.sites.forEach(function (s) {
         if (s.cls === "select" && s.reg !== "A") extra["select" + s.reg] = true;
       });
     }
-    var extraNames = Object.keys(extra).sort();
     var nmiOff0 = (nb - 1) * 8192 + (nmiTarget & 0x1FFF);
-    var trainer = buildTrainerV28({
+    var trainerParams = {
       nmiTarget: nmiTarget, mirroring: mirroring,
       nmiMerge: prg[nmiOff0] === 0x08 && prg[nmiOff0 + 1] === 0x48,
       fixedC: ((nb - 2) << 2) & 0xFF, fixedE: ((nb - 1) << 2) & 0xFF,
       prgMask: ((nb - 1) << 2) & 0xFF,
       chrRam: chrRam, dynamic: dynamicNeeded,
       chrMask: chrRam ? 0x07 : (chr.length / 1024 - 1),
-      assumedMode: assumedMode, alwaysRemap: alwaysRemap
-    }, extraNames);
+      assumedMode: assumedMode, alwaysRemap: alwaysRemap,
+      specSet: {}
+    };
+    /* Raster subroutine clone (see planCloneV28): only when the
+       strict pattern proves out and no specialised inverted-single
+       entry overlaps the clone pair slots. */
+    var clonePlan = null;
+    try {
+      clonePlan = planCloneV28(prg, analysis,
+        { chrRam: chrRam, chrMask: trainerParams.chrMask });
+    } catch (e) { clonePlan = null; }
+    if (clonePlan) {
+      var overlap = Object.keys(extra).some(function (n) {
+        var mm = /^dataS(\d+)(NZ)?$/.exec(n);
+        if (!mm) return false;
+        var v = +mm[1], reg = v & 7, inv = v & 0x80;
+        if (reg < 2 || !inv) return false;
+        var sslot = reg - 2; /* inverted single slot */
+        var cslot = clonePlan.reg * 2 + (clonePlan.inv ? 4 : 0);
+        return sslot === cslot || sslot === cslot + 1;
+      });
+      if (overlap) clonePlan = null;
+      else trainerParams.clone = { reg: clonePlan.reg,
+                                   inv: clonePlan.inv };
+    }
+    /* If specialised entries push the trainer past 768 B, drop
+       them lowest-value first (CHR single, then R6/R7, then pair)
+       and fall back to fast-check / generic for those sites --
+       never refuse a conversion that used to fit. */
+    var extraNames, trainer = null;
+    for (;;) {
+      extraNames = Object.keys(extra).sort();
+      trainerParams.specSet = {};
+      trainerParams.specNZSet = {};
+      extraNames.forEach(function (n) {
+        var mm = /^dataS(\d+)(NZ)?$/.exec(n);
+        if (mm) {
+          trainerParams.specSet[+mm[1]] = true;
+          if (mm[2]) trainerParams.specNZSet[+mm[1]] = true;
+        }
+      });
+      trainer = buildTrainerV28(trainerParams, extraNames);
+      if (trainer) break;
+      var droppable = extraNames.filter(function (n) {
+        return /^dataS\d+(NZ)?$/.test(n);
+      }).sort(function (a2, b2) {
+        function prio(n) {
+          var r = (parseInt(n.slice(5), 10)) & 7;
+          return (r >= 2 && r < 6) ? 0 : (r >= 6 ? 1 : 2);
+        }
+        return prio(a2) - prio(b2);
+      });
+      if (!droppable.length) {
+        /* Still overflowing: drop fast-check entries (sites fall
+           back to the generic dispatcher) rather than refuse. */
+        var dropFast = extra.dataFastChkNZ ? "dataFastChkNZ"
+                     : extra.dataFastChk ? "dataFastChk" : null;
+        if (!dropFast) break;
+        delete extra[dropFast];
+        analysis.sites.forEach(function (site) {
+          if (site.dataEntry === dropFast)
+            site.dataEntry = dropFast === "dataFastChkNZ" &&
+                             extra.dataFastChk ? "dataFastChk" : null;
+        });
+        if (!Object.keys(extra).some(function (n) {
+              return n === "dataFastChk" || /^dataS\d+$/.test(n);
+            })) delete extra.specrestore;
+        continue;
+      }
+      var drop = droppable[0];
+      delete extra[drop];
+      analysis.sites.forEach(function (site) {
+        if (site.dataEntry === drop)
+          site.dataEntry = (parseInt(drop.slice(5), 10) & 7) < 2
+            ? "dataFastChk" + (/NZ$/.test(drop) ? "NZ" : "") : null;
+      });
+      analysis.sites.forEach(function (site) {
+        if (site.dataEntry) extra[site.dataEntry] = true;
+      });
+      if (!Object.keys(extra).some(function (n) {
+            return n === "dataFastChk" || /^dataS\d+$/.test(n);
+          })) delete extra.specrestore;
+      else extra.specrestore = true;
+    }
     if (!trainer) {
       return refuse("trainer-overflow",
         "trainer code with entries " + extraNames.join(",") +
@@ -7280,7 +8026,7 @@ if (typeof module !== "undefined" && module.exports) {
         patched[s.off + 2] = trainer.selShadow >> 8;
         return;
       } else if (s.cls === "select") bytes = jsr(trainer.entry["select" + s.reg]);
-      else if (s.cls === "data") bytes = jsr(trainer.entry["data" + (s.reg === "A" ? "" : s.reg)]);
+      else if (s.cls === "data") bytes = jsr(trainer.entry[s.reg === "A" && s.dataEntry ? s.dataEntry : "data" + (s.reg === "A" ? "" : s.reg)]);
       else if (s.cls === "mirroring") bytes = jsr(trainer.entry["mirr" + s.reg]);
       else if (s.cls === "protect") bytes = jsr(trainer.entry.noop);
       else if (s.cls === "latch") bytes = jsr(trainer.entry["latch" + s.reg]);
@@ -7291,6 +8037,21 @@ if (typeof module !== "undefined" && module.exports) {
       else if (/^idx/.test(s.cls)) bytes = jsr(trainer.entry[s.cls]);
       if (bytes) patched.set(bytes, s.off);
     });
+    /* Clone: patch handler call sites to the WRAM clone and
+       append the clone bytes to the trainer file at $7300. */
+    if (clonePlan) {
+      clonePlan.callSites.forEach(function (cs) {
+        patched[cs.off + 1] = cs.target & 0xFF;
+        patched[cs.off + 2] = cs.target >> 8;
+      });
+      var need = clonePlan.base + clonePlan.bytes.length - 0x7000;
+      if (trainer.bytes.length < need) {
+        var ext = new Uint8Array(need);
+        ext.set(trainer.bytes);
+        trainer.bytes = ext;
+      }
+      trainer.bytes.set(clonePlan.bytes, clonePlan.base - 0x7000);
+    }
     /* NMI vector -> trainer ack hook */
     var nmiOff = prg.length - 6;
     patched[nmiOff] = 0x00; patched[nmiOff + 1] = 0x70;
@@ -7354,6 +8115,9 @@ if (typeof module !== "undefined" && module.exports) {
         chrRam: chrRam, dynamic: dynamicNeeded, lean: true,
         assumedMode: assumedMode, alwaysRemap: alwaysRemap,
         evidence: analysis.evidence || null,
+        clone: clonePlan ? { region: clonePlan.region,
+          reg: clonePlan.reg, bytes: clonePlan.bytes.length,
+          callSites: clonePlan.callSites.length } : null,
         siteOffsets: analysis.sites.map(function (x) { return x.off; })
       }
     };
@@ -9962,7 +10726,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.7",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.8",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
