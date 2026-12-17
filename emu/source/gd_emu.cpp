@@ -307,22 +307,30 @@ void clear() { samples.clear(); }
 
 
 // ---------------------------------------------------------------- FDS drive (for real BIOS)
+// Register semantics per Brad Taylor's FDS technical reference:
+//  $4025.0 active(0) stops motor; .1 active(0) motor on (must stay active
+//  during transfer or $4032.1 stays 1); .2 1=read 0=write; .3 mirroring;
+//  .4 CRC process/output; .6 set while head is in a GAP: resets CRC and
+//  waits for the $80 block start mark before delivering bytes; .7 IRQ enable.
+//  $4030.0 timer IRQ, .1 byte transfer flag, .3 mirroring, .4 CRC error
+//  (set when CRC accumulator != 0), .6 end of head, .7 data available.
+//  $4032.0 0=disk inserted, .1 0=head at outer track / ready, .2 0=writable.
 namespace FDSDrive {
 static std::vector<uint8_t> stream;
-static bool inserted=false, enableRegs=false, resetActive=false, horiz=false;
+static bool inserted=false, enableRegs=false, horiz=false;
 static uint16_t timerLatch=0,timerCounter=0;
 static bool timerEnabled=false,timerRepeat=false,pendingTimer=false,pendingData=false;
-static bool ready=false,startMotor=false,motorRunning=false,writeGate=false,endTrack=true,skipGap=false;
+static bool ready=false,motorOnCmd=false,motorRunning=false,readMode=true,endTrack=true;
 static unsigned diskPos=0,rewind=0,dataCounter=0;
-static bool dataIRQ=false,dataAvail=false,outputCRC=false,clearCRC=false;
+static bool dataIRQ=false,dataAvail=false,transferFlag=false,crcProcess=false,gapScan=false,markFound=false,endOfHead=false;
 static uint8_t dataLatch=0; static int crc=0;
 static void crcAdd(uint8_t d){crc|=d<<16;for(int i=0;i<8;i++){if(crc&1)crc^=0x10810;crc>>=1;}}
 static void checkIRQ(){ if(CPU::CPU[0]){ if(pendingTimer||pendingData)CPU::CPU[0]->WantIRQ|=IRQ_EXTERNAL; else CPU::CPU[0]->WantIRQ&=~IRQ_EXTERNAL; } }
 static int readReg(int a){
   int r=0;
-  if(a==0x4030){ r=(pendingTimer?1:0)|(pendingData?2:0)|(horiz?8:0)|(endTrack?0x40:0)|(dataAvail?0x80:0); pendingTimer=pendingData=false; }
-  else if(a==0x4031){ r=dataLatch; dataAvail=false; pendingData=false; }
-  else if(a==0x4032){ r=(!inserted?0x05:0)|((!startMotor||!ready)?0x02:0)|0x04|0x40; }
+  if(a==0x4030){ r=(pendingTimer?1:0)|(transferFlag?2:0)|(horiz?8:0)|((crc&0xFFFF)?0x10:0)|(endOfHead?0x40:0)|(dataAvail?0x80:0); pendingTimer=false; transferFlag=false; pendingData=false; }
+  else if(a==0x4031){ r=dataLatch; dataAvail=false; transferFlag=false; pendingData=false; }
+  else if(a==0x4032){ r=(!inserted?0x05:0)|((!ready||!motorOnCmd)?0x02:0)|0x40; }
   else if(a==0x4033){ r=0x80; }
   checkIRQ(); return r;
 }
@@ -331,45 +339,69 @@ static void writeReg(int a,int v){
   else if(a==0x4021)timerLatch=(timerLatch&0x00FF)|(v<<8);
   else if(a==0x4022){ if(enableRegs){timerRepeat=v&1;timerEnabled=v&2;if(timerEnabled)timerCounter=timerLatch;else pendingTimer=false;} }
   else if(a==0x4023){ enableRegs=v&1; if(!enableRegs)pendingTimer=false; }
-  else if(a==0x4024){ pendingData=false; if(enableRegs){dataLatch=v;dataAvail=false;} }
-  else if(a==0x4025){ pendingData=false; if(enableRegs){
-    if(!outputCRC&&(v&0x10)&&!(v&0x04)){crcAdd(0);crcAdd(0);}
-    resetActive=!(v&1); startMotor=!(v&2); writeGate=!(v&4); horiz=v&8;
-    outputCRC=v&0x10; clearCRC=!(v&0x40); dataIRQ=v&0x80; dataCounter=0; } }
+  else if(a==0x4024){ pendingData=false; transferFlag=false; if(enableRegs)dataLatch=v; }
+  else if(a==0x4025){ if(enableRegs){
+    bool prevGap=gapScan, prevCrc=crcProcess;
+    bool motorStop=!(v&1);
+    motorOnCmd=!(v&2)&&!motorStop;
+    readMode=v&4; horiz=v&8; crcProcess=v&0x10; gapScan=v&0x40; dataIRQ=v&0x80;
+    if(gapScan&&!prevGap){ markFound=false; crc=0; }
+    // FCEU-documented quirk: clearing bit6 (bit4 clear) backs the head up
+    // two bytes, so the CRC bytes are re-scanned as part of the next gap.
+    if(!gapScan&&prevGap&&!crcProcess) diskPos=diskPos>=2?diskPos-2:0;
+    if(!prevCrc&&crcProcess&&!readMode){ crcAdd(0); crcAdd(0); }
+    if(motorStop){
+      motorRunning=false; ready=false; endTrack=true; endOfHead=false;
+      rewind=1200; diskPos=0; markFound=false;
+      dataAvail=false; transferFlag=false; pendingData=false;
+    } else if(motorOnCmd&&!motorRunning){
+      motorRunning=true;
+      if(endTrack&&rewind==0)rewind=1200;
+    }
+    // bit1 deactivated (motorOnCmd false, bit0=1): motor keeps running
+    // until the head reaches the inner track, per the reference.
+  } }
   checkIRQ();
 }
 static void cycle(){
   if(enableRegs&&timerEnabled){ if(timerCounter==0){pendingTimer=true; if(timerRepeat)timerCounter=timerLatch; else timerEnabled=false;} else timerCounter--; }
-  if(resetActive){ready=false;startMotor=false;}
-  if(startMotor&&!motorRunning)motorRunning=true;
-  dataCounter+=3;
-  while(dataCounter>=448){ dataCounter-=448; dataAvail=false;
-    if(motorRunning){
-      if(endTrack){
-        if(!startMotor)motorRunning=false;
-        if(rewind==0)rewind=1800;
-        else if(--rewind==0){endTrack=false; if(!writeGate)ready=true; diskPos=0;}
-      } else if(inserted){
-        if(writeGate){
-          if(diskPos<stream.size()){
-            if(clearCRC){stream[diskPos]=0;crc=0;}
-            else if(outputCRC){stream[diskPos]=crc&0xFF;crc>>=8;}
-            else {stream[diskPos]=dataLatch;crcAdd(dataLatch);dataAvail=true;if(dataIRQ)pendingData=true;}
-          }
-        } else if(diskPos<stream.size()){
-          if(clearCRC)skipGap=true;
-          if(skipGap){ if(stream[diskPos]==0x80){skipGap=false;crc=0;crcAdd(0x80);} }
-          else {dataLatch=stream[diskPos];crcAdd(dataLatch);dataAvail=true;if(dataIRQ)pendingData=true;}
-        }
-      }
-      diskPos++;
-      if(diskPos>=75500){endTrack=true;ready=false;}
-    } else if(dataIRQ) pendingData=true;
+  if(!motorRunning){ checkIRQ(); return; }
+  // One byte every ~149 CPU cycles (typical FDS transfer rate).
+  if(++dataCounter<149){ checkIRQ(); return; }
+  dataCounter=0;
+  if(endTrack){
+    // Head rewinding to the outer track; position does not advance.
+    if(rewind>0)rewind--;
+    if(rewind==0){ endTrack=false; ready=true; diskPos=0; }
+    checkIRQ(); return;
+  }
+  if(!inserted){ checkIRQ(); return; }
+  uint8_t byte=diskPos<stream.size()?stream[diskPos]:0;
+  if(readMode){
+    if(gapScan&&!markFound){
+      if(byte==0x80){ markFound=true; crc=0; crcAdd(0x80); }
+    } else {
+      dataLatch=byte; crcAdd(byte);
+      dataAvail=true; transferFlag=true; if(dataIRQ)pendingData=true;
+    }
+  } else {
+    uint8_t out=0;
+    if(gapScan){
+      if(!markFound){ markFound=true; crc=0; }
+      if(crcProcess){ out=crc&0xFF; crc>>=8; }
+      else { out=dataLatch; crcAdd(out); }
+    }
+    if(diskPos<stream.size())stream[diskPos]=out;
+    dataAvail=true; transferFlag=true; if(dataIRQ)pendingData=true;
+  }
+  diskPos++;
+  if(diskPos>=75500||diskPos>=stream.size()){
+    endTrack=true; endOfHead=true; ready=false; motorRunning=false; rewind=1200;
   }
   checkIRQ();
 }
-static void insert(std::vector<uint8_t> st){stream=std::move(st);inserted=true;diskPos=0;endTrack=true;ready=false;motorRunning=false;rewind=0;}
-static void eject(){inserted=false;stream.clear();motorRunning=false;ready=false;endTrack=true;}
+static void insert(std::vector<uint8_t> st){stream=std::move(st);inserted=true;diskPos=0;endTrack=true;endOfHead=false;ready=false;motorRunning=false;rewind=1200;markFound=false;dataAvail=false;transferFlag=false;pendingData=false;}
+static void eject(){inserted=false;stream.clear();motorRunning=false;ready=false;endTrack=true;endOfHead=false;diskPos=0;dataAvail=false;transferFlag=false;pendingData=false;}
 } // namespace FDSDrive
 
 // ---------------------------------------------------------------- Doctor device
@@ -392,6 +424,13 @@ static uint8_t lastCHRBank = 0;
 static bool loaded = false;
 static uint8_t bios[8192] = {0};
 static bool haveBIOS = false;
+static bool biosIsFDS = false;      // supplied BIOS is a plain FDS BIOS
+static bool takeoverPending = false;
+static bool awaitingSide = false;
+static int insertedFinal = 0;
+static bool insertedDoctor = false;
+static std::vector<uint8_t> insertedSide;
+static std::vector<std::vector<uint8_t>> takeoverSides;
 static bool gameMode = true;
 static std::string status = "未載入";
 static std::string error;
@@ -649,7 +688,18 @@ static int cpuRead_reg(int bank, int addr) {
 static void cpuWrite_reg(int bank, int addr, int val) {
   int a = 0x4000 | addr;
   if (a < 0x4018) { APU::IntWrite(bank, addr, val); return; }
-  if (a >= 0x4020 && a <= 0x4025) { FDSDrive::writeReg(a, val); return; }
+  if (a >= 0x4020 && a <= 0x4025) {
+    FDSDrive::writeReg(a, val);
+    // $4025.3 selects nametable mirroring (1=horizontal, 0=vertical).
+    // This must take effect in BIOS mode: the BIOS keeps its approval
+    // string in the $2800 nametable while drawing the logo in $2000, so
+    // single-screen mirroring overwrites it and boot fails with ERR.20.
+    if (a == 0x4025 && haveBIOS && !gameMode) {
+      uint8_t m = (val & 8) ? 3 : 2;
+      if (m != mirroring) { mirroring = m; sync(); }
+    }
+    return;
+  }
   traceWrite("reg", a, val);
   if (a >= 0x45C0 && a <= 0x45FF) { cache[a - 0x45C0] = (uint8_t)val; return; }
   switch (a) {
@@ -702,6 +752,17 @@ static void cpuWrite_reg(int bank, int addr, int val) {
     case 0x4410: gameMode = !!(val & 1); sync(); break;
     case 0x4412: case 0x4413:
       scratch[a & 1] = (uint8_t)val; break;
+    case 0x4FFF:
+      // A Doctor disk's first file is the 8-byte header loaded to $4FFF.
+      // On real hardware that write wakes the Doctor device, whose own
+      // BIOS takes over loading.  If the supplied BIOS is a plain FDS
+      // BIOS (no Doctor code), it would load every file to $4FFF+ and
+      // then fail the licence-screen check with ERR.20, so emulate the
+      // device takeover instead: hand the inserted side(s) to the HLE
+      // loader.  A real Doctor BIOS runs natively, untouched.
+      if (haveBIOS && !gameMode && biosIsFDS && insertedDoctor && !awaitingSide)
+        takeoverPending = true;
+      break;
     default: break;
   }
 }
@@ -1250,6 +1311,51 @@ static void convertFrame() {
       dst[0] = r; dst[1] = g; dst[2] = b; dst[3] = 255;
     }
   }
+  // Runtime patch: the BIOS boot logo reads VGHK-TEST instead of the
+  // big trademark logo.  The BIOS file itself is never modified; this
+  // only paints over the logo area of the presented frame while the
+  // BIOS (not a game) is running.
+  int logoRed = 0;
+  if (Doctor::haveBIOS && !Doctor::gameMode && Doctor::loaded) {
+    for (int y = 80; y < 140; y++)
+      for (int x = 32; x < 224; x++) {
+        uint8_t* d = &rgba[(y * 256 + x) * 4];
+        if (d[0] > 150 && d[1] < 110 && d[2] < 90) logoRed++;
+      }
+  }
+  if (logoRed > 4000) {
+    static const char* glyphs[][7] = {
+      {"10001","10001","10001","10001","10001","01010","00100"}, // V
+      {"01110","10001","10000","10111","10001","10001","01110"}, // G
+      {"10001","10001","10001","11111","10001","10001","10001"}, // H
+      {"10001","10010","10100","11000","10100","10010","10001"}, // K
+      {"00000","00000","00000","11111","00000","00000","00000"}, // -
+      {"11111","00100","00100","00100","00100","00100","00100"}, // T
+      {"11111","10000","10000","11110","10000","10000","11111"}, // E
+      {"01111","10000","10000","01110","00001","00001","11110"}, // S
+    };
+    static const int text[] = {0,1,2,3,4,5,6,7,5}; // VGHK-TEST
+    const int scale = 3, gw = 5 * scale, gh = 7 * scale, gap = 2 * scale;
+    const int tw = 9 * gw + 8 * gap;
+    const int x0 = (256 - tw) / 2, y0 = 96;
+    // Clear the logo text area to the logo's red first.
+    for (int y = y0 - 6; y < y0 + gh + 6; y++)
+      for (int x = 24; x < 232; x++) {
+        uint8_t* d = &rgba[(y * 256 + x) * 4];
+        d[0] = 216; d[1] = 64; d[2] = 32; d[3] = 255;
+      }
+    for (int i = 0; i < 9; i++)
+      for (int gy = 0; gy < 7; gy++)
+        for (int gx = 0; gx < 5; gx++)
+          if (glyphs[text[i]][gy][gx] == '1')
+            for (int dy = 0; dy < scale; dy++)
+              for (int dx = 0; dx < scale; dx++) {
+                int x = x0 + i * (gw + gap) + gx * scale + dx;
+                int y = y0 + gy * scale + dy;
+                uint8_t* d = &rgba[(y * 256 + x) * 4];
+                d[0] = 255; d[1] = 240; d[2] = 200; d[3] = 255;
+              }
+  }
 }
 
 extern "C" {
@@ -1265,6 +1371,15 @@ int gd_set_bios(const uint8_t* data, int len) {
   initMachine();
   if (len < 8192) { Doctor::error = "BIOS 太細（要 8KB）"; return 0; }
   memcpy(Doctor::bios, data + (len - 8192), 8192);
+  {
+    uint32_t crc = 0xFFFFFFFFu;
+    for (int i = 0; i < 8192; i++) {
+      crc ^= Doctor::bios[i];
+      for (int k = 0; k < 8; k++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1)));
+    }
+    crc ^= 0xFFFFFFFFu;
+    Doctor::biosIsFDS = (crc == 0x5E607DCFu || crc == 0x4DF24A6Cu || crc == 0x1C7AE5D5u);
+  }
   Doctor::haveBIOS = true;
   Doctor::status = "BIOS 已載入（8KB）";
   return 1;
@@ -1278,12 +1393,15 @@ int gd_bios_boot() {
   memset(Doctor::chrram, 0, sizeof(Doctor::chrram));
   memset(Doctor::wram, 0, sizeof(Doctor::wram));
   memset(Doctor::cache, 0, sizeof(Doctor::cache));
-  Doctor::modeGD = 4; Doctor::mirroring = 0; Doctor::protectPRG = false;
+  Doctor::modeGD = 4; Doctor::mirroring = 3; Doctor::protectPRG = false;
   Doctor::lockCHR = false; Doctor::latchGD = 0; Doctor::chrGD = 0;
   Doctor::prgModeMC = Doctor::prgModeTGD = Doctor::chrModeTGD = false;
   Doctor::mapARAM = false; Doctor::bankWRAM = 3; Doctor::val43FF = 0; Doctor::prgLoad = 0;
   for (int i = 0; i < 8; i++) Doctor::chrTGD[i] = (uint8_t)i;
   Doctor::gameMode = false;
+  Doctor::takeoverPending = false;
+  Doctor::awaitingSide = false;
+  Doctor::takeoverSides.clear();
   Doctor::loaded = true;
   Doctor::status = "BIOS 模式";
   resetMachine(true);
@@ -1299,11 +1417,22 @@ int gd_insert_disk(const uint8_t* data, int len) {
   initMachine();
   if (len <= 0) { Doctor::error = "空檔案"; return 0; }
   std::vector<uint8_t> side(data, data + len);
-  // Raw FDS side (already has gaps) or fwNES container handled by caller split.
-  if (len == 65500) { FDSDrive::insert(side); Doctor::status = "已入碟（raw FDS side）"; return 1; }
+  if (Doctor::awaitingSide) {
+    Doctor::takeoverSides.push_back(side);
+    if ((int)Doctor::takeoverSides.size() > Doctor::insertedFinal) {
+      Doctor::awaitingSide = false;
+      return loadSides(Doctor::takeoverSides) ? 1 : 0;
+    }
+    Doctor::status = "請入下一面磁碟";
+    return 1;
+  }
+  // Raw FDS side image (65500 bytes, blocks without gaps/CRC): parse the
+  // blocks below like a Doctor side, just without the 2-byte trailers.
+  bool rawSide = (len == 65500);
   size_t off = 0;
   if (len >= 3 && side[0]==0 && side[1]==0 && side[2]>=0x80) off = 3;
   else if (len >= 3) { size_t l = side[0]|(side[1]<<8)|(side[2]<<16); if (l + 3 == (size_t)len) off = 3; }
+  if (rawSide) off = 0;
   if (off + 58 > side.size() || side[off] != 1) { Doctor::error = "唔係認得嘅磁碟格式"; return 0; }
   // Pre-scan Doctor header for pure-format sizes.
   int pFlag = -1, pMode = -1;
@@ -1318,7 +1447,28 @@ int gd_insert_disk(const uint8_t* data, int len) {
       o += dl + 2;
     }
   }
-  std::vector<uint8_t> stream(500, 0);
+  Doctor::insertedSide = side;
+  Doctor::insertedDoctor = (pFlag >= 0);
+  Doctor::insertedFinal = 0;
+  if (pFlag >= 0) {
+    // Doctor header data: flag, mode, catalogue[5], final (sides-1).
+    size_t o = off + 58 + 4;
+    int declared = (off==3 && side[2]>=0x80) ? (side[2]&0x7F) : 99;
+    for (int c=0;c<declared && o+18<=side.size() && side[o]==3;c++){
+      uint16_t addr = side[o+11]|(side[o+12]<<8); uint16_t sz = side[o+13]|(side[o+14]<<8);
+      o += 18; if (o>=side.size()||side[o]!=4) break; o++;
+      if (addr==0x4FFF && sz==8 && o+8<=side.size()) Doctor::insertedFinal = side[o+7];
+      size_t dl = sz;
+      if (pFlag&0x80) { if (addr==0x4FFF&&sz==8) dl=8; else if (side[o-18+15]==0) dl=0x8000; }
+      o += dl + (rawSide ? 0 : 2);
+    }
+  }
+  // Initial gap: BIOS WaitForRdy + Delay(267ms) + CheckBlkType Delay(5ms)
+  // advance the head ~3260 byte-times before it starts looking for the
+  // $80 start mark, so the first gap must be longer than that (typical
+  // real disks: ~28300 bits = ~3538 bytes).  A short gap makes the BIOS
+  // land inside block 1 and report ERR.22 (block type 1 expected).
+  std::vector<uint8_t> stream(3600, 0);
   int filesLeft = -1; uint16_t hdrSize = 0; uint8_t hdrType = 0; uint16_t hdrAddr = 0;
   while (off < side.size()) {
     uint8_t type = side[off];
@@ -1335,21 +1485,23 @@ int gd_insert_disk(const uint8_t* data, int len) {
       }
       if (filesLeft > 0) filesLeft--;
     } else break;
-    if (off + blen + 2 > side.size()) break;
+    size_t trailer = rawSide ? 0 : 2;
+    if (off + blen + trailer > side.size()) break;
     stream.push_back(0x80);
     stream.insert(stream.end(), side.begin()+off, side.begin()+off+blen);
     uint16_t crc = fdsCRC(&side[off], blen);
     stream.push_back(crc & 0xFF); stream.push_back(crc >> 8);
     stream.insert(stream.end(), 125, 0);
-    off += blen + 2;
+    off += blen + trailer;
     if (type == 4 && filesLeft == 0 && (off>=side.size() || side[off] < 1 || side[off] > 5)) break;
   }
-  if (stream.size() <= 500) { Doctor::error = "磁碟解析失敗"; return 0; }
+  if (stream.size() <= 3600) { Doctor::error = "磁碟解析失敗"; return 0; }
+  if (stream.size() < 75500) stream.resize(75500, 0);
   FDSDrive::insert(stream);
   Doctor::status = "已入碟";
   return 1;
 }
-void gd_eject_disk() { FDSDrive::eject(); Doctor::status = "已蚊碟"; }
+void gd_eject_disk() { FDSDrive::eject(); Doctor::awaitingSide = false; Doctor::takeoverSides.clear(); Doctor::status = "已蚊碟"; }
 int gd_disk_inserted() { return FDSDrive::inserted ? 1 : 0; }
 
 void gd_reset() { if (Doctor::loaded) { if (Doctor::haveBIOS && !Doctor::gameMode) { gd_bios_boot(); } else resetMachine(false); } }
@@ -1360,9 +1512,24 @@ const char* gd_error() { return Doctor::error.c_str(); }
 void gd_set_buttons(int port, int buttons) { Controllers::SetButtons(port, (unsigned char)buttons); }
 int gd_run_frame() {
   if (!Doctor::loaded) return 0;
+  if (Doctor::takeoverPending) {
+    Doctor::takeoverPending = false;
+    Doctor::takeoverSides.clear();
+    Doctor::takeoverSides.push_back(Doctor::insertedSide);
+    if (Doctor::insertedFinal > 0) {
+      Doctor::awaitingSide = true;
+      FDSDrive::eject();
+      Doctor::status = "請入下一面磁碟";
+      convertFrame();
+      return 0;
+    }
+    loadSides(Doctor::takeoverSides);
+  }
+  if (Doctor::awaitingSide) { convertFrame(); return 0; }
   uint32_t start = GFX::frameCount;
   uint64_t startCycle = CPU::CPU[0]->CycleCount;
-  while (GFX::frameCount == start && CPU::CPU[0]->CycleCount - startCycle < 60000)
+  while (GFX::frameCount == start && CPU::CPU[0]->CycleCount - startCycle < 60000 &&
+         !Doctor::takeoverPending)
     CPU::CPU[0]->ExecOp();
   convertFrame();
   return (int)(GFX::frameCount - start);

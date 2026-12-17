@@ -3,31 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>博士模擬器 · emu v0.2</title>
+<title>博士模擬器 · emu v1.0</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:14px}
 h1{font-size:20px;margin:0 0 6px}.sub{color:#aaa;font-size:13px;line-height:1.6;margin:0 0 12px}
+.layout{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
 canvas{width:min(100%,640px);aspect-ratio:256/240;background:#000;image-rendering:pixelated;display:block;border:1px solid #333}
+.side{min-width:220px;flex:1;max-width:340px}
+.side label{display:block;font-size:13px;color:#aaa;margin-bottom:6px}
+#remark{width:100%;background:#000;color:#eee;border:1px solid #444;border-radius:8px;padding:9px;font-size:14px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
 button,label.btn{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:9px 13px;font-size:14px;cursor:pointer}
 button:disabled{opacity:.4}button.primary{background:#ffd60a;color:#111;border-color:#ffd60a;font-weight:700}
 select{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:9px;max-width:100%}
 #log{background:#000;border:1px solid #333;border-radius:8px;padding:10px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto}
 .pad{display:flex;gap:8px;flex-wrap:wrap}.pad button{padding:12px 14px;touch-action:none;user-select:none}
-input[type=file]{display:none}
+input[type=file]{display:none}.hidden{display:none!important}
 </style>
 </head>
 <body>
-<h1>博士模擬器 <small>emu v0.2</small></h1>
-<p class="sub">簡陋版。BIOS 唔包：將你自己嘅 BIOS 檔（8KB，例如 VTGD6.BIN）放喺呢頁同一個路徑，開頁會自動讀；或者撳「揀 BIOS」手動入。可以跑 .nes（mapper 0/2/3/66/70/152/87/180），亦可以手動入碟／蚊碟／換碟行真 BIOS。全部本地運行，唔上傳。</p>
-<canvas id="screen" width="256" height="240"></canvas>
+<h1>博士模擬器 <small>emu v1.0</small></h1>
+<p class="sub">可以跑 .nes（大部分 mapper，唔再限制）、博士磁碟面，同 FDS 磁碟。全部本地運行，唔上傳，唔儲存任何檔案。</p>
+<div class="layout">
+  <canvas id="screen" width="256" height="240"></canvas>
+  <div class="side">
+    <label for="remark">備註</label>
+    <input id="remark" type="text" autocomplete="off" placeholder="">
+    <div class="bar">
+      <button id="dumpBtn" disabled>下載 RAM dump</button>
+    </div>
+    <p class="sub">Dump 係 zip（manifest + 各區 RAM bin），同 gdconv 一樣格式，可以直接寄返嚟分析。</p>
+  </div>
+</div>
 <div class="bar">
-  <label class="btn">揀 BIOS<input type="file" id="biosFile"></label>
-  <button id="biosBoot" class="primary" disabled>用 BIOS 開機</button>
   <label class="btn">揀 .nes<input type="file" id="nesFile" accept=".nes"></label>
   <button id="pauseBtn" disabled>暫停</button>
   <button id="resetBtn" disabled>Reset</button>
-  <button id="muteBtn">靜音：開</button>
+  <button id="muteBtn">靜音：關</button>
 </div>
 <div class="bar">
   <label class="btn">揀磁碟檔（可多個）<input type="file" id="diskFiles" multiple></label>
@@ -38,7 +50,11 @@ input[type=file]{display:none}
   <button id="ejectBtn" disabled>蚊碟</button>
   <button id="prevBtn" disabled>◀ 換上一面</button>
   <button id="nextBtn" disabled>換下一面 ▶</button>
-  <button id="hleBtn" disabled>唔用 BIOS 直接載入全部碟面</button>
+  <button id="hleBtn" disabled>直接載入全部碟面</button>
+</div>
+<div class="bar">
+  <label class="btn">揀 BIOS 檔<input type="file" id="biosFile"></label>
+  <button id="biosBoot" class="primary hidden">用 BIOS 開機</button>
 </div>
 <div class="bar pad" id="pad">
   <button data-btn="16">↑</button><button data-btn="32">↓</button>
@@ -46,26 +62,51 @@ input[type=file]{display:none}
   <button data-btn="2">B</button><button data-btn="1">A</button>
   <button data-btn="4">Select</button><button data-btn="8">Start</button>
 </div>
-<p class="sub">鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select。換碟流程：揀好碟面 → 入碟 →（未開機就撳用 BIOS 開機）；遊戲叫換碟嗰陣撳「換下一面」，或者先蚊碟再入另一面。</p>
+<p class="sub">鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select。換碟流程：揀好碟面 → 入碟；遊戲叫換碟嗰陣撳「換下一面」，或者先蚊碟再入另一面。</p>
 <div id="log">載入緊 core…</div>
-<p class="sub">VintageGadgetHK · core 改編自 NintendulatorNRS（Quietust／NewRisingSun），GPL v2，源碼見 <a href="source/gd_emu.cpp" style="color:#8ab4ff">source/</a> 同 ../gdconv/tester-source/。本站唔提供 BIOS、ROM 或磁碟檔案。</p>
+<p class="sub">VintageGadgetHK · 博士／磁碟 core 改編自 NintendulatorNRS（Quietust／NewRisingSun），GPL v2，源碼見 <a href="source/gd_emu.cpp" style="color:#8ab4ff">source/</a> 同 ../gdconv/tester-source/。.nes 用 jsnes（Ben Firshman 等，Apache-2.0，見 LICENSE-jsnes）加 extra-mappers.js 補返其他 mapper；擴充音效（VRC6／VRC7／N163 等）未有聲。本站唔提供 BIOS、ROM 或磁碟檔案。</p>
 <script src="emu-core.js"></script>
+<script src="jsnes.min.js"></script>
+<script src="extra-mappers.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const logEl=$('log');let logLines=[];
 function log(m){logLines.push(m);if(logLines.length>30)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=1e9;}
-let M=null,running=false,paused=false,muted=true,buttons=0,sides=[],insertedIdx=-1,audioCtx=null,audioNext=0,audioHP=null,audioGain=null,dcPrev=0,dcOut=0;
+let M=null,running=false,paused=false,muted=false,buttons=0,sides=[],insertedIdx=-1;
+let audioCtx=null,audioNext=0,audioHP=null,audioGain=null,dcPrev=0,dcOut=0;
+let mode='none'; // 'doctor' (WASM core) or 'nes' (jsnes)
+let nes=null,nesFrame=null,nesAudio=[],nesName='',biosReady=false,testMode1=false,frameNo=0;
 function put(bytes){const p=M._malloc(bytes.length);M.HEAPU8.set(bytes,p);return p;}
 function callBytes(fn,bytes){const p=put(bytes);const r=M[fn](p,bytes.length);M._free(p);return r;}
 function status(){return M.UTF8ToString(M._gd_status());}
 function error(){return M.UTF8ToString(M._gd_error());}
 function refreshBtns(){
   const hasSides=sides.length>0;
-  $('biosBoot').disabled=!M||!M._gd_have_bios();
+  $('biosBoot').classList.toggle('hidden',!biosReady);
   $('insertBtn').disabled=!hasSides;$('hleBtn').disabled=!hasSides;
   $('ejectBtn').disabled=insertedIdx<0;
   $('prevBtn').disabled=!hasSides;$('nextBtn').disabled=!hasSides;
   $('pauseBtn').disabled=!running;$('resetBtn').disabled=!running;
+  $('dumpBtn').disabled=!running;
+}
+function biosLooksCorrect(buf){
+  if(buf.length<8192)return false;
+  const b=buf.subarray(buf.length-8192);
+  const vec=o=>b[o]|(b[o+1]<<8);
+  const nmi=vec(0x1ffa),rst=vec(0x1ffc),irq=vec(0x1ffe);
+  const ok=v=>v>=0xe000&&v<=0xffff;
+  if(!ok(rst)||!ok(nmi)||!ok(irq))return false;
+  let nz=0;for(let i=0;i<8192;i++)if(b[i])nz++;
+  return nz>2000;
+}
+function setBIOS(buf,sourceLabel){
+  if(!biosLooksCorrect(buf)){log('呢個唔係啱嘅 BIOS 檔（要 8KB）。');return false;}
+  if(!callBytes('_gd_set_bios',buf)){log('BIOS 載入失敗：'+error());return false;}
+  biosReady=true;
+  if(sourceLabel)log('BIOS 已載入：'+sourceLabel);
+  refreshBtns();
+  if(testMode1)bootBIOS();
+  return true;
 }
 async function trySamePathBIOS(){
   const names=['VTGD6.BIN','VTGD4.BIN','bios.bin','BIOS.bin','bios.rom','BIOS.ROM','DISKSYS.ROM','disksys.rom'];
@@ -74,55 +115,100 @@ async function trySamePathBIOS(){
       const r=await fetch(name,{cache:'no-store'});
       if(!r.ok)continue;
       const buf=new Uint8Array(await r.arrayBuffer());
-      if(buf.length<8192)continue;
-      if(callBytes('_gd_set_bios',buf)){log('同路徑搵到 BIOS：'+name+'（'+buf.length+' bytes），已載入。撳「用 BIOS 開機」。');refreshBtns();return;}
+      if(biosLooksCorrect(buf)&&setBIOS(buf,null))return;
     }catch(e){}
   }
-  log('同路徑未搵到 BIOS（試咗 VTGD6.BIN／bios.bin／DISKSYS.ROM 等）。放好 BIOS 檔喺呢頁旁邊再 refresh，或者手動揀 BIOS。');
 }
+function bootBIOS(){
+  if(!biosReady)return;
+  mode='doctor';
+  if(M._gd_bios_boot()){
+    log('BIOS 開機。'+(insertedIdx>=0?'碟已入：'+sides[insertedIdx].name:'未入碟，揀碟面撳入碟。'));
+    startLoop();
+  }else log('開機失敗：'+error());
+  refreshBtns();
+}
+function ensureAudio(){
+  if(audioCtx)return true;
+  try{
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
+    audioHP=audioCtx.createBiquadFilter();audioHP.type='highpass';audioHP.frequency.value=40;
+    audioGain=audioCtx.createGain();audioGain.gain.value=0.5;
+    audioHP.connect(audioGain);audioGain.connect(audioCtx.destination);
+    return true;
+  }catch(e){return false;}
+}
+function queueAudio(data,sampleRate){
+  if(muted||!data.length)return;
+  if(!ensureAudio())return;
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  const buf=audioCtx.createBuffer(1,data.length,sampleRate);
+  buf.copyToChannel(data,0);
+  const src=audioCtx.createBufferSource();src.buffer=buf;src.connect(audioHP);
+  const now=audioCtx.currentTime;
+  if(audioNext<now+0.02||audioNext>now+0.25)audioNext=now+0.05;
+  src.start(audioNext);audioNext+=data.length/sampleRate;
+}
+function playDoctorAudio(){
+  const len=M._gd_audio_length();if(!len)return;
+  if(muted){M._gd_audio_clear();audioNext=0;return;}
+  const raw=M.HEAPF32.subarray(M._gd_audio_data()/4,M._gd_audio_data()/4+len);
+  const data=new Float32Array(len);
+  // APU output is unipolar 0..1: DC-block it or every buffer edge clicks/pops.
+  for(let i=0;i<len;i++){const x=raw[i];dcOut=x-dcPrev+0.995*dcOut;dcPrev=x;data[i]=Math.max(-1,Math.min(1,dcOut));}
+  queueAudio(data,48000);
+  M._gd_audio_clear();
+}
+const nesBtnMap=[[1,0],[2,1],[4,2],[8,3],[16,4],[32,5],[64,6],[128,7]];
 function startLoop(){
   if(running)return;running=true;refreshBtns();
   const ctx=$('screen').getContext('2d');const img=ctx.createImageData(256,240);
   function frame(){
     requestAnimationFrame(frame);
-    if(paused||!M._gd_loaded())return;
-    M._gd_set_buttons(0,buttons);
-    M._gd_run_frame();
-    const fb=M._gd_framebuffer();
-    img.data.set(M.HEAPU8.subarray(fb,fb+256*240*4));
-    ctx.putImageData(img,0,0);
-    playAudio();
+    if(paused)return;
+    frameNo++;
+    try{
+      if(mode==='doctor'){
+        if(!M._gd_loaded())return;
+        M._gd_set_buttons(0,buttons);
+        M._gd_run_frame();
+        const fb=M._gd_framebuffer();
+        img.data.set(M.HEAPU8.subarray(fb,fb+256*240*4));
+        ctx.putImageData(img,0,0);
+        playDoctorAudio();
+      }else if(mode==='nes'&&nes){
+        for(const [bit,btn] of nesBtnMap){
+          if(buttons&bit)nes.buttonDown(1,btn);else nes.buttonUp(1,btn);
+        }
+        nes.frame();
+        if(nesFrame){
+          const d=img.data;
+          for(let i=0;i<256*240;i++){
+            const px=nesFrame[i];
+            d[i*4]=(px>>16)&0xff;d[i*4+1]=(px>>8)&0xff;d[i*4+2]=px&0xff;d[i*4+3]=0xff;
+          }
+          ctx.putImageData(img,0,0);
+        }
+        if(nesAudio.length){
+          queueAudio(new Float32Array(nesAudio),48000);
+          nesAudio=[];
+        }
+      }
+    }catch(e){
+      paused=true;$('pauseBtn').textContent='繼續';
+      log('運行出錯，已暫停：'+(e&&e.message?e.message:e));
+    }
   }
   requestAnimationFrame(frame);
 }
-function playAudio(){
-  const len=M._gd_audio_length();if(!len)return;
-  if(muted){M._gd_audio_clear();audioNext=0;return;}
-  try{
-    if(!audioCtx){
-      audioCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
-      audioHP=audioCtx.createBiquadFilter();audioHP.type='highpass';audioHP.frequency.value=40;
-      audioGain=audioCtx.createGain();audioGain.gain.value=0.5;
-      audioHP.connect(audioGain);audioGain.connect(audioCtx.destination);
-    }
-    if(audioCtx.state==='suspended')audioCtx.resume();
-    const raw=M.HEAPF32.subarray(M._gd_audio_data()/4,M._gd_audio_data()/4+len);
-    const data=new Float32Array(len);
-    // APU output is unipolar 0..1: DC-block it or every buffer edge clicks/pops.
-    for(let i=0;i<len;i++){const x=raw[i];dcOut=x-dcPrev+0.995*dcOut;dcPrev=x;data[i]=Math.max(-1,Math.min(1,dcOut));}
-    const buf=audioCtx.createBuffer(1,len,48000);buf.copyToChannel(data,0);
-    const src=audioCtx.createBufferSource();src.buffer=buf;src.connect(audioHP);
-    // Queue buffers back-to-back; starting each immediately overlaps/gaps = loud crackle.
-    const now=audioCtx.currentTime;
-    if(audioNext<now+0.02||audioNext>now+0.25)audioNext=now+0.05;
-    src.start(audioNext);audioNext+=len/48000;
-  }catch(e){}
-  M._gd_audio_clear();
-}
 function insertSide(i){
   if(i<0||i>=sides.length)return;
-  if(callBytes('_gd_insert_disk',sides[i].bytes)){insertedIdx=i;$('sideSel').value=String(i);log('已入碟：'+sides[i].name);}
-  else log('入碟失敗：'+error());
+  mode='doctor';
+  if(callBytes('_gd_insert_disk',sides[i].bytes)){
+    insertedIdx=i;$('sideSel').value=String(i);
+    log('已入碟：'+sides[i].name+'（'+status()+'）');
+    if(M._gd_loaded())startLoop();
+  }else log('入碟失敗：'+error());
   refreshBtns();
 }
 createGD().then(async m=>{
@@ -132,15 +218,34 @@ createGD().then(async m=>{
 $('biosFile').onchange=async e=>{
   const f=e.target.files[0];if(!f||!M)return;
   const buf=new Uint8Array(await f.arrayBuffer());
-  log(callBytes('_gd_set_bios',buf)?('BIOS 已載入：'+f.name+'（'+buf.length+' bytes）'):('BIOS 失敗：'+error()));
-  refreshBtns();
+  setBIOS(buf,f.name+'（'+buf.length+' bytes）');
 };
-$('biosBoot').onclick=()=>{if(M._gd_bios_boot()){log('BIOS 開機。'+(insertedIdx>=0?'碟已入：'+sides[insertedIdx].name:'未入碟，揀碟面撳入碟。'));startLoop();}else log('開機失敗：'+error());refreshBtns();};
+$('biosBoot').onclick=bootBIOS;
+$('remark').addEventListener('input',e=>{
+  const v=e.target.value.trim();
+  if(v==='TEST_MODE_1'&&!testMode1){
+    testMode1=true;
+    log('TEST_MODE_1');
+    if(biosReady)bootBIOS();
+    else trySamePathBIOS().then(()=>{if(biosReady)bootBIOS();else log('未有 BIOS，入唔到 TEST_MODE_1。');});
+  }
+});
 $('nesFile').onchange=async e=>{
-  const f=e.target.files[0];if(!f||!M)return;
+  const f=e.target.files[0];if(!f)return;
   const buf=new Uint8Array(await f.arrayBuffer());
-  if(callBytes('_gd_load_nes',buf)){log(status()+'：'+f.name);startLoop();}
-  else log('載入失敗：'+error());
+  nesFrame=null;nesAudio=[];
+  nes=new jsnes.NES({
+    onFrame:fr=>{nesFrame=fr;},
+    onAudioSample:(l,r)=>{nesAudio.push((l+r)/2);},
+  });
+  try{
+    const mapper=emuExtraMappers.loadNES(nes,buf);
+    mode='nes';nesName=f.name;paused=false;$('pauseBtn').textContent='暫停';
+    log('已載入 .nes：'+f.name+'（mapper '+mapper+'）');
+    startLoop();
+  }catch(err){
+    log('載入失敗：'+(err&&err.message?err.message:err));
+  }
   refreshBtns();
 };
 $('diskFiles').onchange=async e=>{
@@ -164,17 +269,112 @@ $('ejectBtn').onclick=()=>{M._gd_eject_disk();log('已蚊碟'+(insertedIdx>=0?'�
 $('nextBtn').onclick=()=>insertSide(Math.min(sides.length-1,(insertedIdx<0?parseInt($('sideSel').value,10):insertedIdx)+1));
 $('prevBtn').onclick=()=>insertSide(Math.max(0,(insertedIdx<0?parseInt($('sideSel').value,10):insertedIdx)-1));
 $('hleBtn').onclick=()=>{
+  mode='doctor';
   M._gd_clear_sides();
   for(const s of sides){const p=put(s.bytes);M._gd_add_side(p,s.bytes.length);M._free(p);}
-  if(M._gd_load_sides()){log(status()+'（直接載入，冇用 BIOS）');startLoop();}
+  if(M._gd_load_sides()){log(status()+'（直接載入）');startLoop();}
   else log('載入失敗：'+error());
   refreshBtns();
 };
 $('pauseBtn').onclick=()=>{paused=!paused;$('pauseBtn').textContent=paused?'繼續':'暫停';};
-$('resetBtn').onclick=()=>{M._gd_reset();log('Reset。');};
-$('muteBtn').onclick=()=>{muted=!muted;$('muteBtn').textContent='靜音：'+(muted?'開':'關');audioNext=0;if(!muted&&audioCtx)audioCtx.resume();};
+$('resetBtn').onclick=()=>{
+  if(mode==='nes'&&nes){nes.reset();log('Reset。');}
+  else{M._gd_reset();log('Reset。');}
+};
+$('muteBtn').onclick=()=>{
+  muted=!muted;$('muteBtn').textContent='靜音：'+(muted?'開':'關');
+  audioNext=0;if(!muted&&audioCtx)audioCtx.resume();
+};
+// --- RAM dump zip (store-only zip, gdconv-style manifest + bins) ---
+function crc32(bytes){
+  let crc=0xffffffff;
+  for(let i=0;i<bytes.length;i++){
+    crc^=bytes[i];
+    for(let k=0;k<8;k++)crc=(crc>>>1)^(0xedb88320&-(crc&1));
+  }
+  return (crc^0xffffffff)>>>0;
+}
+function makeZip(files){
+  const enc=new TextEncoder();let offset=0;const chunks=[],central=[];
+  for(const f of files){
+    const name=enc.encode(f.name),crc=crc32(f.data);
+    const local=new DataView(new ArrayBuffer(30));
+    local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);
+    local.setUint32(14,crc,true);
+    local.setUint32(18,f.data.length,true);local.setUint32(22,f.data.length,true);
+    local.setUint16(26,name.length,true);
+    chunks.push(new Uint8Array(local.buffer),name,f.data);
+    const cen=new DataView(new ArrayBuffer(46));
+    cen.setUint32(0,0x02014b50,true);cen.setUint16(4,20,true);cen.setUint16(6,20,true);
+    cen.setUint32(16,crc,true);
+    cen.setUint32(20,f.data.length,true);cen.setUint32(24,f.data.length,true);
+    cen.setUint16(28,name.length,true);cen.setUint32(42,offset,true);
+    central.push(new Uint8Array(cen.buffer),name);
+    offset+=30+name.length+f.data.length;
+  }
+  let cenSize=0;for(const c of central)cenSize+=c.length;
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);
+  end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);
+  end.setUint32(12,cenSize,true);end.setUint32(16,offset,true);
+  return new Blob([...chunks,...central,new Uint8Array(end.buffer)],{type:'application/zip'});
+}
+function download(blob,name){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+$('dumpBtn').onclick=()=>{
+  const enc=new TextEncoder();const files=[];let manifest='';
+  if(mode==='nes'&&nes){
+    const mem=nes.cpu.mem;
+    const regions=[
+      ['cpu-ram-0000-07ff.bin',mem.slice(0x0000,0x0800)],
+      ['sram-6000-7fff.bin',mem.slice(0x6000,0x8000)],
+      ['prg-8000-ffff.bin',mem.slice(0x8000,0x10000)],
+      ['ppu-vram-0000-3fff.bin',nes.ppu.vramMem.slice(0,0x4000)],
+    ];
+    manifest='emu v1.0 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
+    for(const [name,data] of regions){
+      const bytes=Uint8Array.from(data);
+      files.push({name,data:bytes});
+      manifest+=name+' '+bytes.length+' bytes crc32='+
+        crc32(bytes).toString(16).padStart(8,'0')+'\n';
+    }
+  }else if(mode==='doctor'&&M){
+    const len=M._gd_dump_build();
+    if(!len){log('Dump 失敗。');return;}
+    const ptr=M._gd_dump_data();
+    const text=M.HEAPU8.slice(ptr,ptr+len);
+    // Core dump is a text container with == name N bytes == sections;
+    // split it into manifest + raw bins like gdconv.
+    const s=new TextDecoder('latin1').decode(text);
+    manifest='emu v1.0 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
+      '\npc='+M._gd_pc().toString(16).padStart(4,'0')+'\n';
+    let pos=0;
+    while(true){
+      const m=/\n== (.+?) (\d+) bytes ==\n/.exec(s.slice(pos));
+      if(!m)break;
+      if(pos===0)manifest+=s.slice(0,m.index)+'\n';
+      const name=m[1].trim().replace(/[^\w.-]+/g,'_')+'.bin';
+      const n=parseInt(m[2],10);
+      const start=pos+m.index+m[0].length;
+      const bytes=text.slice(start,start+n);
+      files.push({name,data:bytes});
+      manifest+=name+' '+bytes.length+' bytes crc32='+
+        crc32(bytes).toString(16).padStart(8,'0')+'\n';
+      pos=start+n;
+    }
+  }else{log('未有運行緊嘅嘢，dump 唔到。');return;}
+  files.unshift({name:'manifest.txt',data:enc.encode(manifest)});
+  download(makeZip(files),'emu-memdump.zip');
+  log('RAM dump 已下載（emu-memdump.zip）。');
+};
 const keyMap={ArrowUp:16,ArrowDown:32,ArrowLeft:64,ArrowRight:128,KeyW:16,KeyS:32,KeyA:64,KeyD:128,KeyX:1,KeyZ:2,Enter:8,ShiftLeft:4,ShiftRight:4};
-addEventListener('keydown',e=>{const b=keyMap[e.code];if(b){buttons|=b;e.preventDefault();}});
+addEventListener('keydown',e=>{
+  if(e.target&&e.target.id==='remark')return;
+  const b=keyMap[e.code];if(b){buttons|=b;e.preventDefault();}
+});
 addEventListener('keyup',e=>{const b=keyMap[e.code];if(b){buttons&=~b;e.preventDefault();}});
 document.querySelectorAll('#pad button').forEach(btn=>{
   const b=parseInt(btn.dataset.btn,10);
