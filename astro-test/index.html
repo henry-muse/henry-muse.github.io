@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astro Fang CHR Timing Test</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:16px}
+canvas{width:min(96vw,768px);aspect-ratio:256/240;image-rendering:pixelated;background:#000;display:block}
+label{display:block;margin:12px 0 4px}input[type=range]{width:min(96vw,560px)}
+button{margin:4px;padding:8px 12px;font-size:16px}select{font-size:16px;padding:6px}
+#log{white-space:pre-wrap;background:#222;padding:10px;max-width:820px}
+.val{color:#8ef;font-weight:bold}
+</style></head><body>
+<h1>Astro Fang CHR Timing Test v0.1</h1>
+<p>揀 Astro Fang .nes，拉 slider 即刻重新轉換＋preview。鍵盤：方向/WASD、X/Z、Enter、Shift。</p>
+<input type="file" id="rom" accept=".nes">
+<div>
+<button data-preset="v314">v3.14（現行）</button>
+<button data-preset="v313">v3.13（cache）</button>
+<button data-preset="early">IRQ 再早 -342</button>
+<button data-preset="late">IRQ 遲啲 -114</button>
+<button data-preset="zero">IRQ 唔提早 0</button>
+<button data-preset="nop4">CHR +4 NOP</button>
+<button data-preset="nop8">CHR +8 NOP</button>
+</div>
+<label>IRQ 提早 arm offset（cycles，負數=早啲）：<span class="val" id="irqVal"></span></label>
+<input type="range" id="irq" min="-684" max="228" step="4" value="-228">
+<label>CHR pair write 後加 NOP 延遲（每個 2 cycles）：<span class="val" id="nopVal"></span></label>
+<input type="range" id="nop" min="0" max="16" step="1" value="0">
+<label>CHR pair 寫法：
+<select id="chrMode"><option value="direct">Direct 固定時間（v3.14）</option>
+<option value="cache">Cache-skip（v3.13）</option></select></label>
+<label>Mirroring 寫法：
+<select id="mirrMode"><option value="cache">Cache-skip（現行）</option>
+<option value="direct">Direct 固定時間</option></select></label>
+<div>
+<button id="go">轉換＋Preview</button>
+<button id="dl" disabled>下載碟面 zip</button>
+<button id="pause">暫停</button>
+<button id="reset">Reset</button>
+<button id="copy">複製設定</button>
+</div>
+<canvas id="screen" width="256" height="240"></canvas>
+<pre id="log">未揀 ROM。</pre>
+<p>測試核心同 gdconv 共用（GPL v2，源碼見 ../gdconv/tester-source/）。VintageGadgetHK</p>
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var romBytes=null,romName="",lastSides=null,core=null,corePromise=null;
+var running=false,paused=false,buttons=0,lastT=0,acc=0,timer=null;
+var ctx=$("screen").getContext("2d"),img=ctx.createImageData(256,240);
+function settings(){return{irq:+$("irq").value,nop:+$("nop").value,
+  chr:$("chrMode").value,mirr:$("mirrMode").value};}
+function show(){var s=settings();$("irqVal").textContent=s.irq;
+  $("nopVal").textContent=s.nop+" NOP ("+(s.nop*2)+" cycles)";}
+function log(m){$("log").textContent=m;}
+var coreCode=null;
+function loadConverter(){
+  if(coreCode)return Promise.resolve(coreCode);
+  return fetch("../gdconv/index.html").then(function(r){
+    if(!r.ok)throw new Error("gdconv fetch "+r.status);return r.text();
+  }).then(function(html){
+    var a=html.indexOf("<script>"),b=html.indexOf("/*CORE-END*/");
+    if(a<0||b<0)throw new Error("core not found");
+    coreCode=html.slice(a+8,b);
+    return coreCode;
+  });
+}
+function patched(code,s){
+  window.__ASTRO=s;
+  var out=code
+   .split("(p.clone ? -228 : 0)").join("(p.clone ? window.__ASTRO.irq : 0)")
+   .split("(clonePlan ? -228 : 0)").join("(clonePlan ? window.__ASTRO.irq : 0)");
+  var direct='if (s.cls !== "mirroring")\n          return [0x29, pairMask]';
+  var directNew='if (s.cls !== "mirroring" && window.__ASTRO.chr === "direct")\n          return [0x29, pairMask]';
+  if(out.indexOf(direct)<0)throw new Error("CHR patch point missing");
+  out=out.replace(direct,directNew);
+  var tail='[0x8D, 0x00 + slot, 0x44, 0x09, 0x01,\n                     0x8D, 0x01 + slot, 0x44]);';
+  if(out.indexOf(tail)<0)throw new Error("CHR tail missing");
+  out=out.replace(tail,
+    '[0x8D, 0x00 + slot, 0x44, 0x09, 0x01,\n'+
+    '                     0x8D, 0x01 + slot, 0x44])'+
+    '.concat(new Array(window.__ASTRO.nop).fill(0xEA));');
+  var mirr='return [0xCD, cache & 0xFF, cache >> 8, 0xF0, miss.length]\n          .concat(miss);';
+  if(out.indexOf(mirr)<0)throw new Error("mirr patch point missing");
+  out=out.replace(mirr,
+    'return window.__ASTRO.mirr === "direct" ? miss.concat(new Array(window.__ASTRO.nop).fill(0xEA)) : '+
+    '[0xCD, cache & 0xFF, cache >> 8, 0xF0, miss.length].concat(miss);');
+  return out;
+}
+function ensureCore(){
+  if(core)return Promise.resolve(core);
+  if(corePromise)return corePromise;
+  corePromise=new Promise(function(resolve,reject){
+    var sc=document.createElement("script");
+    sc.src="../gdconv/tester-core.js";
+    sc.onload=function(){createGD().then(function(m){
+      core=m;m._gd_init();requestAnimationFrame(loop);resolve(m);
+    },reject);};
+    sc.onerror=reject;document.body.appendChild(sc);
+  });
+  return corePromise;
+}
+function convertPreview(){
+  show();
+  if(!romBytes){log("先揀 .nes。");return;}
+  var s=settings();
+  log("轉換中… "+JSON.stringify(s));
+  Promise.all([loadConverter(),ensureCore()]).then(function(r){
+    (0,eval)(patched(r[0],s));
+    var rom=GD.parseRom(romBytes);
+    var cands=GD.planCandidates(rom);
+    if(!cands.length)throw new Error("冇 candidate，mapper "+rom.mapper);
+    var out=GD.convert(rom,cands[0],{});
+    lastSides=out.sides.map(function(sd,i){return{
+      name:romName.replace(/\.[^.]+$/,"")+"."+(sd.letter||String.fromCharCode(65+i)),
+      bytes:sd.bytes};});
+    var m=core;m._gd_clear_sides();
+    lastSides.forEach(function(sd){
+      var p=m._malloc(sd.bytes.length);
+      m.HEAPU8.set(sd.bytes,p);m._gd_add_side(p,sd.bytes.length);m._free(p);
+    });
+    var ok=m._gd_load_sides();
+    running=!!ok;paused=false;$("dl").disabled=!ok;
+    log((ok?"Preview 行緊。":"載入失敗："+m.UTF8ToString(m._gd_error()))+
+      "\n設定 "+JSON.stringify(s)+"\n碟面 "+lastSides.length+
+      "，mapper "+rom.mapper+"，PRG "+rom.prgKB+"KB CHR "+rom.chrKB+"KB");
+  }).catch(function(e){running=false;log("錯誤："+(e&&e.message||e&&e.code||e));});
+}
+function loop(now){
+  requestAnimationFrame(loop);
+  if(!core||!running||paused){lastT=now;return;}
+  if(!lastT)lastT=now;
+  acc+=Math.min(now-lastT,100);lastT=now;
+  var frameMs=1000/60.0988,n=0;
+  while(acc>=frameMs&&n<4){core._gd_set_buttons(0,buttons);
+    core._gd_run_frame();acc-=frameMs;n++;}
+  if(n===4)acc=0;
+  if(n){var fb=core._gd_framebuffer();
+    img.data.set(core.HEAPU8.subarray(fb,fb+256*240*4));
+    ctx.putImageData(img,0,0);}
+}
+$("rom").addEventListener("change",function(){
+  var f=$("rom").files[0];if(!f)return;
+  romName=f.name;
+  f.arrayBuffer().then(function(b){romBytes=new Uint8Array(b);convertPreview();});
+});
+function queue(){show();clearTimeout(timer);timer=setTimeout(convertPreview,350);}
+["irq","nop","chrMode","mirrMode"].forEach(function(id){
+  $(id).addEventListener("input",queue);$(id).addEventListener("change",queue);});
+var presets={
+ v314:{irq:-228,nop:0,chr:"direct",mirr:"cache"},
+ v313:{irq:-456,nop:0,chr:"cache",mirr:"cache"},
+ early:{irq:-342,nop:0,chr:"direct",mirr:"cache"},
+ late:{irq:-114,nop:0,chr:"direct",mirr:"cache"},
+ zero:{irq:0,nop:0,chr:"direct",mirr:"cache"},
+ nop4:{irq:-228,nop:4,chr:"direct",mirr:"cache"},
+ nop8:{irq:-228,nop:8,chr:"direct",mirr:"cache"}};
+document.querySelectorAll("[data-preset]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    var p=presets[btn.getAttribute("data-preset")];
+    $("irq").value=p.irq;$("nop").value=p.nop;
+    $("chrMode").value=p.chr;$("mirrMode").value=p.mirr;queue();});});
+$("go").addEventListener("click",convertPreview);
+$("pause").addEventListener("click",function(){paused=!paused;
+  $("pause").textContent=paused?"繼續":"暫停";});
+$("reset").addEventListener("click",function(){if(core)core._gd_reset();});
+$("copy").addEventListener("click",function(){
+  var t="Astro timing "+JSON.stringify(settings());
+  if(navigator.clipboard)navigator.clipboard.writeText(t);
+  log(t);});
+$("dl").addEventListener("click",function(){
+  if(!lastSides)return;
+  var s=settings();
+  var entries=lastSides.map(function(sd){return{name:sd.name,bytes:sd.bytes};});
+  entries.push({name:"astro-timing.txt",bytes:new TextEncoder().encode(
+    JSON.stringify(s,null,2)+"\n")});
+  var blob=new Blob([GD.zipStore(entries)],{type:"application/zip"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="astro-test-irq"+s.irq+"-nop"+s.nop+"-"+s.chr+".zip";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);});
+var keyMap={ArrowUp:16,KeyW:16,ArrowDown:32,KeyS:32,ArrowLeft:64,KeyA:64,
+ ArrowRight:128,KeyD:128,KeyX:1,KeyK:1,KeyZ:2,KeyJ:2,Enter:8,
+ ShiftLeft:4,ShiftRight:4};
+document.addEventListener("keydown",function(e){
+  var tag=document.activeElement&&document.activeElement.tagName;
+  if(tag==="INPUT"||tag==="SELECT")return;
+  var b=keyMap[e.code];if(b){buttons|=b;e.preventDefault();}});
+document.addEventListener("keyup",function(e){
+  var b=keyMap[e.code];if(b)buttons&=~b;});
+show();
+</script></body></html>
