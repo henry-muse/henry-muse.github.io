@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>博士模擬器 · emu v0.1</title>
+<title>博士模擬器 · emu v0.2</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:14px}
 h1{font-size:20px;margin:0 0 6px}.sub{color:#aaa;font-size:13px;line-height:1.6;margin:0 0 12px}
@@ -18,7 +18,7 @@ input[type=file]{display:none}
 </style>
 </head>
 <body>
-<h1>博士模擬器 <small>emu v0.1</small></h1>
+<h1>博士模擬器 <small>emu v0.2</small></h1>
 <p class="sub">簡陋版。BIOS 唔包：將你自己嘅 BIOS 檔（8KB，例如 VTGD6.BIN）放喺呢頁同一個路徑，開頁會自動讀；或者撳「揀 BIOS」手動入。可以跑 .nes（mapper 0/2/3/66/70/152/87/180），亦可以手動入碟／蚊碟／換碟行真 BIOS。全部本地運行，唔上傳。</p>
 <canvas id="screen" width="256" height="240"></canvas>
 <div class="bar">
@@ -54,7 +54,7 @@ input[type=file]{display:none}
 const $=id=>document.getElementById(id);
 const logEl=$('log');let logLines=[];
 function log(m){logLines.push(m);if(logLines.length>30)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=1e9;}
-let M=null,running=false,paused=false,muted=true,buttons=0,sides=[],insertedIdx=-1,audioCtx=null;
+let M=null,running=false,paused=false,muted=true,buttons=0,sides=[],insertedIdx=-1,audioCtx=null,audioNext=0,audioHP=null,audioGain=null,dcPrev=0,dcOut=0;
 function put(bytes){const p=M._malloc(bytes.length);M.HEAPU8.set(bytes,p);return p;}
 function callBytes(fn,bytes){const p=put(bytes);const r=M[fn](p,bytes.length);M._free(p);return r;}
 function status(){return M.UTF8ToString(M._gd_status());}
@@ -97,12 +97,25 @@ function startLoop(){
 }
 function playAudio(){
   const len=M._gd_audio_length();if(!len)return;
-  if(muted){M._gd_audio_clear();return;}
+  if(muted){M._gd_audio_clear();audioNext=0;return;}
   try{
-    if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
-    const data=M.HEAPF32.subarray(M._gd_audio_data()/4,M._gd_audio_data()/4+len);
+    if(!audioCtx){
+      audioCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
+      audioHP=audioCtx.createBiquadFilter();audioHP.type='highpass';audioHP.frequency.value=40;
+      audioGain=audioCtx.createGain();audioGain.gain.value=0.5;
+      audioHP.connect(audioGain);audioGain.connect(audioCtx.destination);
+    }
+    if(audioCtx.state==='suspended')audioCtx.resume();
+    const raw=M.HEAPF32.subarray(M._gd_audio_data()/4,M._gd_audio_data()/4+len);
+    const data=new Float32Array(len);
+    // APU output is unipolar 0..1: DC-block it or every buffer edge clicks/pops.
+    for(let i=0;i<len;i++){const x=raw[i];dcOut=x-dcPrev+0.995*dcOut;dcPrev=x;data[i]=Math.max(-1,Math.min(1,dcOut));}
     const buf=audioCtx.createBuffer(1,len,48000);buf.copyToChannel(data,0);
-    const src=audioCtx.createBufferSource();src.buffer=buf;src.connect(audioCtx.destination);src.start();
+    const src=audioCtx.createBufferSource();src.buffer=buf;src.connect(audioHP);
+    // Queue buffers back-to-back; starting each immediately overlaps/gaps = loud crackle.
+    const now=audioCtx.currentTime;
+    if(audioNext<now+0.02||audioNext>now+0.25)audioNext=now+0.05;
+    src.start(audioNext);audioNext+=len/48000;
   }catch(e){}
   M._gd_audio_clear();
 }
@@ -159,7 +172,7 @@ $('hleBtn').onclick=()=>{
 };
 $('pauseBtn').onclick=()=>{paused=!paused;$('pauseBtn').textContent=paused?'繼續':'暫停';};
 $('resetBtn').onclick=()=>{M._gd_reset();log('Reset。');};
-$('muteBtn').onclick=()=>{muted=!muted;$('muteBtn').textContent='靜音：'+(muted?'開':'關');};
+$('muteBtn').onclick=()=>{muted=!muted;$('muteBtn').textContent='靜音：'+(muted?'開':'關');audioNext=0;if(!muted&&audioCtx)audioCtx.resume();};
 const keyMap={ArrowUp:16,ArrowDown:32,ArrowLeft:64,ArrowRight:128,KeyW:16,KeyS:32,KeyA:64,KeyD:128,KeyX:1,KeyZ:2,Enter:8,ShiftLeft:4,ShiftRight:4};
 addEventListener('keydown',e=>{const b=keyMap[e.code];if(b){buttons|=b;e.preventDefault();}});
 addEventListener('keyup',e=>{const b=keyMap[e.code];if(b){buttons&=~b;e.preventDefault();}});
