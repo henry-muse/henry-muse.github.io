@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.4">· v3.5</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.6">· v3.6</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -7474,6 +7474,692 @@ if (typeof module !== "undefined" && module.exports) {
 })(typeof window !== "undefined" ? window : globalThis);
 
 
+/* ===== Mapper 7 protect conversion (emulator-proven) ===== */
+/* gdconv-mapper7.js -- Mapper 7 (AxROM) protect conversion for gdconv.
+ *
+ * Standalone module, written in gdconv's style (var/function, no
+ * dependencies) so it can be pasted into gdconv's GD closure or
+ * loaded on its own in a browser or under Node. Integrated in gdconv v3.6;
+ * emulator-proven, not yet hardware-proven. Design
+ * generalised from the emulator-proven Cabal prototype
+ * (trainer-research/complex-b.md, build_prototype.py build_cabal())
+ * and proven here against Cabal (128K) and Battletoads-Double
+ * Dragon (256K, PRG reconstructed from a tester memory dump).
+ *
+ * API
+ * ---
+ *   convertMapper7(prg, chr, headerInfo)
+ *     prg, chr:   Uint8Array ROM contents (no iNES header).
+ *     headerInfo: optional { mapper, prgKB, chrKB, mirroring,
+ *                 battery, fourScreen, submapper } as produced by
+ *                 gdconv's parseRom. Sizes are taken from the
+ *                 arrays and cross-checked against headerInfo
+ *                 when present.
+ *
+ *   Returns { sides: [Uint8Array, ...], meta: {...} } on success,
+ *   or { refuse: "reason-code", detail: "..." } when the ROM does
+ *   not provably fit the conversion.
+ *
+ * Reason codes
+ * ------------
+ *   mapper             headerInfo.mapper present and not 7
+ *   size               PRG not 32/64/128/256 KB, or header size
+ *                      mismatch
+ *   chr-rom            CHR ROM present (AxROM board is CHR RAM;
+ *                      a CHR-ROM dump is not this board)
+ *   four-screen        headerInfo.fourScreen set
+ *   bus-conflict       headerInfo.submapper === 2 (AMROM): latch
+ *                      value is value & ROM[addr] on hardware;
+ *                      this trainer applies the value as written
+ *                      (AOROM semantics, as in Cabal/Battletoads),
+ *                      so a proven-AMROM game is refused rather
+ *                      than guessed. Unknown submapper proceeds
+ *                      with meta.busConflict = "unproven".
+ *   vectors            a bank vector does not point into
+ *                      $8000-$FFFD (bank is not AxROM-shaped code)
+ *   unclassified-write reachable RMW to $8000-$FFFF, or an
+ *                      unofficial indexed store that can reach
+ *                      it: forms this conversion cannot patch
+ *   wram-trainer       reachable store/RMW that can write the
+ *                      $7000-$71FF trainer area (absolute, or
+ *                      indexed with base $6F01-$71FF)
+ *   no-latch-sites     no latch write classified at all
+ *
+ * Conversion design
+ * -----------------
+ * Container: flag 0x40 (bank-encoded, trainer), Doctor Header
+ * mode 0x20, final byte = sides - 1, catalogue MUSE. PRG in
+ * sequential 32 KB chunks at load $8000, type = chunk * 16, two
+ * chunks per side; trainer file (512 B at $7000) then Doctor
+ * Header first on side A. 128K = 2 sides, 256K = 4 sides.
+ * 32K/64K produce a 1-side set (meta.warnings flags this: a
+ * 1-side trainer container is unconfirmed on real 6M hardware).
+ *
+ * Trainer ($7000, 512 B file, ~90 B code): jump table $7000 JMP
+ * A-source entry, $7003 JMP init (BIOS boot entry), $7006 JMP
+ * X-source, $7009 JMP Y-source. Entries preserve A/X/Y/flags
+ * (SEI inside, stack temps, so NMI reentry is safe), write
+ * $20/$30 to $42FE (mode 1, single-screen 0/1 from latch bit 4
+ * -- faithful AxROM mirroring), then map the selected 32K bank
+ * (latch bits 0-2 masked by PRG size) as four 8K latch windows
+ * (bank<<4, +4, +8, +12). Latch low bits are always 0, so CHR
+ * RAM bank 0 stays selected and writable in mode 1. Init:
+ * $4411 TGD-PRG on / CHR banking off, mode 1 single-0, bank 0
+ * mapped, RTS to BIOS. Original vectors are kept; each bank's
+ * reset stub switches to bank 0 through a patched site.
+ *
+ * Recogniser: reachable-code traversal over every 32K bank
+ * (CPU $8000-$FFFF = that bank), seeded from (a) each bank's
+ * NMI/reset/IRQ vectors, (b) a bank-head JMP table when present
+ * (optional leading JMP (ind) dispatch, then >= 3 consecutive
+ * JMP abs entries -- the Battletoads far-call table shape), and
+ * (c) replicated tail stubs: a JSR/JMP target >= $FE00 is also
+ * seeded in every bank whose first 3 bytes there are identical
+ * (the replicated bank-switch stub shape). JSR/JMP/branch stay
+ * in the current bank; RTS/RTI/BRK/indirect JMP/unofficial
+ * opcodes end a path. Every reachable STA/STX/STY absolute and
+ * STA absolute,X/Y to $8000-$FFFF (indexed base >= $7F01) is a
+ * latch write -- on AxROM the address is irrelevant, the value
+ * is the latch -- and is patched to JSR to the A/X/Y-source
+ * trainer entry (indexed STA stores A, so it takes the A
+ * entry). Reachable RMW to $8000-$FFFF refuses. Indirect
+ * (zp,X)/(zp),Y stores and indirect JMPs are counted in meta
+ * (dispatch/copy loops; assumed not to write the latch, as in
+ * the other GDMapper modules) -- a game that switches banks
+ * through a computed pointer will not convert correctly and
+ * must be caught by hardware/emulator testing, not here.
+ *
+ * Completion passes, because traversal cannot reach every bank's
+ * code (far calls go through RAM trampolines / jump tables):
+ * (1) replicated-site completion -- a classified site at CPU pc
+ *     is also patched in every other bank with identical 3 bytes
+ *     at pc;
+ * (2) latch-address backstop scan -- the whole PRG is scanned
+ *     for store patterns (STA/STX/STY abs, STA abs,X/Y) to the
+ *     latch addresses identified from reachable sites. Tail
+ *     table clusters (identified addresses within a $20 window
+ *     at >= $E000, e.g. a bus-conflict identity table base)
+ *     scan the full [lo, hi] identified range; other addresses
+ *     scan exact matches only. Hits inside reachable instruction
+ *     operands or the vector area are skipped, and a hit is only
+ *     patched with strong context (a load/transfer/ALU-immediate
+ *     immediately before it, an entry after RTS/RTI or $FF
+ *     padding, or a JSR ending at it) or when the same pc+bytes
+ *     replicate in another bank (tail stub). This gate exists
+ *     because a bare pattern match can be an operand overlap:
+ *     Battletoads bank 0 $8D76 "STA $FFC9" is really the high
+ *     byte of JMP $8D7F plus CMP #$FF, and patching it crashed
+ *     gameplay. Rejected candidates are listed in
+ *     meta.backstopRejected. Accepted extra hits are patched
+ *     and listed in meta.sites with via "backstop": an
+ *     unpatched latch write remaps a device window and is
+ *     catastrophic if executed, while a strong-context pattern
+ *     match in data is rare and only corrupts those data bytes.
+ *     This tradeoff is deliberate and reported, not hidden.
+ *
+ * WRAM guard: reachable absolute/indexed stores and RMW that can
+ * write $7000-$71FF refuse (wram-trainer). Indirect stores
+ * cannot be proven either way (see above).
+ */
+var GDMapper7 = (function () {
+  "use strict";
+  var CATALOGUE = "MUSE";           // signature written into every output
+  var CHUNK = 0x8000;               // 32 KB per file block on a side
+  var TRAINER_SIZE = 512;           // $7000-$71FF
+
+  function ascii(s) {
+    var out = [];
+    for (var i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 0x7F);
+    return out;
+  }
+  function hex2(n) { return ("0" + (n & 0xFF).toString(16).toUpperCase()).slice(-2); }
+  function hex4(n) { return ("000" + (n & 0xFFFF).toString(16).toUpperCase()).slice(-4); }
+  function refuse(code, detail) { return { refuse: code, detail: detail || "" }; }
+
+  /* Instruction lengths, same table as gdconv. 0 = unofficial. */
+  var OP_LEN = [
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    3,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0
+  ];
+  var BRANCHES = { 0x10:1, 0x30:1, 0x50:1, 0x70:1, 0x90:1, 0xB0:1, 0xD0:1, 0xF0:1 };
+  var RMW_ABS = { 0x0E:1, 0x2E:1, 0x4E:1, 0x6E:1, 0xCE:1, 0xEE:1 };
+  var RMW_ABSX = { 0x1E:1, 0x3E:1, 0x5E:1, 0x7E:1, 0xDE:1, 0xFE:1 };
+
+  /* ---------- reachable-code analysis over all 32K banks ---------- */
+  function analyze(prg, banks) {
+    function byteAt(bank, cpu) { return prg[bank * CHUNK + cpu - 0x8000]; }
+    var seen = {};        /* (bank<<16|pc) -> instruction length */
+    var work = [];        /* [bank, pc] */
+    var headTables = [];
+    function seed(bank, pc) {
+      if (pc < 0x8000 || pc > 0xFFFD) return;
+      var key = (bank << 16) | pc;
+      if (seen[key] !== undefined) return;
+      seen[key] = 0;
+      work.push([bank, pc]);
+    }
+    var b, i, pc;
+    var vectors = [];
+    for (b = 0; b < banks; b++) {
+      var vec = [0xFFFA, 0xFFFC, 0xFFFE].map(function (v) {
+        return byteAt(b, v) | (byteAt(b, v + 1) << 8);
+      });
+      vectors.push(vec);
+      vec.forEach(function (v) { seed(b, v); });
+      /* Bank-head JMP table: optional JMP (ind) dispatch, then
+         consecutive JMP abs entries. Require >= 3 entries so a
+         data bank head is not mistaken for a table. */
+      var off = 0, entries = [];
+      if (byteAt(b, 0x8000) === 0x6C) off = 3;
+      while (entries.length < 128 &&
+             byteAt(b, 0x8000 + off) === 0x4C) {
+        var tgt = byteAt(b, 0x8001 + off) | (byteAt(b, 0x8002 + off) << 8);
+        if (tgt < 0x8000 || tgt > 0xFFFD) break;
+        entries.push([0x8000 + off, tgt]);
+        off += 3;
+      }
+      if (entries.length >= 3) {
+        headTables.push({ bank: b, entries: entries.length });
+        if (off > entries.length * 3) seed(b, 0x8000); /* JMP (ind) */
+        entries.forEach(function (e) { seed(b, e[0]); seed(b, e[1]); });
+      }
+    }
+    while (work.length) {
+      var item = work.pop();
+      b = item[0]; pc = item[1];
+      var op = byteAt(b, pc), len = OP_LEN[op];
+      seen[(b << 16) | pc] = len;
+      if (!len) continue;                       /* unofficial: stop */
+      var addr = len === 3 ? (byteAt(b, pc + 1) | (byteAt(b, pc + 2) << 8)) : 0;
+      if (BRANCHES[op]) {
+        var rel = byteAt(b, pc + 1);
+        if (rel >= 128) rel -= 256;
+        seed(b, pc + 2 + rel);
+        seed(b, pc + 2);
+      } else if (op === 0x20 || op === 0x4C) {  /* JSR / JMP abs */
+        seed(b, addr);
+        if (addr >= 0xFE00) {
+          /* Replicated tail stub: seed the same pc in every bank
+             whose first 3 bytes there match this bank's. */
+          for (i = 0; i < banks; i++) {
+            if (i === b) continue;
+            if (byteAt(i, addr) === byteAt(b, addr) &&
+                byteAt(i, addr + 1) === byteAt(b, addr + 1) &&
+                byteAt(i, addr + 2) === byteAt(b, addr + 2)) {
+              seed(i, addr);
+            }
+          }
+        }
+        if (op === 0x20) seed(b, pc + 3);
+      } else if (op === 0x6C || op === 0x60 || op === 0x40 || op === 0x00) {
+        /* indirect JMP / RTS / RTI / BRK: path ends */
+      } else {
+        seed(b, pc + len);
+      }
+    }
+    return { byteAt: byteAt, seen: seen, vectors: vectors,
+             headTables: headTables };
+  }
+
+  /* ---------- container builders (gdconv naming/style) ---------- */
+  function diskInfoBlock(sideIndex) {
+    var b = [0x01].concat(ascii("*NINTENDO-HVC*"), [0xFF],
+      ascii(CATALOGUE), [0x00, sideIndex, sideIndex]);
+    while (b.length < 56) b.push(0x00);
+    b.push(0x00, 0x00); /* CRC field, always zero in observed files */
+    return b;
+  }
+  function fileBlocks(name, loadAddr, type, data) {
+    var head = [0x03, 0x00, 0x00].concat(ascii(name),
+      [loadAddr & 0xFF, loadAddr >> 8,
+       data.length & 0xFF, (data.length >> 8) & 0xFF, type, 0x00, 0x00, 0x04]);
+    var out = new Uint8Array(head.length + data.length + 2);
+    out.set(head, 0);
+    out.set(data, head.length);
+    return out;
+  }
+  function doctorFile(modeByte, sideCount, flag) {
+    var data = new Uint8Array([flag || 0x00, modeByte].concat(
+      ascii(CATALOGUE), [0x00, sideCount - 1]));
+    return fileBlocks("GAMECARD", 0x4FFF, 0x00, data);
+  }
+  function buildSide(sideIndex, files) {
+    var parts = [];
+    parts.push(new Uint8Array([0x00, 0x00, 0x80 | files.length]));
+    parts.push(new Uint8Array(diskInfoBlock(sideIndex)));
+    parts.push(new Uint8Array([0x02, files.length, 0x00, 0x00]));
+    files.forEach(function (f) { parts.push(f); });
+    var total = parts.reduce(function (s, p) { return s + p.length; }, 0);
+    var out = new Uint8Array(total), pos = 0;
+    parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+    return out;
+  }
+
+  /* ---------- trainer ----------
+     Jump table: $7000 A-source, $7003 init (BIOS entry),
+     $7006 X-source, $7009 Y-source. Entry stack after
+     PHP/SEI/PHA(A)/TXA/PHA/TYA/PHA + TSX:
+       $0101,X = Yorig, $0102,X = Xorig, $0103,X = Aorig.
+     Common body takes the latch value in A. */
+  function buildTrainer(bankMask) {
+    var code = [];
+    var labels = {}, fix = [];
+    function pc() { return 0x7000 + code.length; }
+    function label(name) { labels[name] = pc(); }
+    function db() { for (var i = 0; i < arguments.length; i++) code.push(arguments[i] & 0xFF); }
+    function jmpAbs(target) { /* label string or address */
+      db(0x4C, 0, 0);
+      if (typeof target === "string") fix.push([code.length - 2, target]);
+      else { code[code.length - 2] = target & 0xFF; code[code.length - 1] = target >> 8; }
+    }
+    function branch(op, target) {
+      db(op, 0);
+      fix.push([code.length - 1, target, true]);
+    }
+    jmpAbs("entryA");          /* $7000 */
+    jmpAbs("init");            /* $7003 BIOS boot entry */
+    jmpAbs("entryX");          /* $7006 */
+    jmpAbs("entryY");          /* $7009 */
+    function entry(name, stackOff) {
+      label(name);
+      db(0x08,             /* PHP */
+         0x78,             /* SEI */
+         0x48,             /* PHA (Aorig) */
+         0x8A, 0x48,       /* TXA / PHA (Xorig) */
+         0x98, 0x48,       /* TYA / PHA (Yorig) */
+         0xBA,             /* TSX */
+         0xBD, stackOff, 0x01); /* LDA $0100+stackOff,X = value */
+      jmpAbs("common");
+    }
+    entry("entryA", 0x03);
+    entry("entryX", 0x02);
+    entry("entryY", 0x01);
+    label("common");
+    db(0x48,               /* PHA (latch value) */
+       0x29, 0x10);        /* AND #$10 (mirroring bit) */
+    branch(0xF0, "s0");    /* BEQ s0 */
+    db(0xA9, 0x30);        /* LDA #$30 mode 1 single-screen 1 */
+    branch(0xD0, "mir");   /* BNE mir */
+    label("s0");
+    db(0xA9, 0x20);        /* LDA #$20 mode 1 single-screen 0 */
+    label("mir");
+    db(0x8D, 0xFE, 0x42,   /* STA $42FE */
+       0x68,               /* PLA (latch value) */
+       0x29, bankMask,     /* AND #bankMask */
+       0x0A, 0x0A, 0x0A, 0x0A, /* ASL x4: latch base = bank<<4 */
+       0x8D, 0x00, 0x80,   /* STA $8000 */
+       0x18, 0x69, 0x04,   /* CLC / ADC #$04 */
+       0x8D, 0x00, 0xA0,   /* STA $A000 */
+       0x69, 0x04,         /* ADC #$04 */
+       0x8D, 0x00, 0xC0,   /* STA $C000 */
+       0x69, 0x04,         /* ADC #$04 */
+       0x8D, 0x00, 0xE0,   /* STA $E000 */
+       0x68, 0xA8,         /* PLA / TAY */
+       0x68, 0xAA,         /* PLA / TAX */
+       0x68,               /* PLA (Aorig) */
+       0x28,               /* PLP */
+       0x60);              /* RTS */
+    label("init");
+    db(0xAD, 0x11, 0x44,   /* LDA $4411 */
+       0x29, 0xBF,         /* AND #$BF (CHR banking off: CHR RAM) */
+       0x09, 0x80,         /* ORA #$80 (TGD PRG banking on) */
+       0x8D, 0x11, 0x44,   /* STA $4411 */
+       0xA9, 0x20, 0x8D, 0xFE, 0x42, /* mode 1 single-0 */
+       0xA9, 0x00, 0x8D, 0x00, 0x80, /* bank 0 windows */
+       0xA9, 0x04, 0x8D, 0x00, 0xA0,
+       0xA9, 0x08, 0x8D, 0x00, 0xC0,
+       0xA9, 0x0C, 0x8D, 0x00, 0xE0,
+       0x60);              /* RTS to BIOS */
+    fix.forEach(function (f) {
+      var target = labels[f[1]];
+      if (f[2]) {
+        var off = target - (0x7000 + f[0] + 1);
+        code[f[0]] = off & 0xFF;
+      } else {
+        code[f[0]] = target & 0xFF;
+        code[f[0] + 1] = target >> 8;
+      }
+    });
+    var trainer = new Uint8Array(TRAINER_SIZE);
+    trainer.set(code, 0);
+    return { bytes: trainer, codeBytes: code.length,
+             entries: { A: 0x7000, X: 0x7006, Y: 0x7009 } };
+  }
+
+  /* ---------- main entry ---------- */
+  function convertMapper7(prgIn, chrIn, headerInfo) {
+    headerInfo = headerInfo || {};
+    if (headerInfo.mapper !== undefined && headerInfo.mapper !== 7) {
+      return refuse("mapper", "mapper " + headerInfo.mapper);
+    }
+    if (headerInfo.fourScreen) return refuse("four-screen");
+    if (headerInfo.submapper === 2) {
+      return refuse("bus-conflict",
+        "AMROM submapper 2: latch value is ANDed with ROM byte " +
+        "on hardware; trainer applies value as written");
+    }
+    var prg = prgIn instanceof Uint8Array ? prgIn : new Uint8Array(prgIn);
+    var chr = chrIn instanceof Uint8Array ? chrIn : new Uint8Array(chrIn);
+    var prgKB = prg.length / 1024, chrKB = chr.length / 1024;
+    if ([32768, 65536, 131072, 262144].indexOf(prg.length) < 0) {
+      return refuse("size", "PRG " + prgKB + " KB");
+    }
+    if (chr.length !== 0) {
+      return refuse("chr-rom", "CHR " + chrKB + " KB (AxROM is CHR RAM)");
+    }
+    if ((headerInfo.prgKB !== undefined && headerInfo.prgKB !== prgKB) ||
+        (headerInfo.chrKB !== undefined && headerInfo.chrKB !== chrKB)) {
+      return refuse("size", "header size does not match arrays");
+    }
+    var banks = prg.length / CHUNK;
+    var bankMask = banks - 1;
+    var analysis = analyze(prg, banks);
+    var b, i;
+    for (b = 0; b < banks; b++) {
+      for (i = 0; i < 3; i++) {
+        var v = analysis.vectors[b][i];
+        if (v < 0x8000 || v > 0xFFFD) {
+          return refuse("vectors",
+            "bank " + b + " vector $" + hex4(v));
+        }
+      }
+    }
+
+    /* Classify every reachable store that can touch the device
+       or the trainer. */
+    var sites = [];        /* {bank, pc, op, addr, src, via} */
+    var siteKey = {};
+    var indirectStores = 0, jmpIndirect = 0, unofficial = 0;
+    var reachable = 0;
+    function addSite(bank, pc, op, addr, via) {
+      var key = (bank << 16) | pc;
+      if (siteKey[key]) return false;
+      siteKey[key] = true;
+      sites.push({ bank: bank, pc: pc, op: op, addr: addr,
+                   src: op === 0x8E ? "X" : op === 0x8C ? "Y" : "A",
+                   via: via });
+      return true;
+    }
+    var keys = Object.keys(analysis.seen).map(Number).sort(function (x, y) {
+      return x - y;
+    });
+    for (i = 0; i < keys.length; i++) {
+      b = keys[i] >> 16;
+      var pc = keys[i] & 0xFFFF;
+      var op = analysis.byteAt(b, pc), len = OP_LEN[op];
+      reachable++;
+      if (!len) { unofficial++; continue; }
+      var addr = len === 3
+        ? (analysis.byteAt(b, pc + 1) | (analysis.byteAt(b, pc + 2) << 8))
+        : 0;
+      var where = "bank " + b + " $" + hex4(pc);
+      if (op === 0x8D || op === 0x8E || op === 0x8C) {
+        if (addr >= 0x8000) addSite(b, pc, op, addr, "reachable");
+        else if (addr >= 0x7000 && addr < 0x7000 + TRAINER_SIZE) {
+          return refuse("wram-trainer",
+            "store to $" + hex4(addr) + " at " + where);
+        }
+      } else if (op === 0x9D || op === 0x99) {   /* STA abs,X/Y */
+        if (addr >= 0x7F01) addSite(b, pc, op, addr, "reachable");
+        else if (addr >= 0x6F01 && addr < 0x7000 + TRAINER_SIZE) {
+          return refuse("wram-trainer",
+            "indexed store base $" + hex4(addr) + " at " + where);
+        }
+      } else if (op === 0x9E || op === 0x9C) {   /* unofficial SHX/SHY */
+        if (addr >= 0x6F01) {
+          return refuse("unclassified-write",
+            "unofficial indexed store $" + hex2(op) + " base $" +
+            hex4(addr) + " at " + where);
+        }
+      } else if (RMW_ABS[op]) {
+        if (addr >= 0x8000) {
+          return refuse("unclassified-write",
+            "RMW $" + hex2(op) + " to $" + hex4(addr) + " at " + where);
+        }
+        if (addr >= 0x7000 && addr < 0x7000 + TRAINER_SIZE) {
+          return refuse("wram-trainer",
+            "RMW to $" + hex4(addr) + " at " + where);
+        }
+      } else if (RMW_ABSX[op]) {
+        if (addr >= 0x7F01 || (addr >= 0x6F01 && addr < 0x7000 + TRAINER_SIZE)) {
+          return refuse(addr >= 0x7F01 ? "unclassified-write" : "wram-trainer",
+            "indexed RMW base $" + hex4(addr) + " at " + where);
+        }
+      } else if (op === 0x81 || op === 0x91) {
+        indirectStores++;
+      } else if (op === 0x6C) {
+        jmpIndirect++;
+      }
+    }
+    if (!sites.length) return refuse("no-latch-sites");
+
+    /* Completion 1: replicated sites in other banks. */
+    var reachableSites = sites.slice();
+    reachableSites.forEach(function (s) {
+      for (var bb = 0; bb < banks; bb++) {
+        if (bb === s.bank) continue;
+        if (analysis.byteAt(bb, s.pc) === s.op &&
+            analysis.byteAt(bb, s.pc + 1) === (s.addr & 0xFF) &&
+            analysis.byteAt(bb, s.pc + 2) === (s.addr >> 8)) {
+          addSite(bb, s.pc, s.op, s.addr, "replicated");
+        }
+      }
+    });
+
+    /* Completion 2: latch-address backstop scan. */
+    var latchAddrs = {};
+    reachableSites.forEach(function (s) { latchAddrs[s.addr] = true; });
+    var sortedAddrs = Object.keys(latchAddrs).map(Number)
+      .sort(function (x, y) { return x - y; });
+    var scanAddrs = {};
+    var clusterLo = sortedAddrs[0], clusterHi = sortedAddrs[0];
+    function flushCluster() {
+      var a;
+      if (clusterLo >= 0xE000 && clusterHi - clusterLo <= 0x20) {
+        for (a = clusterLo; a <= clusterHi; a++) scanAddrs[a] = true;
+      } else {
+        sortedAddrs.forEach(function (x) {
+          if (x >= clusterLo && x <= clusterHi) scanAddrs[x] = true;
+        });
+      }
+    }
+    for (i = 1; i < sortedAddrs.length; i++) {
+      if (sortedAddrs[i] - clusterHi <= 0x20) {
+        clusterHi = sortedAddrs[i];
+      } else {
+        flushCluster();
+        clusterLo = clusterHi = sortedAddrs[i];
+      }
+    }
+    flushCluster();
+    /* Bytes covered by reachable instructions (operands included),
+       so a pattern inside an operand is not patched as code. */
+    var covered = {};
+    keys.forEach(function (k) {
+      var len = analysis.seen[k];
+      for (var j = 0; j < len; j++) covered[k + j] = true;
+    });
+    /* Strong context for a backstop candidate at PRG offset o:
+       the bytes before it look like an instruction that loads
+       the latch value, or an entry point. A bare pattern inside
+       another instruction's operand (JMP $8D7F / CMP #$FF
+       reading as STA $FFC9) has none of these. */
+    function strongContext(o) {
+      var p1 = o >= 1 ? prg[o - 1] : 0;
+      var p2 = o >= 2 ? prg[o - 2] : 0;
+      var p3 = o >= 3 ? prg[o - 3] : 0;
+      if (p1 === 0xA8 || p1 === 0xAA || p1 === 0x98 || p1 === 0x8A) {
+        return true;                    /* TAY/TAX/TYA/TXA */
+      }
+      if (p2 === 0xA9 || p2 === 0xA2 || p2 === 0xA0 ||   /* LDA/LDX/LDY # */
+          p2 === 0xA5 || p2 === 0xA6 || p2 === 0xA4 ||   /* LDA/LDX/LDY zp */
+          p2 === 0x85 || p2 === 0x86 || p2 === 0x84 ||   /* STA/STX/STY zp (shadow) */
+          p2 === 0x29 || p2 === 0x09 || p2 === 0x49) {   /* AND/ORA/EOR # */
+        return true;
+      }
+      if (p3 === 0xAD || p3 === 0xAE || p3 === 0xAC ||   /* LDA/LDX/LDY abs */
+          p3 === 0xBD || p3 === 0xB9 ||                   /* LDA abs,X/Y */
+          p3 === 0x20) {                                  /* JSR abs ends here */
+        return true;
+      }
+      if (p1 === 0x60 || p1 === 0x40) return true;        /* after RTS/RTI */
+      if (p1 === 0xFF && p2 === 0xFF) return true;        /* $FF padding entry */
+      return false;
+    }
+    var backstop = 0, backstopRejected = [];
+    for (b = 0; b < banks; b++) {
+      for (var off = 0; off + 2 < CHUNK; off++) {
+        var pc2 = 0x8000 + off;
+        if (pc2 >= 0xFFFA) break;
+        var op2 = prg[b * CHUNK + off];
+        if (op2 !== 0x8D && op2 !== 0x8E && op2 !== 0x8C &&
+            op2 !== 0x9D && op2 !== 0x99) continue;
+        var addr2 = prg[b * CHUNK + off + 1] |
+                    (prg[b * CHUNK + off + 2] << 8);
+        if (!scanAddrs[addr2]) continue;
+        if (siteKey[(b << 16) | pc2]) continue;
+        if (covered[(b << 16) | pc2]) continue;
+        var replicated = false;
+        for (var bb2 = 0; bb2 < banks; bb2++) {
+          if (bb2 !== b &&
+              analysis.byteAt(bb2, pc2) === op2 &&
+              analysis.byteAt(bb2, pc2 + 1) === (addr2 & 0xFF) &&
+              analysis.byteAt(bb2, pc2 + 2) === (addr2 >> 8)) {
+            replicated = true;
+            break;
+          }
+        }
+        if (!replicated && !strongContext(b * CHUNK + off)) {
+          backstopRejected.push({ bank: b, pc: "$" + hex4(pc2),
+            op: "$" + hex2(op2), addr: "$" + hex4(addr2) });
+          continue;
+        }
+        if (addSite(b, pc2, op2, addr2, "backstop")) backstop++;
+      }
+    }
+
+    /* Apply patches to a copy of PRG. */
+    var trainer = buildTrainer(bankMask);
+    var patched = new Uint8Array(prg);
+    sites.forEach(function (s) {
+      var entry = trainer.entries[s.src];
+      var o = s.bank * CHUNK + s.pc - 0x8000;
+      patched[o] = 0x20;                 /* JSR entry */
+      patched[o + 1] = entry & 0xFF;
+      patched[o + 2] = entry >> 8;
+    });
+
+    /* Container: sequential PRG chunks, two per side,
+       trainer + Doctor Header first on side A, flag 0x40. */
+    var sideFiles = [];
+    for (i = 0; i < banks; i++) {
+      if (i % 2 === 0) sideFiles.push([]);
+      sideFiles[sideFiles.length - 1].push(fileBlocks(
+        "GAMECARD", 0x8000, i * 16,
+        patched.subarray(i * CHUNK, (i + 1) * CHUNK)));
+    }
+    var sides = sideFiles.map(function (files, idx) {
+      var withDoctor = files;
+      if (idx === 0) {
+        withDoctor = [fileBlocks("GAMECARD", 0x7000, 0x00, trainer.bytes),
+                      doctorFile(0x20, sideFiles.length, 0x40)]
+          .concat(files);
+      }
+      return buildSide(idx, withDoctor);
+    });
+
+    var warnings = [];
+    if (headerInfo.battery) {
+      warnings.push("battery save will not persist on the device");
+    }
+    if (sides.length === 1) {
+      warnings.push("1-side trainer container (32/64K PRG): " +
+        "unconfirmed on real 6M hardware; may need chunk " +
+        "duplication to a multi-side set");
+    }
+    if (headerInfo.submapper === undefined) {
+      warnings.push("bus conflict unproven: submapper unknown; " +
+        "trainer applies latch value as written (AOROM). An " +
+        "AMROM game relying on value & ROM[addr] masking " +
+        "would mis-switch");
+    }
+    if (backstop) {
+      warnings.push(backstop + " latch site(s) patched by " +
+        "backstop scan outside reachable code (see meta.sites); " +
+        "a data pattern match would corrupt those data bytes");
+    }
+    if (indirectStores || jmpIndirect) {
+      warnings.push("indirect stores/JMPs present (" +
+        indirectStores + "/" + jmpIndirect + " reachable): " +
+        "assumed not to write the latch");
+    }
+    warnings.push("live trainer at $7000-$71FF (flag 40): game " +
+      "must not clear/use that WRAM; reachable-code guard only");
+    warnings.push("needs Benny hardware proof (single-screen " +
+      "mirroring via $42FE, " + sides.length + "-side set)");
+
+    var viaCounts = {};
+    sites.forEach(function (s) { viaCounts[s.via] = (viaCounts[s.via] || 0) + 1; });
+    return {
+      sides: sides,
+      meta: {
+        mapper: 7,
+        confidence: "protect-prototype",
+        flag: "40",
+        trainer: true,
+        trainerCodeBytes: trainer.codeBytes,
+        mode: "20",
+        catalogue: CATALOGUE,
+        prgKB: prgKB,
+        chrKB: chrKB,
+        banks: banks,
+        bankMask: bankMask,
+        sideCount: sides.length,
+        sideLetters: sides.map(function (_, idx) {
+          return String.fromCharCode(65 + idx);
+        }),
+        busConflict: headerInfo.submapper === 1 ? "none (AOROM)"
+          : "unproven (submapper unknown)",
+        latchAddresses: sortedAddrs.map(function (a) { return "$" + hex4(a); }),
+        siteCount: sites.length,
+        sitesByVia: viaCounts,
+        sites: sites.map(function (s) {
+          return { bank: s.bank, pc: "$" + hex4(s.pc),
+                   op: "$" + hex2(s.op), addr: "$" + hex4(s.addr),
+                   src: s.src, via: s.via };
+        }),
+        backstopRejected: backstopRejected,
+        reachableInsns: reachable,
+        headTables: analysis.headTables,
+        indirectStores: indirectStores,
+        jmpIndirect: jmpIndirect,
+        unofficialReached: unofficial,
+        wram: {
+          trainerRange: "$7000-$71FF",
+          guard: "reachable store/RMW/indexed-base check passed"
+        },
+        warnings: warnings
+      }
+    };
+  }
+
+  return { convertMapper7: convertMapper7, CATALOGUE: CATALOGUE };
+})();
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = GDMapper7;
+}
+if (typeof window !== "undefined") {
+  window.GDMapper7 = GDMapper7;
+  window.convertMapper7 = GDMapper7.convertMapper7;
+}
+
 var GD = (function () {
   "use strict";
   var CATALOGUE = "MUSE";           // signature written into every output
@@ -7803,7 +8489,8 @@ var GD = (function () {
     25: function (rom) { return GDMapper25.convertMapper25(rom.prg, rom.chr, rom); },
     16: function (rom) { return GDMapper16.convertMapper16(rom.prg, rom.chr, rom); },
     1: function (rom) { return GDMapper1.convertMapper1(rom.prg, rom.chr, rom); },
-    4: function (rom) { return GDMapper4.convertMapper4VNext(rom.prg, rom.chr, rom); }
+    4: function (rom) { return GDMapper4.convertMapper4VNext(rom.prg, rom.chr, rom); },
+    7: function (rom) { return GDMapper7.convertMapper7(rom.prg, rom.chr, rom); }
   };
   function protectConvert(rom) {
     if (rom._protectCache) return rom._protectCache;
@@ -8253,7 +8940,7 @@ var GD = (function () {
       infoTitle: "檔案資料",
       infoLede: "拖入檔案之後，呢度會顯示佢嘅 mapper、mirroring 同轉換計劃。呢啲資料寫低喺度，等之後嘅人可以跟住做落去。",
       candTitle: "轉換方式",
-      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍嘅唔會畀下載。Mapper 87、23、25、16、1、4 係有 protect 嗰類，會用自動 patch／trainer 嘅方法轉；證明唔到安全嘅會拒絕，唔亂估。",
+      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍嘅唔會畀下載。Mapper 87、23、25、16、1、4、7 係有 protect 嗰類，會用自動 patch／trainer 嘅方法轉；證明唔到安全嘅會拒絕，唔亂估。",
       ovMirror: "Mirroring（打橫打直）",
       ovHidden: "隱藏檔案",
       ovMode: "Mode byte（十六進制，可留空）",
@@ -8383,7 +9070,7 @@ var GD = (function () {
       infoTitle: "File info",
       infoLede: "Once a file is loaded, its mapper, mirroring and conversion plan appear here — written down so whoever comes next can carry on.",
       candTitle: "Conversion options",
-      candLede: "A known configuration comes first. When none matches but the game is still within pure-format reach, these are educated guesses to try one by one; games beyond that reach get no download here. Mappers 87, 23, 25, 16, 1 and 4 have protect and are converted by automatic patching / trainer code; games that cannot be proven safe are refused, never guessed.",
+      candLede: "A known configuration comes first. When none matches but the game is still within pure-format reach, these are educated guesses to try one by one; games beyond that reach get no download here. Mappers 87, 23, 25, 16, 1, 4 and 7 have protect and are converted by automatic patching / trainer code; games that cannot be proven safe are refused, never guessed.",
       ovMirror: "Mirroring",
       ovHidden: "Hidden file",
       ovMode: "Mode byte (hex, optional)",
@@ -8582,7 +9269,7 @@ var GD = (function () {
     '<p><b>Mapper 180:</b> a pure re-wrap — no trainer, no code changes. PRG is padded up to the 256 KB shape across four sides, with bank 0 placed in the Doctor’s fixed-bank position (earlier versions put the last bank there instead; fixed in v1.3).</p>' +
     '<p><b>Mappers 70 / 152 (experimental, unproven):</b> the Doctor mode that most resembles this mapper reads its bank-select bits in a different order from the cartridge register, so a straightforward conversion crashes at the first bank switch — that is what black-screened in earlier versions. The only layout offered now is experimental: the eight banks of a 128 KB PRG are spread across eight sides at specific positions with CHR on side H, for 512K-class devices only, and it is not yet proven on real hardware. Other Mapper 70 / 152 sizes are not offered. Mapper 152 mirroring is register-controlled and some games switch it mid-game; the Doctor side can only fix the header setting, so those games may show a wrong picture, and the page warns about this when such a file is loaded.</p>' +
     '<p><b>Mapper 87 (protect):</b> this mapper switches CHR banks by writing to an address range the Doctor does not listen to, so a pure re-wrap garbles text while the scene stays correct. Conversion therefore patches automatically: it scans the code for register writes, redirects them to an address the Doctor hears without bus conflicts, and reorders the CHR banks by bit-swap, producing one disk side. Games whose writes are not regular enough to prove safe are refused outright rather than guessed. The method is verified in a desktop emulator, not yet on real hardware.</p>' +
-    '<p><b>Mappers 23, 25, 16, 1, 4 (protect):</b> these need trainer code / patching. Conversion first scans the code and classifies every register write; only when safety is proven does it patch automatically (CHR copied byte for byte), converting IRQ split-screen timing to the Doctor cycle counter. Irregular writes or unsupported scope (some CHR-RAM, battery-save, or unproven modes) are refused with a stated reason, never guessed. One representative game per mapper is verified in a desktop emulator, not yet on real hardware; saves last only until power-off, as with the device itself.</p>' +
+    '<p><b>Mappers 23, 25, 16, 1, 4, 7 (protect):</b> these need trainer code / patching. Conversion first scans the code and classifies every register write; only when safety is proven does it patch automatically (CHR copied byte for byte), converting IRQ split-screen timing to the Doctor cycle counter. Irregular writes or unsupported scope (some CHR-RAM, battery-save, or unproven modes) are refused with a stated reason, never guessed. One representative game per mapper is verified in a desktop emulator, not yet on real hardware; saves last only until power-off, as with the device itself.</p>' +
     '<p><b>Games that cannot be converted:</b> games outside the supported scope above, or whose protect scan cannot prove safety, get no guess download here; the page says so directly, with the reason.</p>' +
     '<p><b>Splitting:</b> PRG is cut into 32 KB pieces, two per side; the Doctor file appears on side A only; CHR either shares the single PRG side or gets a side of its own. A ROM smaller than its configuration is padded by duplicating banks — the way unconnected address lines mirror a smaller chip — so the Doctor sees what a real smaller ROM would present.</p>' +
     '<p><b>Hidden file:</b> some single-side configurations end with a 1-byte hidden file and some do not; the rule is not fully understood, so each known configuration follows what was observed, and the experimental options can toggle it.</p>' +
@@ -9236,7 +9923,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.5",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.6",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
