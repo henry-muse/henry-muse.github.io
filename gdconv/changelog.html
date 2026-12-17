@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.8</title>
+<title>gdconv 更新紀錄 v3.9</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,14 +29,14 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.8）。</p>
+  <p class="sub">只顯示最新一次更新（v3.9）。</p>
 
   <div class="card">
-    <h2>v3.8 更新內容</h2>
+    <h2>v3.9 更新內容</h2>
     <ul>
-      <li>修復 Mapper 4（MMC3）部分遊戲入到 raster IRQ 畫面花機：trainer 處理時間拖長咗遊戲嘅 raster IRQ handler，撞正 NMI 之後，handler 返嚟寫 bank register 寫錯位，畫面花兼定格（Astro Fang tester dump f2057）。</li>
-      <li>Trainer 而家喺 NMI 入嚟嗰陣會保存被打斷嗰邊嘅 select 狀態，NMI handler 行完之後先還原，唔會再寫錯 bank；同時 lean trainer entry 再瘦身；逐 scanline 行 mirroring／CHR 寫入嘅 raster subroutine 會 clone 入 WRAM inline 執行（值冇變就 skip），唔再被 trainer entry 拖到 split 位移，Astro Fang 駕駛畫面 HUD 返返去畫面底部，冇花帶。Emulator 已驗證：Astro Fang 正常入駕駛畫面運行 7200 frame 冇 crash，Double Dragon 2、Rockman 3／4、Ninja Ryuukenden 2、Tiny Toon、Daiku No Gen San 回歸測試正常。</li>
-      <li>支援清單已按 v3.8 重新產生（已驗證 16／可行・測試 1178／不支援 535，數字不變）。</li>
+      <li>修復 v3.8 Astro Fang 全畫面閃爍：v3.8 嘅 raster clone 用 cache-skip，trainer 入面嘅 cache 維護令 trainer 超出 768B，溢出重試時刪走咗 dataFastChkNZ／dataS1NZ 兩個快速 entry，慢咗嘅 fallback 路徑打亂 palette／rendering 時序——title 15/16 格黑畫面、駕駛背景顏色間歇消失、無 input 嘅 preview attract 畫面重複花晒，之後仲會定格。</li>
+      <li>v3.9 clone 改用無 cache 嘅 constant-time inline 寫入，用 region 入面嘅 NOP／JMP padding 補返 overhead，trainer 保持返 clone 前嘅大細同全部快速 entry。Emulator 驗證：title 恆定唔再黑閃、無 input attract 行足 7200 frame 唔定格、駕駛 HUD 喺底部正常。已知殘留：駕駛背景顏色喺 emulator 仍會間歇單格變暗，真機待 Benny 測試。</li>
+      <li>支援清單已按 v3.9 重新產生（已驗證 16／可行・測試 1178／不支援 535，數字不變）。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>

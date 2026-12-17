@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>gdconv 對照測試 · v3.8</title>
+<title>gdconv 對照測試 · v3.9</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0e13;color:#e8ecf3;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:16px}
@@ -264,7 +264,7 @@ $("dumpBtn").addEventListener("click",function(){
               leftSha256:lh[i],rightSha256:j>=0?rh[j]:null,
               identical:j>=0&&lh[i]===rh[j]};
     });
-    var manifest={format:"gdconv-compare-memdump",version:1,gdconv:"v3.8",
+    var manifest={format:"gdconv-compare-memdump",version:1,gdconv:"v3.9",
       frame:frame,synced:L.frame===R.frame,
       left:sideManifest(L,lh,names.L),right:sideManifest(R,rh,names.R),
       regionDiff:diff};

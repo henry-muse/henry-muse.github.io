@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.8">· v3.8</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.9">· v3.9</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -7350,21 +7350,23 @@ if (typeof module !== "undefined" && module.exports) {
    *
    * Fix: clone the handler-called raster subroutine region into
    * WRAM at $7300 (trainer file extended, IRQ table forced to
-   * $7500) with the mirroring/data writes expanded inline and
-   * cache-skipped when the value is unchanged (CMP shadow / BEQ
-   * skip: 7 cycles vs 4, instead of ~40). Call sites found by
-   * IRQ-handler traversal are patched to the clone; the original
-   * region stays in ROM with normal trainer-entry patches.
+   * $7500) with the mirroring/data writes expanded inline
+   * (constant-time, ~15 cycles overhead vs the 4-cycle STA) and
+   * NOP/JMP padding in the region removed to compensate. Call
+   * sites found by IRQ-handler traversal are patched to the
+   * clone; the original region stays in ROM with normal
+   * trainer-entry patches.
    *
-   * Cache coherence: mirrcommon stores every mirroring value to
-   * CLONEMIRR; the generic data dispatcher invalidates CLONEDATA;
-   * fast-check / specialised pair entries for the clone register
-   * store CLONEDATA; the NMI hook invalidates both caches and
-   * init sets them to $FF. A write through any other path therefore
-   * cannot leave a stale cache that skips a needed write (the one
-   * residual race is an NMI landing between the clone's CMP and
-   * its BEQ/Doctor write, which can skip or repeat one scanline's
-   * write and self-heals on the next call).
+   * A cache-skip variant (CMP shadow / BEQ) shipped in gdconv
+   * v3.8 and flashed: its trainer-side cache maintenance bloated
+   * the trainer past 768 B, the overflow retry dropped the
+   * dataFastChkNZ/dataS1NZ entries, and the slower fallback paths
+   * broke palette/rendering timing (title black 15/16 frames,
+   * driving background colours sporadic, no-input attract
+   * scrambled then frozen). Cache-free inline writes keep the
+   * trainer at its pre-clone size and entries. Residual: driving
+   * background still dips sporadically in gd-emu (palette colours
+   * missing single frames); title/attract/HUD are stable.
    *
    * Strict guards (any failure = no clone, current behaviour):
    * handler and region in the fixed $E000 bank; region is a
@@ -7376,7 +7378,7 @@ if (typeof module !== "undefined" && module.exports) {
    * handler, no indirect jumps / BRK / unofficial opcodes / other
    * absolute writes >= $7000 in the region, and no specialised
    * inverted-single entry overlapping the clone pair slots.
-   * A is preserved on the cache-miss path unless proven dead. */
+   * A is preserved unless proven dead. */
   function planCloneV28(prg, analysis, opts) {
     var nb = prg.length / 8192;
     var lastBase = (nb - 1) * 8192;
@@ -7669,24 +7671,21 @@ if (typeof module !== "undefined" && module.exports) {
         var preserveA = !aDead[ins.off];
         var body;
         if (s.cls === "mirroring") {
-          body = [0xCD,0xF0,0x74, 0xF0,0, 0x8D,0xF0,0x74]
-            .concat(preserveA ? [0x48] : [])
+          body = (preserveA ? [0x48] : [])
             .concat([0x4A, 0xA9,mirrBase|0x10, 0xB0,0x02,
                      0xA9,mirrBase, 0x8D,0xFF,0x42])
             .concat(preserveA ? [0x68] : []);
         } else {
-          body = [0xCD,0xF1,0x74, 0xF0,0, 0x8D,0xF1,0x74]
-            .concat(preserveA ? [0x48] : [])
+          body = (preserveA ? [0x48] : [])
             .concat([0x29,pairMask])
             .concat(opts.chrRam ? [0x09,0x78] : [])
             .concat([0x8D,0x00+slot,0x44, 0x09,0x01,
                      0x8D,0x01+slot,0x44])
             .concat(preserveA ? [0x68] : []);
         }
-        body[4] = body.length - 5;
         return body;
       }
-      /* padding removal budget per segment (cache-hit overhead) */
+      /* padding removal budget per segment (inline-write overhead) */
       var drop = {}, segOverhead = 0, segSaved = 0;
       var targetSet = {};
       insns.forEach(function (ins) {
@@ -7704,7 +7703,11 @@ if (typeof module !== "undefined" && module.exports) {
         if (targetSet[ins.pc] && cluster.indexOf(ins.pc) >= 0) {
           segOverhead = 0; segSaved = 0;
         }
-        if (siteByOff[ins.off]) segOverhead += 3;
+        if (siteByOff[ins.off]) {
+          var st2 = siteByOff[ins.off], pa = !aDead[ins.off];
+          segOverhead += st2.cls === "mirroring" ? (pa ? 15 : 8)
+            : (pa ? 15 : 8) + (opts.chrRam ? 2 : 0);
+        }
         if (ins.op === 0x60) { segOverhead = 0; segSaved = 0; return; }
         if (!segOverhead || targetSet[ins.pc]) return;
         var nextIns = insns[idx + 1];
@@ -7946,8 +7949,13 @@ if (typeof module !== "undefined" && module.exports) {
         return sslot === cslot || sslot === cslot + 1;
       });
       if (overlap) clonePlan = null;
-      else trainerParams.clone = { reg: clonePlan.reg,
-                                   inv: clonePlan.inv };
+      /* Clone expansion is cache-free constant-time inline writes.
+         Do NOT set trainerParams.clone: cache maintenance in the
+         trainer bloated it past 768 B, the overflow retry dropped
+         dataFastChkNZ/dataS1NZ, and the fallback timing made the
+         whole screen flash (Astro Fang v3.8, title black 15/16
+         frames, attract scrambled/frozen). Padding removal in the
+         clone compensates the inline overhead instead. */
     }
     /* If specialised entries push the trainer past 768 B, drop
        them lowest-value first (CHR single, then R6/R7, then pair)
@@ -8236,6 +8244,8 @@ if (typeof module !== "undefined" && module.exports) {
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.GDMapper4 = api;
 })(typeof window !== "undefined" ? window : globalThis);
+
+
 
 
 /* ===== Mapper 7 protect conversion (emulator-proven) ===== */
@@ -10726,7 +10736,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.8",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.9",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
