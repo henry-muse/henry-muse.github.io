@@ -428,6 +428,7 @@ static bool haveBIOS = false;
 static bool biosIsFDS = false;      // supplied BIOS is a plain FDS BIOS
 static bool takeoverPending = false;
 static bool awaitingSide = false;
+static int biosLogoPleaseY = -1; // tracked PLEASE row of BIOS logo
 static int insertedFinal = 0;
 static bool insertedDoctor = false;
 static std::vector<uint8_t> insertedSide;
@@ -1314,48 +1315,79 @@ static void convertFrame() {
   }
   // Runtime patch: the BIOS boot logo reads VGHK-TEST instead of the
   // big trademark logo.  The BIOS file itself is never modified; this
-  // only paints over the logo area of the presented frame while the
-  // BIOS (not a game) is running.
-  int logoRed = 0;
+  // only paints over the logo word of the presented frame while the
+  // BIOS (not a game) is running.  The logo sign drops in from the top
+  // and cycles colours, so track it: the white PLEASE SET DISK CARD
+  // line is a 7-row cluster of wide white rows, and the trademark word
+  // sits 32..8 rows above it inside the sign (x 40..215).
   if (Doctor::haveBIOS && !Doctor::gameMode && Doctor::loaded) {
-    for (int y = 80; y < 140; y++)
-      for (int x = 32; x < 224; x++) {
-        uint8_t* d = &rgba[(y * 256 + x) * 4];
-        if (d[0] > 150 && d[1] < 110 && d[2] < 90) logoRed++;
+    for (int y = 8; y < 200; y++) {
+      int rows = 0;
+      for (int dy = 0; dy < 9 && y + dy < 240; dy++) {
+        int w = 0;
+        for (int x = 40; x < 216; x++) {
+          uint8_t* d = &rgba[((y + dy) * 256 + x) * 4];
+          if (d[0] > 240 && d[1] > 240 && d[2] > 240) w++;
+        }
+        if (w >= 40) rows++; else break;
       }
-  }
-  if (logoRed > 4000) {
-    static const char* glyphs[][7] = {
-      {"10001","10001","10001","10001","10001","01010","00100"}, // V
-      {"01110","10001","10000","10111","10001","10001","01110"}, // G
-      {"10001","10001","10001","11111","10001","10001","10001"}, // H
-      {"10001","10010","10100","11000","10100","10010","10001"}, // K
-      {"00000","00000","00000","11111","00000","00000","00000"}, // -
-      {"11111","00100","00100","00100","00100","00100","00100"}, // T
-      {"11111","10000","10000","11110","10000","10000","11111"}, // E
-      {"01111","10000","10000","01110","00001","00001","11110"}, // S
-    };
-    static const int text[] = {0,1,2,3,4,5,6,7,5}; // VGHK-TEST
-    const int scale = 3, gw = 5 * scale, gh = 7 * scale, gap = 2 * scale;
-    const int tw = 9 * gw + 8 * gap;
-    const int x0 = (256 - tw) / 2, y0 = 96;
-    // Clear the logo text area to the logo's red first.
-    for (int y = y0 - 6; y < y0 + gh + 6; y++)
-      for (int x = 24; x < 232; x++) {
-        uint8_t* d = &rgba[(y * 256 + x) * 4];
-        d[0] = 216; d[1] = 64; d[2] = 32; d[3] = 255;
+      if (rows >= 5 && rows <= 8) { Doctor::biosLogoPleaseY = y; break; }
+    }
+    int py = Doctor::biosLogoPleaseY;
+    if (py >= 40) {
+      // Dominant colours inside the sign word area: background + letters.
+      // Adapt to whichever colour phase the logo is in (red/blue/green).
+      int bestN = 0, fgN = 0; uint8_t bg[3] = {0,0,0}, fg[3] = {255,255,255};
+      {
+        struct Col { uint8_t r,g,b; int n; } cols[64]; int ncols = 0;
+        for (int y = py - 36; y < py - 4; y++)
+          for (int x = 40; x < 216; x++) {
+            uint8_t* d = &rgba[(y * 256 + x) * 4];
+            int i = 0;
+            while (i < ncols && !(cols[i].r==d[0] && cols[i].g==d[1] && cols[i].b==d[2])) i++;
+            if (i == ncols && ncols < 64) { cols[ncols] = {d[0],d[1],d[2],0}; ncols++; }
+            if (i < ncols) cols[i].n++;
+          }
+        for (int i = 0; i < ncols; i++) {
+          if (cols[i].n > bestN) { fgN = bestN; fg[0]=bg[0]; fg[1]=bg[1]; fg[2]=bg[2];
+            bestN = cols[i].n; bg[0]=cols[i].r; bg[1]=cols[i].g; bg[2]=cols[i].b; }
+          else if (cols[i].n > fgN) { fgN = cols[i].n; fg[0]=cols[i].r; fg[1]=cols[i].g; fg[2]=cols[i].b; }
+        }
       }
-    for (int i = 0; i < 9; i++)
-      for (int gy = 0; gy < 7; gy++)
-        for (int gx = 0; gx < 5; gx++)
-          if (glyphs[text[i]][gy][gx] == '1')
-            for (int dy = 0; dy < scale; dy++)
-              for (int dx = 0; dx < scale; dx++) {
-                int x = x0 + i * (gw + gap) + gx * scale + dx;
-                int y = y0 + gy * scale + dy;
-                uint8_t* d = &rgba[(y * 256 + x) * 4];
-                d[0] = 255; d[1] = 240; d[2] = 200; d[3] = 255;
-              }
+      bool bgIsLogo = bestN > 2500 && (bg[0] + bg[1] + bg[2] > 60);
+      if (bgIsLogo && fgN > 500) {
+        static const char* glyphs[][7] = {
+          {"10001","10001","10001","10001","10001","01010","00100"}, // V
+          {"01110","10001","10000","10111","10001","10001","01110"}, // G
+          {"10001","10001","10001","11111","10001","10001","10001"}, // H
+          {"10001","10010","10100","11000","10100","10010","10001"}, // K
+          {"00000","00000","00000","11111","00000","00000","00000"}, // -
+          {"11111","00100","00100","00100","00100","00100","00100"}, // T
+          {"11111","10000","10000","11110","10000","10000","11111"}, // E
+          {"01111","10000","10000","01110","00001","00001","11110"}, // S
+        };
+        static const int text[] = {0,1,2,3,4,5,6,7,5}; // VGHK-TEST
+        const int sx = 3, sy = 3, gw = 5 * sx, gh = 7 * sy, gap = 4;
+        const int tw = 9 * gw + 8 * gap;
+        const int x0 = (256 - tw) / 2, y0 = py - 31;
+        for (int y = py - 34; y < py - 5; y++)
+          for (int x = 40; x < 216; x++) {
+            uint8_t* d = &rgba[(y * 256 + x) * 4];
+            d[0] = bg[0]; d[1] = bg[1]; d[2] = bg[2]; d[3] = 255;
+          }
+        for (int i = 0; i < 9; i++)
+          for (int gy = 0; gy < 7; gy++)
+            for (int gx = 0; gx < 5; gx++)
+              if (glyphs[text[i]][gy][gx] == '1')
+                for (int dy = 0; dy < sy; dy++)
+                  for (int dx = 0; dx < sx; dx++) {
+                    int x = x0 + i * (gw + gap) + gx * sx + dx;
+                    int y = y0 + gy * sy + dy;
+                    uint8_t* d = &rgba[(y * 256 + x) * 4];
+                    d[0] = fg[0]; d[1] = fg[1]; d[2] = fg[2]; d[3] = 255;
+                  }
+      }
+    }
   }
 }
 
@@ -1402,6 +1434,7 @@ int gd_bios_boot() {
   Doctor::gameMode = false;
   Doctor::takeoverPending = false;
   Doctor::awaitingSide = false;
+  Doctor::biosLogoPleaseY = -1;
   Doctor::takeoverSides.clear();
   FDSDrive::rewindToStart();
   Doctor::loaded = true;
