@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.10</title>
+<title>gdconv 更新紀錄 v3.11</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,14 +29,14 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.10）。</p>
+  <p class="sub">只顯示最新一次更新（v3.11）。</p>
 
   <div class="card">
-    <h2>v3.10 更新內容</h2>
+    <h2>v3.11 更新內容</h2>
     <ul>
-      <li>Astro Fang 駕駛畫面條路同背景爛：v3.9 constant-time clone 每條 scanline 慢咗，scroll／CHR split 逐行漂移，HUD 低咗 3 行。v3.10 clone 改返 cache-skip（重複寫同一 mirroring／CHR pair 值時 7 cycle 跳過），同時用 lean alwaysRemap select entry 縮細 trainer，令全部快速 entry 保留，唔會重演 v3.8 閃爍。Emulator 驗證 title／attract／駕駛行到，HUD 位置改善；真機待 Benny 測試。</li>
-      <li>Blue Marlin 海浪變片假名：$C001 reload 寫入之前 patch 成 BIT，踩爛 Z flag，game 每 frame 自己 disable IRQ，海浪 CHR bank 換唔到。v3.10 reload 改 JSR noop 保留全部 flags，海浪正常。</li>
-      <li>支援清單已按 v3.10 重新產生（已驗證 16／可行・測試 1178／不支援 535，數字不變）。</li>
+      <li>Astro Fang 開機 logo 黑畫面：v3.10 trainer 每寫一次 select 都強制 remap，加上 cache 維護 overhead，NMI 尾段慢咗令開畫面寫入錯過 pre-render，成段 logo 黑晒。v3.11 select 改返 mode 冇變就唔 remap，cache 維護再減 cycle。Emulator 驗證 logo／title／attract／駕駛正常；真機待 Benny 測試。</li>
+      <li>Adventures of Lolo 2 喺 gdconv tester／preview 灰畫面：32K PRG 單 chunk 嘅 bank-encoded 檔，tester loader 認錯做 sequential，後半 PRG 放錯 chunk。v3.11 tester loader 按 container flag 認 bank-encoded，Lolo 2 同其他 32K PRG 遊戲喺 tester 正常行；轉出嚟嘅碟本身冇變。</li>
+      <li>Base Wars 一開機清 WRAM 會抹走 trainer，之前 guard 認唔到呢種清法（LDX／CPX／BCC 尾），會轉出壞檔。v3.11 guard 認到，正確拒絕，唔再出壞檔。支援清單本身已列 Base Wars 不支援（battery），數字不變：已驗證 16／可行・測試 1178／不支援 535。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>

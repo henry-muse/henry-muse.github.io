@@ -906,15 +906,16 @@ static bool loadSides(const std::vector<std::vector<uint8_t>>& sides) {
   int chrBank = 0;
   bool trainer = false;
   bool trainerEntry = false;
-  // Bank-encoded trainer sets encode the 32 KB chunk in the type field
-  // (chunk i => type i*0x10), including chunk 0 as type 0x00.  Detect the
-  // scheme from the presence of encoded CPU files so the type-0 pair is
-  // not mistaken for sequential chunks.  Sequential (flag 0xC0) and pure
-  // sets have no encoded CPU types and keep sequential placement.
-  bool bankEncoded = false;
-  if (!pure)
-    for (auto& f : files)
-      if (f.type >= 0x10 && (f.type & 0x0F) == 0) bankEncoded = true;
+  // Bank-encoded sets encode the 32 KB chunk in the type field
+  // (chunk i => type i*0x10), including chunk 0 as type 0x00.
+  // Doctor Header flag bit 7 clear means bank-encoded (0x00 no
+  // trainer, 0x40 trainer); bit 7 set means pure/sequential size
+  // substitution (0x80 pure, 0xC0 sequential + trainer).  Keying
+  // detection off a type >= 0x10 file instead misplaced the second
+  // 16 KB half of single-chunk (32 KB PRG) sets such as Adventures
+  // of Lolo 2 into chunk 1, leaving the fixed bank empty and the
+  // reset vector pointing at 00 00 (grey screen, PC=0).
+  bool bankEncoded = !pure;
   for (auto& f : files) {
     if (&f == header) continue;
     if ((f.type == 5 && f.addr >= 0x6000) ||
