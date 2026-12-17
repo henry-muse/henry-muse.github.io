@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>博士模擬器 · emu v0.1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:14px}
+h1{font-size:20px;margin:0 0 6px}.sub{color:#aaa;font-size:13px;line-height:1.6;margin:0 0 12px}
+canvas{width:min(100%,640px);aspect-ratio:256/240;background:#000;image-rendering:pixelated;display:block;border:1px solid #333}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+button,label.btn{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:9px 13px;font-size:14px;cursor:pointer}
+button:disabled{opacity:.4}button.primary{background:#ffd60a;color:#111;border-color:#ffd60a;font-weight:700}
+select{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:9px;max-width:100%}
+#log{background:#000;border:1px solid #333;border-radius:8px;padding:10px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto}
+.pad{display:flex;gap:8px;flex-wrap:wrap}.pad button{padding:12px 14px;touch-action:none;user-select:none}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<h1>博士模擬器 <small>emu v0.1</small></h1>
+<p class="sub">簡陋版。BIOS 唔包：將你自己嘅 BIOS 檔（8KB，例如 VTGD6.BIN）放喺呢頁同一個路徑，開頁會自動讀；或者撳「揀 BIOS」手動入。可以跑 .nes（mapper 0/2/3/66/70/152/87/180），亦可以手動入碟／蚊碟／換碟行真 BIOS。全部本地運行，唔上傳。</p>
+<canvas id="screen" width="256" height="240"></canvas>
+<div class="bar">
+  <label class="btn">揀 BIOS<input type="file" id="biosFile"></label>
+  <button id="biosBoot" class="primary" disabled>用 BIOS 開機</button>
+  <label class="btn">揀 .nes<input type="file" id="nesFile" accept=".nes"></label>
+  <button id="pauseBtn" disabled>暫停</button>
+  <button id="resetBtn" disabled>Reset</button>
+  <button id="muteBtn">靜音：開</button>
+</div>
+<div class="bar">
+  <label class="btn">揀磁碟檔（可多個）<input type="file" id="diskFiles" multiple></label>
+  <select id="sideSel"><option value="-1">（未有碟）</option></select>
+</div>
+<div class="bar">
+  <button id="insertBtn" disabled>入碟</button>
+  <button id="ejectBtn" disabled>蚊碟</button>
+  <button id="prevBtn" disabled>◀ 換上一面</button>
+  <button id="nextBtn" disabled>換下一面 ▶</button>
+  <button id="hleBtn" disabled>唔用 BIOS 直接載入全部碟面</button>
+</div>
+<div class="bar pad" id="pad">
+  <button data-btn="16">↑</button><button data-btn="32">↓</button>
+  <button data-btn="64">←</button><button data-btn="128">→</button>
+  <button data-btn="2">B</button><button data-btn="1">A</button>
+  <button data-btn="4">Select</button><button data-btn="8">Start</button>
+</div>
+<p class="sub">鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select。換碟流程：揀好碟面 → 入碟 →（未開機就撳用 BIOS 開機）；遊戲叫換碟嗰陣撳「換下一面」，或者先蚊碟再入另一面。</p>
+<div id="log">載入緊 core…</div>
+<p class="sub">VintageGadgetHK · core 改編自 NintendulatorNRS（Quietust／NewRisingSun），GPL v2，源碼見 <a href="source/gd_emu.cpp" style="color:#8ab4ff">source/</a> 同 ../gdconv/tester-source/。本站唔提供 BIOS、ROM 或磁碟檔案。</p>
+<script src="emu-core.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const logEl=$('log');let logLines=[];
+function log(m){logLines.push(m);if(logLines.length>30)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=1e9;}
+let M=null,running=false,paused=false,muted=true,buttons=0,sides=[],insertedIdx=-1,audioCtx=null;
+function put(bytes){const p=M._malloc(bytes.length);M.HEAPU8.set(bytes,p);return p;}
+function callBytes(fn,bytes){const p=put(bytes);const r=M[fn](p,bytes.length);M._free(p);return r;}
+function status(){return M.UTF8ToString(M._gd_status());}
+function error(){return M.UTF8ToString(M._gd_error());}
+function refreshBtns(){
+  const hasSides=sides.length>0;
+  $('biosBoot').disabled=!M||!M._gd_have_bios();
+  $('insertBtn').disabled=!hasSides;$('hleBtn').disabled=!hasSides;
+  $('ejectBtn').disabled=insertedIdx<0;
+  $('prevBtn').disabled=!hasSides;$('nextBtn').disabled=!hasSides;
+  $('pauseBtn').disabled=!running;$('resetBtn').disabled=!running;
+}
+async function trySamePathBIOS(){
+  const names=['VTGD6.BIN','VTGD4.BIN','bios.bin','BIOS.bin','bios.rom','BIOS.ROM','DISKSYS.ROM','disksys.rom'];
+  for(const name of names){
+    try{
+      const r=await fetch(name,{cache:'no-store'});
+      if(!r.ok)continue;
+      const buf=new Uint8Array(await r.arrayBuffer());
+      if(buf.length<8192)continue;
+      if(callBytes('_gd_set_bios',buf)){log('同路徑搵到 BIOS：'+name+'（'+buf.length+' bytes），已載入。撳「用 BIOS 開機」。');refreshBtns();return;}
+    }catch(e){}
+  }
+  log('同路徑未搵到 BIOS（試咗 VTGD6.BIN／bios.bin／DISKSYS.ROM 等）。放好 BIOS 檔喺呢頁旁邊再 refresh，或者手動揀 BIOS。');
+}
+function startLoop(){
+  if(running)return;running=true;refreshBtns();
+  const ctx=$('screen').getContext('2d');const img=ctx.createImageData(256,240);
+  function frame(){
+    requestAnimationFrame(frame);
+    if(paused||!M._gd_loaded())return;
+    M._gd_set_buttons(0,buttons);
+    M._gd_run_frame();
+    const fb=M._gd_framebuffer();
+    img.data.set(M.HEAPU8.subarray(fb,fb+256*240*4));
+    ctx.putImageData(img,0,0);
+    playAudio();
+  }
+  requestAnimationFrame(frame);
+}
+function playAudio(){
+  const len=M._gd_audio_length();if(!len)return;
+  if(muted){M._gd_audio_clear();return;}
+  try{
+    if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:48000});
+    const data=M.HEAPF32.subarray(M._gd_audio_data()/4,M._gd_audio_data()/4+len);
+    const buf=audioCtx.createBuffer(1,len,48000);buf.copyToChannel(data,0);
+    const src=audioCtx.createBufferSource();src.buffer=buf;src.connect(audioCtx.destination);src.start();
+  }catch(e){}
+  M._gd_audio_clear();
+}
+function insertSide(i){
+  if(i<0||i>=sides.length)return;
+  if(callBytes('_gd_insert_disk',sides[i].bytes)){insertedIdx=i;$('sideSel').value=String(i);log('已入碟：'+sides[i].name);}
+  else log('入碟失敗：'+error());
+  refreshBtns();
+}
+createGD().then(async m=>{
+  M=m;M._gd_init();log('Core 就緒。');
+  await trySamePathBIOS();refreshBtns();
+}).catch(e=>log('Core 載入失敗：'+e));
+$('biosFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f||!M)return;
+  const buf=new Uint8Array(await f.arrayBuffer());
+  log(callBytes('_gd_set_bios',buf)?('BIOS 已載入：'+f.name+'（'+buf.length+' bytes）'):('BIOS 失敗：'+error()));
+  refreshBtns();
+};
+$('biosBoot').onclick=()=>{if(M._gd_bios_boot()){log('BIOS 開機。'+(insertedIdx>=0?'碟已入：'+sides[insertedIdx].name:'未入碟，揀碟面撳入碟。'));startLoop();}else log('開機失敗：'+error());refreshBtns();};
+$('nesFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f||!M)return;
+  const buf=new Uint8Array(await f.arrayBuffer());
+  if(callBytes('_gd_load_nes',buf)){log(status()+'：'+f.name);startLoop();}
+  else log('載入失敗：'+error());
+  refreshBtns();
+};
+$('diskFiles').onchange=async e=>{
+  sides=[];insertedIdx=-1;
+  for(const f of e.target.files){
+    const buf=new Uint8Array(await f.arrayBuffer());
+    if(/\.fds$/i.test(f.name)){
+      let off=(buf.length>=16&&buf[0]===0x46&&buf[1]===0x44&&buf[2]===0x53)?16:0;
+      let n=0;
+      while(off+65500<=buf.length){sides.push({name:f.name+' side '+(++n),bytes:buf.slice(off,off+65500)});off+=65500;}
+      if(!n)sides.push({name:f.name,bytes:buf});
+    }else sides.push({name:f.name,bytes:buf});
+  }
+  sides.sort((a,b)=>a.name.localeCompare(b.name));
+  $('sideSel').innerHTML=sides.map((s,i)=>'<option value="'+i+'">'+s.name.replace(/</g,'&lt;')+'</option>').join('')||'<option value="-1">（未有碟）</option>';
+  log('揀咗 '+sides.length+' 面碟。揀一面撳入碟。');
+  refreshBtns();
+};
+$('insertBtn').onclick=()=>insertSide(parseInt($('sideSel').value,10));
+$('ejectBtn').onclick=()=>{M._gd_eject_disk();log('已蚊碟'+(insertedIdx>=0?'：'+sides[insertedIdx].name:''));insertedIdx=-1;refreshBtns();};
+$('nextBtn').onclick=()=>insertSide(Math.min(sides.length-1,(insertedIdx<0?parseInt($('sideSel').value,10):insertedIdx)+1));
+$('prevBtn').onclick=()=>insertSide(Math.max(0,(insertedIdx<0?parseInt($('sideSel').value,10):insertedIdx)-1));
+$('hleBtn').onclick=()=>{
+  M._gd_clear_sides();
+  for(const s of sides){const p=put(s.bytes);M._gd_add_side(p,s.bytes.length);M._free(p);}
+  if(M._gd_load_sides()){log(status()+'（直接載入，冇用 BIOS）');startLoop();}
+  else log('載入失敗：'+error());
+  refreshBtns();
+};
+$('pauseBtn').onclick=()=>{paused=!paused;$('pauseBtn').textContent=paused?'繼續':'暫停';};
+$('resetBtn').onclick=()=>{M._gd_reset();log('Reset。');};
+$('muteBtn').onclick=()=>{muted=!muted;$('muteBtn').textContent='靜音：'+(muted?'開':'關');};
+const keyMap={ArrowUp:16,ArrowDown:32,ArrowLeft:64,ArrowRight:128,KeyW:16,KeyS:32,KeyA:64,KeyD:128,KeyX:1,KeyZ:2,Enter:8,ShiftLeft:4,ShiftRight:4};
+addEventListener('keydown',e=>{const b=keyMap[e.code];if(b){buttons|=b;e.preventDefault();}});
+addEventListener('keyup',e=>{const b=keyMap[e.code];if(b){buttons&=~b;e.preventDefault();}});
+document.querySelectorAll('#pad button').forEach(btn=>{
+  const b=parseInt(btn.dataset.btn,10);
+  const on=e=>{buttons|=b;e.preventDefault();},off=e=>{buttons&=~b;e.preventDefault();};
+  btn.addEventListener('pointerdown',on);btn.addEventListener('pointerup',off);
+  btn.addEventListener('pointerleave',off);btn.addEventListener('pointercancel',off);
+});
+</script>
+</body>
+</html>
