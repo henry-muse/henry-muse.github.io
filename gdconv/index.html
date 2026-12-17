@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.13">· v3.14</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.15">· v3.15</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -6338,13 +6338,20 @@ if (typeof module !== "undefined" && module.exports) {
       "LDA #$" + hex((p.chrRam ? 0x00 : 0x80) | 0x10, 2),
       "mirrstore: STA $42FF", "PLA", "PLP", "RTS",
       "latchA: STA LATCH",
+      /* Clone games use the historical IRQ model (v3.15):
+         latch arms immediately, enable is a no-op (masters
+         neutralised enable with BIT). Drops the PEND/EN state
+         machine from the raster path; indexed $E000,X writes
+         still go through irqcommon, so an indexed disable
+         still cancels the timer. Non-clone games unchanged. */
       "latchcommon: PHP", "PHA", "STX XSAVE",
       "LDA REF", "STA PENDREF", "LDA #$00", "STA REF",
-      "INC PEND", "LDA EN", "BEQ latchdone", "JSR arm",
+      ...(p.clone ? ["JSR arm"]
+                   : ["INC PEND", "LDA EN", "BEQ latchdone", "JSR arm"]),
       "latchdone: LDX XSAVE", "PLA", "PLP", "RTS",
       "irqdis: PHP", "PHA", "LDA #$00", "STA EN", "STA $440C",
       "PLA", "PLP", "RTS",
-      "irqen: PHP", "PHA", "LDA #$01",
+      ...(p.clone ? ["irqen: RTS"] : ["irqen: PHP", "PHA", "LDA #$01"]),
       "irqcommon: STA EN", "BEQ irqoff", "LDA PEND", "BEQ irqdone",
       "STX XSAVE", "JSR arm", "LDX XSAVE", "JMP irqdone",
       "irqoff: LDA #$00", "STA $440C",
@@ -10861,7 +10868,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.14",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.15",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),

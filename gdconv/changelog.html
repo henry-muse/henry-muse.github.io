@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.13</title>
+<title>gdconv 更新紀錄 v3.15</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,12 +29,12 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.14）。</p>
+  <p class="sub">只顯示最新一次更新（v3.15）。</p>
 
   <div class="card">
-    <h2>v3.14 更新內容</h2>
+    <h2>v3.15 更新內容</h2>
     <ul>
-      <li>Astro Fang 條路／路邊／天空再修：raster clone 嘅 CHR pair 寫入改用固定時間直接寫，唔再用 cache（cache miss 每行慢約 18 cycles，累積令路邊橫紋、車身爛一半）；IRQ 提早量由 4 行改 2 行。用準確 emulator（Mesen）對原版序列驗證：條路同車身回復正常，地平線／HUD 位置差約 2–3 行，路邊樹顏色同 HUD 速度數字頂行仍有少少差異，未完全 exact。真機待 Benny 測試。</li>
+      <li>Astro Fang／raster clone 遊戲改用歷史師傅 IRQ 做法：latch 一寫即 arm、enable 變 no-op，唔再行 PEND/EN 狀態機（非 clone 遊戲輸出不變）。Emulator 對比 v3.14：attract 駕駛畫面路邊灌木回復、路面雜塊消失，HUD 位置再近原版一行；地平線／HUD 仍差約 2 行，未完全 exact。真機待 Benny 測試。</li>
       <li>支援清單數字不變：已驗證 16／可行・測試 1178／不支援 535。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>

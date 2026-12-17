@@ -217,7 +217,7 @@ rowsEl.addEventListener('click',function(e){
   document.getElementById('dMeta').textContent=(region==='JP'?'日版':'美版')
     +' · Mapper '+g[1]+' · PRG '+g[2]+' KB · CHR '+(g[3]?g[3]+' KB':'RAM')
     +(g[4]?' · 有 battery save':'');
-  document.getElementById('dReason').textContent=g[6]||'gdconv v3.14 未支援呢隻遊戲。';
+  document.getElementById('dReason').textContent=g[6]||'gdconv v3.15 未支援呢隻遊戲。';
   overlay.classList.add('show');
   document.getElementById('dClose').focus();
 });
