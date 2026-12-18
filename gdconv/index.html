@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.15">· v3.15</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.16">· v3.16</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -3860,8 +3860,9 @@ var GDMapper1 = (function () {
 
   /* ---------- trainer: tiny two-pass assembler + source ----------
    * Ported from build_prototype.py. Placeholders are filled from
-   * the PRG/CHR sizes; at 128K/128K every value matches the
-   * prototype, so the emitted trainer is byte-identical. */
+   * the PRG/CHR sizes. (v3.16 changed the entry/apply scratch
+   * handling for NMI re-entrancy, so the trainer no longer
+   * matches the original prototype byte for byte.) */
   var ASM_OPS = {
     "LDA #":0xA9, "LDA a":0xAD, "LDA ax":0xBD,
     "STA a":0x8D, "STA ax":0x9D,
@@ -3873,7 +3874,7 @@ var GDMapper1 = (function () {
     "RTS ":0x60, "PHP ":0x08, "PLP ":0x28,
     "PHA ":0x48, "PLA ":0x68, "TXA ":0x8A,
     "TYA ":0x98, "TAX ":0xAA, "TAY ":0xA8,
-    "INX ":0xE8, "CLC ":0x18, "ASL A":0x0A, "LSR A":0x4A
+    "INX ":0xE8, "TSX ":0xBA, "CLC ":0x18, "ASL A":0x0A, "LSR A":0x4A
   };
   function assemble(src, org) {
     var labels = {}, items = [], pc = org;
@@ -3921,6 +3922,22 @@ var GDMapper1 = (function () {
     return new Uint8Array(code);
   }
 
+  /* v3.16 NMI re-entrancy fix (Back to the Future II & III):
+     entries must not stash the incoming A in a shared scratch
+     byte -- an NMI landing between the stash and the reload,
+     whose handler calls another serial routine, overwrites it
+     and the outer entry applies the inner value (PRG shadow
+     took the CHR1 value, crash into the wrong bank). Instead
+     each entry pushes P/A/X/Y first and reloads A from its own
+     stack slot ($0103,X after TSX; A sits at SP+3). Edge case:
+     entry with SP $00-$03 (pushes wrap the stack page) would
+     read past $01FF -- that stack state is already pathological
+     for a 4-byte push, accepted. apply likewise saves/restores
+     SH_TMP2 on the stack (applyexit) so a nested apply cannot
+     corrupt the outer CHR/PRG loop base. Residual: apply's
+     window writes are still not atomic vs NMI (half-old/half-new
+     PRG map visible to the handler head); no evidence it bites,
+     accepted for now. */
   var TRAINER_ASM = [
     "        JMP control",
     "        JMP init",
@@ -3941,53 +3958,53 @@ var GDMapper1 = (function () {
     "        STA SH_CHR1",
     "        JSR apply",
     "        RTS",
-    "control: STA SH_TMP",
-    "        PHP",
+    "control: PHP",
     "        PHA",
     "        TXA",
     "        PHA",
     "        TYA",
     "        PHA",
-    "        LDA SH_TMP",
+    "        TSX",
+    "        LDA $0103,X",
     "        BMI resetseq",
     "        AND #$1F",
     "        STA SH_CTRL",
     "        JSR apply",
     "        JMP restore",
-    "chr0:   STA SH_TMP",
-    "        PHP",
+    "chr0: PHP",
     "        PHA",
     "        TXA",
     "        PHA",
     "        TYA",
     "        PHA",
-    "        LDA SH_TMP",
+    "        TSX",
+    "        LDA $0103,X",
     "        BMI resetseq",
     "        AND #$__CHR_MASK__",
     "        STA SH_CHR0",
     "        JSR apply",
     "        JMP restore",
-    "chr1:   STA SH_TMP",
-    "        PHP",
+    "chr1: PHP",
     "        PHA",
     "        TXA",
     "        PHA",
     "        TYA",
     "        PHA",
-    "        LDA SH_TMP",
+    "        TSX",
+    "        LDA $0103,X",
     "        BMI resetseq",
     "        AND #$__CHR_MASK__",
     "        STA SH_CHR1",
     "        JSR apply",
     "        JMP restore",
-    "prgbank: STA SH_TMP",
-    "        PHP",
+    "prgbank: PHP",
     "        PHA",
     "        TXA",
     "        PHA",
     "        TYA",
     "        PHA",
-    "        LDA SH_TMP",
+    "        TSX",
+    "        LDA $0103,X",
     "        BMI resetseq",
     "        AND #$0F",
     "        STA SH_PRG",
@@ -4004,7 +4021,9 @@ var GDMapper1 = (function () {
     "        PLA",
     "        PLP",
     "        RTS",
-    "apply:  LDA SH_CTRL",
+    "apply:  LDA SH_TMP2",
+    "        PHA",
+    "        LDA SH_CTRL",
     "        AND #$03",
     "        CMP #$02",
     "        BCC single",
@@ -4089,7 +4108,7 @@ var GDMapper1 = (function () {
     "        LDA SH_TMP2",
     "        ORA #$0C",
     "        STA $E000",
-    "        RTS",
+    "        JMP applyexit",
     "mode2:  LDA #$00",
     "        STA $8000",
     "        LDA #$04",
@@ -4103,7 +4122,7 @@ var GDMapper1 = (function () {
     "        STA $C000",
     "        ORA #$04",
     "        STA $E000",
-    "        RTS",
+    "        JMP applyexit",
     "mode3:  LDA SH_PRG",
     "        AND #$__PRG_MASK__",
     "        ASL A",
@@ -4117,6 +4136,8 @@ var GDMapper1 = (function () {
     "        STA $C000",
     "        LDA #$__FIXED_HI__",
     "        STA $E000",
+    "applyexit: PLA",
+    "        STA SH_TMP2",
     "        RTS"
   ].join("\n");
 
@@ -4128,7 +4149,7 @@ var GDMapper1 = (function () {
       .replace(/__PRG_MASK__/g, hex2(prgKB / 16 - 1))
       .replace(/__FIXED_LO__/g, hex2((num8k - 2) << 2))
       .replace(/__FIXED_HI__/g, hex2((num8k - 1) << 2));
-    var vars = { SH_TMP2: 0x71F5, SH_TMP: 0x71F4, SH_CTRL: 0x71F0,
+    var vars = { SH_TMP2: 0x71F5, SH_CTRL: 0x71F0,
                  SH_CHR0: 0x71F1, SH_CHR1: 0x71F2, SH_PRG: 0x71F3 };
     Object.keys(vars).sort(function (a, b) { return b.length - a.length; })
       .forEach(function (k) {
@@ -9164,7 +9185,7 @@ var GD = (function () {
     { base: 0xC0, prgKB: 32,  chrKB: 16, hidden: true,  chrOwnSide: false },
     { base: 0xA0, prgKB: 32,  chrKB: 32, hidden: false, chrOwnSide: false },
     { base: 0x00, prgKB: 128, chrKB: 0,  hidden: false, chrOwnSide: false },
-    { base: 0x20, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false },
+    { base: 0x40, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false }, /* mode 2: UxROM-256 (switchable latch&15, fixed bank 15); mode 1 (0x20) is the mapper-70/152 latch layout, not UxROM-256 (v3.16 fix) */
     { base: 0x80, prgKB: 128, chrKB: 32, hidden: false, chrOwnSide: true },
     /* Reverse UNROM (Mapper 180 class): 256 KB PRG, four sides.
        Note: there is deliberately no normal "Custom" (mode 001)

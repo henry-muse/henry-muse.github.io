@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.15</title>
+<title>gdconv 更新紀錄 v3.16</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,12 +29,13 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.15）。</p>
+  <p class="sub">只顯示最新一次更新（v3.16）。</p>
 
   <div class="card">
-    <h2>v3.15 更新內容</h2>
+    <h2>v3.16 更新內容</h2>
     <ul>
-      <li>Astro Fang／raster clone 遊戲改用歷史師傅 IRQ 做法：latch 一寫即 arm、enable 變 no-op，唔再行 PEND/EN 狀態機（非 clone 遊戲輸出不變）。Emulator 對比 v3.14：attract 駕駛畫面路邊灌木回復、路面雜塊消失，HUD 位置再近原版一行；地平線／HUD 仍差約 2 行，未完全 exact。真機待 Benny 測試。</li>
+      <li>Mapper 2／PRG 256KB（UxROM-256）修正 Doctor mode：之前用錯 mode 1（mode byte 20/30），轉出嚟入唔到 game（灰畫面）；而家用啱 mode 2（40 直向／50 橫向）。受影響：星霊狩り、Best of the Best Championship Karate、Paperboy 2 等 mapper 2 256KB 遊戲。Emulator 驗證三隻畫面同原版逐 frame 一致；真機待 Benny 測試。</li>
+      <li>Mapper 1 trainer 修復 NMI 插隊 bug：之前 trainer 用共用暫存位存傳入值，NMI handler 入面再 call serial routine 會覆寫，令 PRG bank 寫錯、玩一陣花畫面炒機（Back to the Future Part II &amp; III 實證）。而家改用 stack 保存，apply 暫存亦加 save/restore。Emulator 驗證 BTTF 三種撳掣方式跑 7200 frames 無炒，Snow Bros 等 mapper 1 樣本無 regression；真機待 Benny 測試。所有 mapper 1 轉換輸出都會變，舊碟要重新轉。</li>
       <li>支援清單數字不變：已驗證 16／可行・測試 1178／不支援 535。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
