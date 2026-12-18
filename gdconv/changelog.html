@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.16</title>
+<title>gdconv 更新紀錄 v3.17</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,14 +29,15 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.16）。</p>
+  <p class="sub">只顯示最新一次更新（v3.17）。</p>
 
   <div class="card">
-    <h2>v3.16 更新內容</h2>
+    <h2>v3.17 更新內容</h2>
     <ul>
-      <li>Mapper 2／PRG 256KB（UxROM-256）修正 Doctor mode：之前用錯 mode 1（mode byte 20/30），轉出嚟入唔到 game（灰畫面）；而家用啱 mode 2（40 直向／50 橫向）。受影響：星霊狩り、Best of the Best Championship Karate、Paperboy 2 等 mapper 2 256KB 遊戲。Emulator 驗證三隻畫面同原版逐 frame 一致；真機待 Benny 測試。</li>
-      <li>Mapper 1 trainer 修復 NMI 插隊 bug：之前 trainer 用共用暫存位存傳入值，NMI handler 入面再 call serial routine 會覆寫，令 PRG bank 寫錯、玩一陣花畫面炒機（Back to the Future Part II &amp; III 實證）。而家改用 stack 保存，apply 暫存亦加 save/restore。Emulator 驗證 BTTF 三種撳掣方式跑 7200 frames 無炒，Snow Bros 等 mapper 1 樣本無 regression；真機待 Benny 測試。所有 mapper 1 轉換輸出都會變，舊碟要重新轉。</li>
-      <li>支援清單數字不變：已驗證 16／可行・測試 1178／不支援 535。</li>
+      <li>Mapper 16／159 mirroring stub 改用舊師傅嘅短 transform：之前 stub 太長，令龍珠 Z 一代地圖啤牌窗花屏、冇咗啤牌（Benny dump 實證），二代同一症狀。而家 emulator 驗證一代啤牌返嚟、二代畫面同歷史版一致；真機待 Benny 測試。所有 Mapper 16 轉換輸出都會變，舊碟要重新轉。</li>
+      <li>新增 Mapper 159 支援：同 Mapper 16 同一粒 LZ93D50，只係 EEPROM 細啲，存檔一樣斷電會冇。龍珠 Z 一代、Magical タルるートくん 1／2、SD Gundam 外伝 1 由不支援變可行/測試（寫 register 方式要 recogniser 認到先轉到；一代、Magical 1、SD Gundam 1 已 emulator 驗證轉到同行到，Magical 2 未逐隻試）。</li>
+      <li>Mapper 4 trainer 減 overhead：recogniser 而家識證明 PHA/PLA 保存嘅 select 值、data X/Y 寫入有專用快速入口、data 寫入會按本地證明嘅 SEL 值行快速路徑。Aces꞉ Iron Eagle 3 版權畫面之前花屏散字，而家 emulator 驗證畫面同原版一致，標題同 attract 無變；真機待 Benny 測試。部分 Mapper 4 轉換輸出會變，舊碟建議重新轉。</li>
+      <li>支援清單更新：已驗證 16／可行・測試 1182／不支援 531（Mapper 159 四隻由不支援變可行/測試）。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>

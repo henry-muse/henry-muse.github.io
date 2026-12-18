@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.16">· v3.16</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.17">· v3.17</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -2463,7 +2463,11 @@ if (typeof module !== "undefined" && module.exports)
  *   convertMapper16(prg, chr, headerInfo)
  *     prg, chr: Uint8Array (ArrayBuffer / plain array also accepted)
  *     headerInfo: gdconv parseRom()-shaped object, all fields
- *       optional except that mapper, when present, must be 16.
+ *       optional except that mapper, when present, must be 16
+ *       or 159 (v3.17: mapper 159 is the same LZ93D50 with a
+ *       128-byte X24C01 EEPROM instead of 256-byte 24C02;
+ *       banking/mirroring/IRQ identical, save still emulated
+ *       in WRAM and lost at power-off).
  *       Recognised: mapper, submapper, prgKB, chrKB, fourScreen,
  *       chrTruncated, battery.  iNES mirroring is ignored: on this
  *       mapper mirroring is mapper-controlled via $8009, and the
@@ -2568,21 +2572,30 @@ if (typeof module !== "undefined" && module.exports)
       0x8D, 0x00, 0xA0,                  /* STA $A000 */
       0x68, 0x28, 0x60                   /* PLA / PLP / RTS */
     ]);
+    /* v3.17 short LSR/ROR transform, historical style (FC8007
+       DBZ1 / FC8006 DBZ2 trainers): 0=V, 1=H, 2=S0, 3=S1 with
+       Doctor mode 1 bits. The previous longer CMP/AND/ASL stub
+       shifted the following CHR/mirror/scroll writes across a
+       PPU fetch boundary in the DBZ-engine split path, losing
+       the card window (Benny DBZ1 dump, 2026-12-18; DBZ2 same
+       symptom). Stub timing, not mirroring semantics or mode
+       bits, was the cause (mode-bits-only control still garbled
+       in gd-emu; short stub matches the historical DBZ2 hash).
+       Preserves A and flags; mirrorX/mirrorY derive from
+       mirrorBody.slice(2). Emulator-proven, Benny hardware
+       test pending. */
     var mirrorBody = [
       0x08, 0x48,                        /* PHP / PHA */
-      0xC9, 0x02,                        /* CMP #$02 */
-      0x90, 0x14,                        /* BCC vh */
-      0x29, 0x01,                        /* AND #$01 */
-      0xF0, 0x08,                        /* BEQ single0 */
-      0xA9, 0x90, 0x8D, 0xFE, 0x42,      /* LDA #$90 / STA $42FE (single 1) */
-      0x68, 0x28, 0x60,
-      0xA9, 0x00, 0x8D, 0xFE, 0x42,      /* single0: LDA #$00 / STA $42FE */
-      0x68, 0x28, 0x60,
-      0x29, 0x01,                        /* vh: AND #$01 */
-      0x0A, 0x0A, 0x0A, 0x0A,            /* ASL x4: bit4 = horizontal */
-      0xEA, 0xEA,                        /* NOP NOP (mode bits 0) */
-      0x8D, 0xFF, 0x42,                  /* STA $42FF */
-      0x68, 0x28, 0x60
+      0x4A, 0x6A,                        /* LSR / ROR */
+      0x09, 0x20,                        /* ORA #$20 (Doctor mode 1) */
+      0x10, 0x02,                        /* BPL +2 */
+      0x09, 0x10,                        /* ORA #$10 */
+      0x29, 0x30,                        /* AND #$30 */
+      0xB0, 0x06,                        /* BCS single */
+      0x8D, 0xFF, 0x42,                  /* STA $42FF (V/H) */
+      0x68, 0x28, 0x60,                  /* PLA / PLP / RTS */
+      0x8D, 0xFE, 0x42,                  /* single: STA $42FE (S0/S1) */
+      0x68, 0x28, 0x60                   /* PLA / PLP / RTS */
     ];
     emit("mirror", mirrorBody);
     emit("irqhi", [
@@ -2688,8 +2701,9 @@ if (typeof module !== "undefined" && module.exports)
 
   /* ---------------- main conversion ---------------- */
   /* Baseline-first: the proven conversion runs first and its
-     output is returned unchanged whenever it succeeds (so
-     DBZ2-class output stays byte-identical to gdconv v2.7).
+     output is returned unchanged whenever it succeeds (v3.17
+     short mirror stub aside, DBZ2-class output is otherwise
+     the v2.7 shape).
      Only on a baseline refusal does the v2.8 extended
      recogniser run: STX/STY register writes, indexed CHR
      loops and STA $8000,Y dispatch, split $6009-$600C
@@ -2713,12 +2727,17 @@ if (typeof module !== "undefined" && module.exports)
     var prgOrig = toBytes(prgIn), chrOrig = toBytes(chrIn);
     var info = headerInfo || {};
     if (!prgOrig || !chrOrig) return refuse("bad-input", "prg/chr must be byte arrays");
-    if (info.mapper !== undefined && info.mapper !== null && info.mapper !== 16) {
+    if (info.mapper !== undefined && info.mapper !== null &&
+        info.mapper !== 16 && info.mapper !== 159) {
       return refuse("not-mapper16", "mapper is " + info.mapper);
     }
     if (info.fourScreen) return refuse("four-screen", "four-screen mirroring cannot be represented");
     if (info.chrTruncated) return refuse("chr-truncated", "CHR data is truncated");
     if (info.submapper !== undefined && info.submapper !== null) {
+      if (info.mapper === 159 && info.submapper !== 0) {
+        return refuse("ambiguous-variant",
+          "unknown Mapper 159 submapper " + info.submapper);
+      }
       if (info.submapper >= 1 && info.submapper <= 3) {
         return refuse("fcg-variant", "NES 2.0 submapper " + info.submapper +
           " is the FCG ($6000) variant; only LZ93D50 ($8000) is proven");
@@ -6475,13 +6494,77 @@ if (typeof module !== "undefined" && module.exports) {
       if (nz) {
         /* N/Z-dead site (recogniser proof): skip PHP/PLP, check
            SEL with LDA/EOR so carry is preserved on every path. */
+        /* v3.17: same SEL extension as dataFastChk, CHR single
+           regs 2-5 only (R6/R7 bodies use ASL, which clobbers
+           carry -- the NZ proof only covers N/Z). Cumulative
+           EOR chain keeps carry intact on every path. */
+        var dfnChecks = [], dfnBodies = [];
+        var dfnXor = p.dfcFirstNZ ? 0x00 : 0x01;
+        (p.dfcSelsNZ || []).forEach(function (selV) {
+          var reg = selV & 7, inv = selV & 0x80;
+          if (reg < 2 || reg >= 6) return;
+          var lab = "dfnS" + selV;
+          dfnChecks.push("EOR #$" + hex(dfnXor ^ selV, 2), "BEQ " + lab);
+          dfnXor = selV;
+          var sslot = inv ? reg - 2 : reg + 2;
+          dfnBodies.push(lab + ": PLA",
+            "AND #$" + hex(p.chrMask || 0xFF, 2), ...base,
+            "STA $" + hex(0x4400 + sslot, 4), ...tail);
+        });
+        if (p.dfcFirstNZ && dfnChecks.length)
+          return ["dataFastChkNZ: PHA", "PHA", "LDA SEL",
+            ...dfnChecks, "EOR #$" + hex(dfnXor, 2), "BEQ dfn0",
+            "EOR #$01", "BEQ dfn1",
+            "PLA", "PLA", "JMP data",
+            ...body0, ...body1, ...dfnBodies];
         return ["dataFastChkNZ: PHA", "PHA", "LDA SEL", "BEQ dfn0",
-          "EOR #$01", "BEQ dfn1", "PLA", "PLA", "JMP data",
-          ...body0, ...body1];
+          "EOR #$01", "BEQ dfn1", ...dfnChecks,
+          "PLA", "PLA", "JMP data",
+          ...body0, ...body1, ...dfnBodies];
       }
+      /* v3.17: also fast-check the SEL values locally proven
+         at this game's fast-check sites (CHR single regs 2-5,
+         PRG R6/R7; p.dfcSels, chosen in convertMapper4V28,
+         empty for clone games so the Astro Fang raster path is
+         unchanged). Other values fall through the extra
+         compares to the generic dispatcher as before.
+         Bodies mirror the dataS spec entries (chrMask/chrRam
+         base, R6SH + window by SEL bit 6 for R6). */
+      var dfcChecks = [], dfcBodies = [];
+      (p.dfcSels || []).forEach(function (selV) {
+        var reg = selV & 7, inv = selV & 0x80;
+        var lab = "dfcS" + selV;
+        dfcChecks.push("CMP #$" + hex(selV, 2), "BEQ " + lab);
+        var body = [lab + ": PLA"];
+        if (reg < 6) {
+          var sslot = inv ? reg - 2 : reg + 2;
+          body.push("AND #$" + hex(p.chrMask || 0xFF, 2), ...base,
+                    "STA $" + hex(0x4400 + sslot, 4));
+        } else if (reg === 6) {
+          body.push("ASL A", "ASL A", "AND #$" + hex(p.prgMask, 2));
+          if (p.dynamic) body.push("STA R6SH");
+          body.push("STA $" + ((selV & 0x40) ? "C000" : "8000"));
+        } else {
+          body.push("ASL A", "ASL A", "AND #$" + hex(p.prgMask, 2),
+                    "STA $A000");
+        }
+        body.push(...tail);
+        dfcBodies.push(...body);
+      });
+      /* Locally-proven values first when the fast-check sites'
+         local SEL evidence is mostly those values, not 0/1
+         (Aces copyright path runs SEL $C2/$C3; checking 0/1
+         first costs ~7 cycles a call in the vblank budget).
+         Otherwise 0/1 first, pair path cycle count unchanged. */
+      if (p.dfcFirst && dfcChecks.length)
+        return ["dataFastChk: PHP", "PHA", "PHA", "LDA SEL",
+          ...dfcChecks, "BEQ dfc0", "CMP #$01", "BEQ dfc1",
+          "PLA", "PLA", "PLP", "JMP data",
+          ...body0, ...body1, ...dfcBodies];
       return ["dataFastChk: PHP", "PHA", "PHA", "LDA SEL", "BEQ dfc0",
-        "CMP #$01", "BEQ dfc1", "PLA", "PLA", "PLP", "JMP data",
-        ...body0, ...body1];
+        "CMP #$01", "BEQ dfc1", ...dfcChecks,
+        "PLA", "PLA", "PLP", "JMP data",
+        ...body0, ...body1, ...dfcBodies];
     }
     var specM = /^dataS(\d+)(NZ)?$/.exec(name);
     if (specM) {
@@ -6516,6 +6599,40 @@ if (typeof module !== "undefined" && module.exports) {
       if (specM[2]) lines.push("PLA", "RTS");
       else lines.push("JMP specrestore");
       return lines;
+    }
+    var specXY = /^data([XY])S(\d+)$/.exec(name);
+    if (specXY) {
+      /* v3.17: data X/Y site with recogniser-proven SEL gets an
+         unconditional specialised entry, same register body as
+         dataS. A/flags preserved, X/Y untouched (value taken
+         from X/Y into A after saving A). Inline PLA/PLP/RTS
+         restore, no specrestore needed. */
+      var selV2 = +specXY[2], reg2 = selV2 & 7, inv2 = selV2 & 0x80;
+      var lines2 = [name + ": PHP", "PHA",
+                    specXY[1] === "X" ? "TXA" : "TYA"];
+      if (p.clone && reg2 === p.clone.reg && inv2 === p.clone.inv)
+        lines2.push("STA CLONEDATA");
+      if (reg2 < 2) {
+        var slot2 = reg2 * 2 + (inv2 ? 4 : 0);
+        lines2.push("AND #$" + hex((p.chrMask || 0xFF) & 0xFE, 2));
+        if (p.chrRam) lines2.push("ORA #$78");
+        lines2.push("STA $" + hex(0x4400 + slot2, 4), "ORA #$01",
+                    "STA $" + hex(0x4401 + slot2, 4));
+      } else if (reg2 < 6) {
+        var sslot2 = inv2 ? reg2 - 2 : reg2 + 2;
+        lines2.push("AND #$" + hex(p.chrMask || 0xFF, 2));
+        if (p.chrRam) lines2.push("ORA #$78");
+        lines2.push("STA $" + hex(0x4400 + sslot2, 4));
+      } else if (reg2 === 6) {
+        lines2.push("ASL A", "ASL A", "AND #$" + hex(p.prgMask, 2));
+        if (p.dynamic) lines2.push("STA R6SH");
+        lines2.push("STA $" + ((selV2 & 0x40) ? "C000" : "8000"));
+      } else {
+        lines2.push("ASL A", "ASL A", "AND #$" + hex(p.prgMask, 2),
+                    "STA $A000");
+      }
+      lines2.push("PLA", "PLP", "RTS");
+      return lines2;
     }
     if (name === "dataX") return ["dataX: PHP", "PHA", "TXA", "PHA",
                                   "JMP datacommon"];
@@ -6698,7 +6815,166 @@ if (typeof module !== "undefined" && module.exports) {
       }
       return false;
     }
+    /* Stack-restore select proof (v3.17, Aces - Iron Eagle 3):
+       a select-A site whose A comes from a PLA shortly before
+       it, where the matching PHA is fed only by LDA #imm values
+       that all share one mode bit, proves that bit even though
+       the abstract interpretation loses A across the PLA/JSR.
+       Strict local pattern only, same spirit as localModeBit:
+       PLA within 8 bytes before the site with no intervening
+       A write/branch/call/stack op; matching PHA within 48
+       bytes, straight-line decode to the PLA with PHA/PHP vs
+       PLA/PLP balanced, no TXS/TSX/RTS/RTI/JMP, branches only
+       forward inside the span, no store that can hit the stack
+       page; an intervening JSR is treated as stack-balanced
+       (the game itself relies on the PLA restoring the pushed
+       value). The PHA value window (<=24 bytes, clean decode
+       ending at the PHA) must contain at least one LDA #imm,
+       every LDA #imm in it must share the mode bit, and no
+       other instruction may write A. Any candidate proving the
+       opposite bit rejects the proof. Cached per site offset. */
+    var stackModeCache = {};
+    function stackModeBit(off) {
+      if (stackModeCache[off] !== undefined) return stackModeCache[off];
+      var results = {};
+      var aWrites = [0xA9,0xA5,0xAD,0xBD,0xB9,0xB5,0xA1,0xB1,0x8A,0x98,
+                     0x68,0x29,0x09,0x49,0x69,0xE9,0x0A,0x4A,0x2A,0x6A];
+      for (var q = off - 1; q >= Math.max(0, off - 8); q--) {
+        if (prg[q] !== 0x68) continue; /* PLA */
+        var pc = q + 1, ok = true;
+        while (pc < off) {
+          var len0 = OP_LEN[prg[pc]];
+          if (!len0 || pc + len0 > off || BRANCH[prg[pc]] ||
+              aWrites.indexOf(prg[pc]) >= 0 ||
+              [0x20,0x4C,0x6C,0x60,0x40,0x48,0x08,0x28,0x9A,0xBA]
+                .indexOf(prg[pc]) >= 0) { ok = false; break; }
+          pc += len0;
+        }
+        if (!ok || pc !== off) continue;
+        for (var p = q - 1; p >= Math.max(0, q - 48); p--) {
+          if (prg[p] !== 0x48) continue; /* PHA */
+          var depth = 0, pc2 = p + 1, ok2 = true;
+          while (pc2 < q) {
+            var op = prg[pc2], len = OP_LEN[op];
+            if (!len || pc2 + len > q || op === 0x00) { ok2 = false; break; }
+            if (op === 0x48 || op === 0x08) depth++;
+            else if (op === 0x68 || op === 0x28) {
+              depth--; if (depth < 0) { ok2 = false; break; }
+            } else if ([0x9A,0xBA,0x60,0x40,0x4C,0x6C].indexOf(op) >= 0) {
+              ok2 = false; break;
+            } else if (op === 0x20) { /* JSR: stack-balanced assumed */
+              if ((prg[pc2 + 1] | (prg[pc2 + 2] << 8)) < 0x8000) {
+                ok2 = false; break;
+              }
+            } else if (BRANCH[op]) {
+              var tgt = pc2 + 2 + (prg[pc2 + 1] >= 128
+                        ? prg[pc2 + 1] - 256 : prg[pc2 + 1]);
+              if (tgt <= pc2 || tgt > q) { ok2 = false; break; }
+            }
+            if (op === 0x8D || op === 0x8E || op === 0x8C) {
+              var aAddr = prg[pc2 + 1] | (prg[pc2 + 2] << 8);
+              if (aAddr >= 0x0100 && aAddr < 0x0200) { ok2 = false; break; }
+            }
+            if (op === 0x81 || op === 0x91) { ok2 = false; break; }
+            if (op === 0x9D || op === 0x99) {
+              var iAddr = prg[pc2 + 1] | (prg[pc2 + 2] << 8);
+              if (iAddr < 0x2000) { ok2 = false; break; }
+            }
+            pc2 += len;
+          }
+          if (!ok2 || pc2 !== q || depth !== 0) continue;
+          for (var s0 = Math.max(0, p - 24); s0 < p; s0++) {
+            var pc3 = s0, ok3 = true, bits = null, seenImm = false;
+            while (pc3 < p) {
+              var op3 = prg[pc3], len3 = OP_LEN[op3];
+              if (!len3 || pc3 + len3 > p || op3 === 0x00) {
+                ok3 = false; break;
+              }
+              if (op3 === 0xA9) {
+                seenImm = true;
+                var bit = (prg[pc3 + 1] & 0x40) ? 1 : 0;
+                if (bits === null) bits = bit;
+                else if (bits !== bit) { ok3 = false; break; }
+              } else if (aWrites.indexOf(op3) >= 0 ||
+                  [0x20,0x4C,0x6C,0x60,0x40,0x48,0x08,0x28,0x9A,0xBA]
+                    .indexOf(op3) >= 0) { ok3 = false; break; }
+              else if (BRANCH[op3]) {
+                var tgt3 = pc3 + 2 + (prg[pc3 + 1] >= 128
+                           ? prg[pc3 + 1] - 256 : prg[pc3 + 1]);
+                if (tgt3 <= pc3 || tgt3 > p) { ok3 = false; break; }
+              }
+              pc3 += len3;
+            }
+            if (ok3 && pc3 === p && seenImm) results[bits] = true;
+          }
+        }
+      }
+      var ks = Object.keys(results);
+      var out = ks.length === 1 ? +ks[0] : -1;
+      stackModeCache[off] = out;
+      return out;
+    }
+    /* Local SEL proof for data sites (v3.17, Aces): a data-A
+       site whose SEL the abstract interpretation lost often has
+       the select write a few bytes earlier with an immediate
+       value (LDY #$C2 / LDA zp / STY $8000 / STA $8001, then
+       INY for $C3). Strict straight-line window (<=32 bytes,
+       clean decode ending at the site, no branch/call/jump/
+       stack op, no indexed/indirect store, no RMW to the
+       mapper range) tracking A/X/Y immediate values through
+       INX/INY/DEX/DEY and register transfers; the last select
+       store ($8000 block, even) in the window must have a known
+       value. Windows proving different values reject the proof.
+       Used only to choose which SEL values dataFastChk checks
+       at runtime, not to assign an unconditional spec entry. */
+    var localSelCache = {};
+    function localSelProof(off) {
+      if (localSelCache[off] !== undefined) return localSelCache[off];
+      var results = {};
+      for (var s0 = Math.max(0, off - 32); s0 < off; s0++) {
+        var regs = { A: null, X: null, Y: null };
+        var lastSel = null, pc = s0, ok = true;
+        while (pc < off) {
+          var op = prg[pc], len = OP_LEN[op];
+          if (!len || pc + len > off || op === 0x00 || BRANCH[op] ||
+              [0x20,0x4C,0x6C,0x60,0x40,0x48,0x08,0x68,0x28,0x9A,0xBA,
+               0x81,0x91,0x9D,0x99].indexOf(op) >= 0) { ok = false; break; }
+          var imm = prg[pc + 1];
+          var addr = len === 3 ? imm | (prg[pc + 2] << 8) : 0;
+          if (RMW_ABS[op] && addr >= 0x8000) { ok = false; break; }
+          if (op === 0xA9) regs.A = imm;
+          else if (op === 0xA2) regs.X = imm;
+          else if (op === 0xA0) regs.Y = imm;
+          else if (op === 0xE8) regs.X = regs.X === null ? null : (regs.X + 1) & 0xFF;
+          else if (op === 0xC8) regs.Y = regs.Y === null ? null : (regs.Y + 1) & 0xFF;
+          else if (op === 0xCA) regs.X = regs.X === null ? null : (regs.X - 1) & 0xFF;
+          else if (op === 0x88) regs.Y = regs.Y === null ? null : (regs.Y - 1) & 0xFF;
+          else if (op === 0xAA) regs.X = regs.A;
+          else if (op === 0xA8) regs.Y = regs.A;
+          else if (op === 0x8A) regs.A = regs.X;
+          else if (op === 0x98) regs.A = regs.Y;
+          else if (op === 0x8D || op === 0x8E || op === 0x8C) {
+            if ((addr & 0xE001) === 0x8000) {
+              lastSel = op === 0x8D ? regs.A : op === 0x8E ? regs.X : regs.Y;
+            }
+          } else {
+            if ([0xA5,0xAD,0xBD,0xB9,0xB5,0xA1,0xB1,0x29,0x09,0x49,
+                 0x69,0xE9,0x0A,0x4A,0x2A,0x6A,0x25,0x05,0x45,0x2D,
+                 0x0D,0x4D].indexOf(op) >= 0) regs.A = null;
+            if ([0xA6,0xAE,0xBE,0xB6].indexOf(op) >= 0) regs.X = null;
+            if ([0xA4,0xAC,0xBC,0xB4].indexOf(op) >= 0) regs.Y = null;
+          }
+          pc += len;
+        }
+        if (ok && pc === off && lastSel !== null) results[lastSel] = true;
+      }
+      var ks = Object.keys(results);
+      var out = ks.length === 1 ? +ks[0] : -1;
+      localSelCache[off] = out;
+      return out;
+    }
     var selAtSite = {}; var curSel = { m: 0, v: 0 };
+    var localSelAtSite = {};
     var evidence = {}; /* off -> {mode:0|1|-1, firm:bool} select bit6 */
     var UNOFFICIAL = { 0x04:1,0x0C:1,0x14:1,0x1A:1,0x1C:1,0x34:1,0x3A:1,
       0x3C:1,0x44:1,0x54:1,0x5A:1,0x5C:1,0x64:1,0x74:1,0x7A:1,0x7C:1,
@@ -6823,6 +7099,8 @@ if (typeof module !== "undefined" && module.exports) {
           sites[off] = { off: off, cls: cls, reg: reg, addr: addr, firm: !spec };
         } else if (!spec) sites[off].firm = true;
         if (cls === "data") {
+          if (localSelAtSite[off] === undefined)
+            localSelAtSite[off] = localSelProof(off);
           var cur = selAtSite[off];
           if (!cur) selAtSite[off] = { m: curSel.m, v: curSel.v };
           else {
@@ -7162,7 +7440,8 @@ if (typeof module !== "undefined" && module.exports) {
             var evMode = ((val.m & 0x40) && (val.v & 0x40)) ||
                            localModeBit(off, reg, true) ? 1
               : ((val.m & 0x40) && !(val.v & 0x40)) ||
-                localMode0(off, reg) ? 0 : -1;
+                localMode0(off, reg) ? 0
+              : reg === "A" ? stackModeBit(off) : -1;
             if (!evidence[off] || (!st.spec && !evidence[off].firm) ||
                 (evidence[off].mode < 0 && evMode >= 0)) {
               evidence[off] = { mode: evMode, firm: !st.spec };
@@ -7394,6 +7673,11 @@ if (typeof module !== "undefined" && module.exports) {
     });
     siteList.forEach(function (site) {
       if (selAtSite[site.off]) site.sel = selAtSite[site.off];
+      if (site.cls === "data") {
+        var ls = localSelAtSite[site.off] !== undefined
+          ? localSelAtSite[site.off] : localSelProof(site.off);
+        if (ls >= 0) site.localSel = ls;
+      }
     });
     return { ok: true, sites: siteList, warnings: result.warnings,
              evidence: evSummary, assumedMode: assumedMode,
@@ -7963,7 +8247,22 @@ if (typeof module !== "undefined" && module.exports) {
       return false;
     }
     analysis.sites.forEach(function (site) {
-      if (site.cls !== "data" || site.reg !== "A") return;
+      if (site.cls !== "data") return;
+      if (site.reg !== "A") {
+        /* v3.17: proven-SEL data X/Y sites take a specialised
+           entry instead of the generic dispatcher (~70-90
+           cycles). Inversion bit only matters for CHR regs.
+           Firm (traversal-reached) sites only: scattered XY
+           spec entries crowd the 768 B trainer and force out
+           the locally-proven dataFastChk checks (Aces). */
+        if (site.firm && site.sel && ((site.sel.m & 0xC7) === 0xC7 ||
+            ((site.sel.v & 7) >= 6 && (site.sel.m & 0x47) === 0x47))) {
+          var v = site.sel.v & 0xC7;
+          if ((v & 7) >= 6) v &= 0x47;
+          site.dataEntry = "data" + site.reg + "S" + v;
+        }
+        return;
+      }
       /* NZ entries for PRG regs 6/7 use ASL A, which clobbers
          carry (nzDead only proves N/Z dead) -- full entry there. */
       var nz = site.firm && nzDead(site.off) &&
@@ -7975,17 +8274,14 @@ if (typeof module !== "undefined" && module.exports) {
     /* extra trainer entries this game's write forms need */
     var extra = {};
     analysis.sites.forEach(function (s) {
-      if (s.cls === "data" && s.reg !== "A") extra["data" + s.reg] = true;
-      else if (s.cls === "data" && s.dataEntry) extra[s.dataEntry] = true;
+      if (s.cls === "data" && s.dataEntry) extra[s.dataEntry] = true;
+      else if (s.cls === "data" && s.reg !== "A") extra["data" + s.reg] = true;
       else if (s.cls === "latch" && s.reg !== "A") extra["latch" + s.reg] = true;
       else if (s.cls === "mirroring" && s.reg !== "A") extra["mirr" + s.reg] = true;
       else if (s.cls === "protect" || s.cls === "reload") extra.noop = true;
       else if (s.cls === "idx30X") extra.irqenX = true;
       else if (/^idx/.test(s.cls)) extra[s.cls] = true;
     });
-    if (Object.keys(extra).some(function (n) {
-          return n === "dataFastChk" || /^dataS\d+$/.test(n);
-        })) extra.specrestore = true;
     if (dynamicNeeded) {
       extra.selectA = true;
       analysis.sites.forEach(function (s) {
@@ -8054,6 +8350,84 @@ if (typeof module !== "undefined" && module.exports) {
         trainerParams.leanSelectA = true;
       }
     }
+    /* v3.17: clone (Astro Fang raster) games keep the exact
+       v3.16 entry set -- no dataXS/dataYS entries and no
+       dataFastChk SEL extension -- so the proven clone timing
+       cannot drift. Other games: dataFastChk also checks the
+       SEL values (regs 2-7) proven most often at this game's
+       data sites, at most four, when the game has unproven
+       data-A sites taking the fast-check entry. */
+    trainerParams.dfcSels = [];
+    trainerParams.dfcSelsNZ = [];
+    if (clonePlan) {
+      analysis.sites.forEach(function (site) {
+        if (site.cls === "data" && site.reg !== "A" && site.dataEntry) {
+          delete extra[site.dataEntry];
+          site.dataEntry = null;
+          extra["data" + site.reg] = true;
+        }
+      });
+    } else if (extra.dataFastChk || extra.dataFastChkNZ) {
+      /* Rank by local SEL proof at the fast-check sites
+         themselves first (that is the runtime SEL those sites
+         actually run with, Aces $C2/$C3), then by proven-SEL
+         frequency at other data sites. */
+      var selCount = {}, localCount = {}, localCountNZ = {};
+      var localPair = 0, localPairNZ = 0;
+      analysis.sites.forEach(function (site) {
+        if (site.cls !== "data") return;
+        if ((site.dataEntry === "dataFastChk" ||
+             site.dataEntry === "dataFastChkNZ") &&
+            (site.localSel === 0 || site.localSel === 1)) {
+          if (site.dataEntry === "dataFastChkNZ") localPairNZ++;
+          else localPair++;
+        }
+        if ((site.dataEntry === "dataFastChk" ||
+             site.dataEntry === "dataFastChkNZ") &&
+            site.localSel !== undefined && (site.localSel & 7) >= 2) {
+          var lv = site.localSel & 0xC7;
+          if ((lv & 7) >= 6) lv &= 0x47;
+          if (site.dataEntry === "dataFastChkNZ")
+            localCountNZ[lv] = (localCountNZ[lv] || 0) + 1;
+          else localCount[lv] = (localCount[lv] || 0) + 1;
+          selCount[lv] = selCount[lv] || 0;
+        }
+        if (!site.sel) return;
+        if ((site.sel.m & 0xC7) !== 0xC7 &&
+            !((site.sel.v & 7) >= 6 && (site.sel.m & 0x47) === 0x47))
+          return;
+        var v = site.sel.v & 0xC7;
+        if ((v & 7) < 2) return;
+        if ((v & 7) >= 6) v &= 0x47;
+        selCount[v] = (selCount[v] || 0) + 1;
+      });
+      /* Only locally-proven values: a proven-SEL frequency
+         guess at what unproven sites run with wastes trainer
+         bytes and crowds out spec entries (Aces). */
+      trainerParams.dfcSels = Object.keys(localCount).map(Number)
+        .sort(function (a2, b2) {
+          return localCount[b2] - localCount[a2] ||
+                 (selCount[b2] || 0) - (selCount[a2] || 0) || a2 - b2;
+        }).slice(0, 6);
+      trainerParams.dfcFirst =
+        Object.keys(localCount).reduce(function (a2, k) {
+          return a2 + localCount[k];
+        }, 0) > localPair;
+      trainerParams.dfcFirstNZ =
+        Object.keys(localCountNZ).reduce(function (a2, k) {
+          return a2 + localCountNZ[k];
+        }, 0) > localPairNZ;
+      /* NZ entry checks only values locally proven at NZ sites
+         (CHR single only; see extraEntrySourceV28). */
+      trainerParams.dfcSelsNZ = Object.keys(localCountNZ).map(Number)
+        .filter(function (v) { return (v & 7) >= 2 && (v & 7) < 6; })
+        .sort(function (a2, b2) {
+          return localCountNZ[b2] - localCountNZ[a2] || a2 - b2;
+        }).slice(0, 6);
+    }
+    if (Object.keys(extra).some(function (n) {
+          return n === "dataFastChk" || /^dataS\d+$/.test(n);
+        })) extra.specrestore = true;
     /* If specialised entries push the trainer past 768 B, drop
        them lowest-value first (CHR single, then R6/R7, then pair)
        and fall back to fast-check / generic for those sites --
@@ -8073,14 +8447,31 @@ if (typeof module !== "undefined" && module.exports) {
       trainer = buildTrainerV28(trainerParams, extraNames);
       if (trainer) break;
       var droppable = extraNames.filter(function (n) {
-        return /^dataS\d+(NZ)?$/.test(n);
+        return /^data[XY]?S\d+(NZ)?$/.test(n);
       }).sort(function (a2, b2) {
         function prio(n) {
-          var r = (parseInt(n.slice(5), 10)) & 7;
-          return (r >= 2 && r < 6) ? 0 : (r >= 6 ? 1 : 2);
+          /* Drop order (v3.17): A CHR-single (fast-check
+             fallback), A PRG, A CHR-pair (fast-check fallback),
+             XY PRG (bank switches),
+             XY CHR-pair, XY CHR-single last (generic dataX/Y
+             dispatcher fallback is the slowest). The locally-
+             proven dataFastChk SEL checks are only trimmed
+             after every spec entry is gone (below). */
+          var xy = /^data[XY]S/.test(n);
+          var r = (parseInt(n.replace(/\D/g, ""), 10)) & 7;
+          if (!xy) return (r >= 2 && r < 6) ? 0 : (r >= 6 ? 1 : 2);
+          return r >= 6 ? 3 : (r < 2 ? 4 : 5);
         }
         return prio(a2) - prio(b2);
       });
+      if (!droppable.length && trainerParams.dfcSelsNZ.length) {
+        trainerParams.dfcSelsNZ.pop();
+        continue;
+      }
+      if (!droppable.length && trainerParams.dfcSels.length) {
+        trainerParams.dfcSels.pop();
+        continue;
+      }
       if (!droppable.length) {
         /* Still overflowing: drop fast-check entries (sites fall
            back to the generic dispatcher) rather than refuse. */
@@ -8102,11 +8493,14 @@ if (typeof module !== "undefined" && module.exports) {
       delete extra[drop];
       analysis.sites.forEach(function (site) {
         if (site.dataEntry === drop)
-          site.dataEntry = (parseInt(drop.slice(5), 10) & 7) < 2
+          site.dataEntry = /^dataS/.test(drop) &&
+            (parseInt(drop.slice(5), 10) & 7) < 2
             ? "dataFastChk" + (/NZ$/.test(drop) ? "NZ" : "") : null;
       });
       analysis.sites.forEach(function (site) {
         if (site.dataEntry) extra[site.dataEntry] = true;
+        else if (site.cls === "data" && site.reg !== "A")
+          extra["data" + site.reg] = true;
       });
       if (!Object.keys(extra).some(function (n) {
             return n === "dataFastChk" || /^dataS\d+$/.test(n);
@@ -8131,7 +8525,7 @@ if (typeof module !== "undefined" && module.exports) {
         patched[s.off + 2] = trainer.selShadow >> 8;
         return;
       } else if (s.cls === "select") bytes = jsr(trainer.entry["select" + s.reg]);
-      else if (s.cls === "data") bytes = jsr(trainer.entry[s.reg === "A" && s.dataEntry ? s.dataEntry : "data" + (s.reg === "A" ? "" : s.reg)]);
+      else if (s.cls === "data") bytes = jsr(trainer.entry[s.dataEntry ? s.dataEntry : "data" + (s.reg === "A" ? "" : s.reg)]);
       else if (s.cls === "mirroring") bytes = jsr(trainer.entry["mirr" + s.reg]);
       else if (s.cls === "protect") bytes = jsr(trainer.entry.noop);
       else if (s.cls === "latch") bytes = jsr(trainer.entry["latch" + s.reg]);
@@ -8213,7 +8607,9 @@ if (typeof module !== "undefined" && module.exports) {
         flag: 0x40, mode: 0x20, final: sideCount - 1,
         catalogue: CATALOGUE, sideCount: sideCount,
         trainerBytes: trainer.bytes.length, trainerCodeBytes: trainer.codeBytes,
-        extraEntries: extraNames, patchSites: counts,
+        extraEntries: extraNames, dfcSels: trainerParams.dfcSels.slice(),
+        dfcSelsNZ: trainerParams.dfcSelsNZ.slice(),
+        patchSites: counts,
         patchBytes: patchBytes, nmiTarget: nmiTarget,
         irq: { inc: IRQ_INC, off: IRQ_OFF + (clonePlan ? -228 : 0), k: IRQ_K },
         warnings: analysis.warnings, analysisStates: analysis.states,
@@ -9454,6 +9850,7 @@ var GD = (function () {
     23: function (rom) { return GDMapper23.convertMapper23(rom.prg, rom.chr, rom); },
     25: function (rom) { return GDMapper25.convertMapper25(rom.prg, rom.chr, rom); },
     16: function (rom) { return GDMapper16.convertMapper16(rom.prg, rom.chr, rom); },
+    159: function (rom) { return GDMapper16.convertMapper16(rom.prg, rom.chr, rom); },
     1: function (rom) { return GDMapper1.convertMapper1(rom.prg, rom.chr, rom); },
     4: function (rom) { return GDMapper4.convertMapper4VNext(rom.prg, rom.chr, rom); },
     7: function (rom) { return GDMapper7.convertMapper7(rom.prg, rom.chr, rom); }
@@ -9906,7 +10303,7 @@ var GD = (function () {
       infoTitle: "檔案資料",
       infoLede: "拖入檔案之後，呢度會顯示佢嘅 mapper、mirroring 同轉換計劃。呢啲資料寫低喺度，等之後嘅人可以跟住做落去。",
       candTitle: "轉換方式",
-      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍嘅唔會畀下載。Mapper 87、23、25、16、1、4、7 係有 protect 嗰類，會用自動 patch／trainer 嘅方法轉；證明唔到安全嘅會拒絕，唔亂估。",
+      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍嘅唔會畀下載。Mapper 87、23、25、16、159、1、4、7 係有 protect 嗰類，會用自動 patch／trainer 嘅方法轉；證明唔到安全嘅會拒絕，唔亂估。",
       ovMirror: "Mirroring（打橫打直）",
       ovHidden: "隱藏檔案",
       ovMode: "Mode byte（十六進制，可留空）",
@@ -10205,7 +10602,7 @@ var GD = (function () {
     '<p><b>Mapper 180：</b>純包裝，冇 trainer、唔改 code。PRG 補齊到 256 KB 切四面，bank 0 固定放喺博士嗰邊嘅固定位置（之前版本擺錯咗做最後一個 bank，v1.3 已修正）。</p>' +
     '<p><b>Mapper 70 / 152（實驗版，未證實）：</b>博士入面最似呢個 mapper 嘅 mode，bank 選擇嘅 bit 排法同卡帶 register 對唔上，照直轉會喺第一次換 bank 嗰陣炒，之前版本就係咁黑畫面。而家只提供一個實驗擺法：128 KB PRG 嘅八個 bank 分散放喺八面碟嘅特定位置，CHR 放第八面，淨係啱 512K 級裝置，仲未有人喺真機證實得。其他大細嘅 Mapper 70 / 152 唔提供轉換。Mapper 152 嘅 mirroring 本身由 register 控制，有啲遊戲中途會轉，博士嗰邊只能固定跟檔頭設定，呢類遊戲畫面可能唔啱，頁面拖檔嗰陣會出聲提示。</p>' +
     '<p><b>Mapper 87（有 protect）：</b>呢個 mapper 換 CHR bank 嗰陣寫去博士聽唔到嘅地址範圍，純包裝轉出嚟會文字亂、場景正常。所以轉換嗰陣會自動 patch：掃晒 code 入面寫 register 嗰啲位，將寫入地址改去博士聽到、又唔會撞 bus 嘅位置，再將 CHR bank 按 bit 調換重新排位，砌返一面碟。寫法唔夠規律、證明唔到安全嘅遊戲會直接拒絕，唔會亂估。呢個方法已經喺桌面模擬器驗證過，真機仲未確認。</p>' +
-    '<p><b>Mapper 23、25、16、1、4（有 protect）：</b>呢啲 mapper 要 trainer／patch 先轉到。轉換會先掃晒 code，逐個寫 register 嘅位分類，證明到安全先自動 patch（CHR 原封不動），IRQ 分割畫面嗰啲會換算做博士嘅 cycle counter。寫法唔規律、超出支援範圍（例如某啲 CHR RAM、電池存檔、未證實嘅 mode）會直接拒絕並講明原因，唔亂估。每個 mapper 都有一隻代表作喺桌面模擬器驗證過，真機仲未確認；存檔只會保留到熄機為止，同部機本身一樣。</p>' +
+    '<p><b>Mapper 23、25、16、159、1、4（有 protect）：</b>呢啲 mapper 要 trainer／patch 先轉到。轉換會先掃晒 code，逐個寫 register 嘅位分類，證明到安全先自動 patch（CHR 原封不動），IRQ 分割畫面嗰啲會換算做博士嘅 cycle counter。寫法唔規律、超出支援範圍（例如某啲 CHR RAM、電池存檔、未證實嘅 mode）會直接拒絕並講明原因，唔亂估。每個 mapper 都有一隻代表作喺桌面模擬器驗證過，真機仲未確認；存檔只會保留到熄機為止，同部機本身一樣。</p>' +
     '<p><b>轉唔到嘅遊戲：</b>超出上面支援範圍、或者 protect 掃描證明唔到安全嘅遊戲，呢個頁面唔會亂估一個版本畀你下載，會直接講明轉唔到同原因。</p>' +
     '<p><b>分碟規則：</b>PRG 切做 32 KB 一嚿，每面放兩嚿；博士檔案淨係喺第一面；CHR 如果唔係同 PRG 同一面，就自己佔一面。細過設定大細嘅 ROM 會複製 bank 補齊（好似細晶片啲地址線冇接嗰陣嘅 mirror 咁），令博士見到嘅嘢同插住隻真細 ROM 一樣。</p>' +
     '<p><b>隱藏檔案：</b>有啲單碟設定尾隨一個 1-byte 嘅隱藏檔案，有啲冇，規律未完全搞清楚，所以跟返觀察到嘅每個設定，實驗選項入面亦可以開關嚟撞。</p>' +
