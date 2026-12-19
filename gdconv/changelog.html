@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.17</title>
+<title>gdconv 更新紀錄 v3.18</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,15 +29,13 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.17）。</p>
+  <p class="sub">只顯示最新一次更新（v3.18）。</p>
 
   <div class="card">
-    <h2>v3.17 更新內容</h2>
+    <h2>v3.18 更新內容</h2>
     <ul>
-      <li>Mapper 16／159 mirroring stub 改用舊師傅嘅短 transform：之前 stub 太長，令龍珠 Z 一代地圖啤牌窗花屏、冇咗啤牌（Benny dump 實證），二代同一症狀。而家 emulator 驗證一代啤牌返嚟、二代畫面同歷史版一致；真機待 Benny 測試。所有 Mapper 16 轉換輸出都會變，舊碟要重新轉。</li>
-      <li>新增 Mapper 159 支援：同 Mapper 16 同一粒 LZ93D50，只係 EEPROM 細啲，存檔一樣斷電會冇。龍珠 Z 一代、Magical タルるートくん 1／2、SD Gundam 外伝 1 由不支援變可行/測試（寫 register 方式要 recogniser 認到先轉到；一代、Magical 1、SD Gundam 1 已 emulator 驗證轉到同行到，Magical 2 未逐隻試）。</li>
-      <li>Mapper 4 trainer 減 overhead：recogniser 而家識證明 PHA/PLA 保存嘅 select 值、data X/Y 寫入有專用快速入口、data 寫入會按本地證明嘅 SEL 值行快速路徑。Aces꞉ Iron Eagle 3 版權畫面之前花屏散字，而家 emulator 驗證畫面同原版一致，標題同 attract 無變；真機待 Benny 測試。部分 Mapper 4 轉換輸出會變，舊碟建議重新轉。</li>
-      <li>支援清單更新：已驗證 16／可行・測試 1182／不支援 531（Mapper 159 四隻由不支援變可行/測試）。</li>
+      <li>測試器聲音修復：之前每幀出一個細 buffer，幀時間一抖就窒聲。而家跟 1side 公測版一樣，樣本累積成約 43ms chunk、約 90ms lead 背靠背排程，加 DC-block 同 40Hz highpass 去 click；暫停／Reset／換碟／靜音會清走排隊同已排程嘅聲，唔會殘聲。轉換核心冇改，轉換輸出同 v3.17 一樣，舊碟唔使重新轉。</li>
+      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531，同 v3.17 一樣（今次冇改轉換）。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>

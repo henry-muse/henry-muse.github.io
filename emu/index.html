@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>博士模擬器 · emu v1.4</title>
+<title>博士模擬器 · emu v1.5</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:14px}
 h1{font-size:20px;margin:0 0 6px}.sub{color:#aaa;font-size:13px;line-height:1.6;margin:0 0 12px}
@@ -22,7 +22,7 @@ input[type=file]{display:none}.hidden{display:none!important}
 </style>
 </head>
 <body>
-<h1>博士模擬器 <small>emu v1.4</small></h1>
+<h1>博士模擬器 <small>emu v1.5</small></h1>
 <p class="sub">可以跑 .nes（大部分 mapper，唔再限制）、博士磁碟面，同 FDS 磁碟。全部本地運行，唔上傳，唔儲存任何檔案。</p>
 <div class="layout">
   <canvas id="screen" width="256" height="240"></canvas>
@@ -65,15 +65,16 @@ input[type=file]{display:none}.hidden{display:none!important}
 <p class="sub">鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select。換碟流程：BIOS 開機後逐面入碟（可以先蚊碟再入下一面，太早入會自動排隊）；跟 log 提示入齊就會開 game。</p>
 <div id="log">載入緊 core…</div>
 <p class="sub">VintageGadgetHK · 博士／磁碟 core 改編自 NintendulatorNRS（Quietust／NewRisingSun），GPL v2，源碼見 <a href="source/gd_emu.cpp" style="color:#8ab4ff">source/</a> 同 ../gdconv/tester-source/。.nes 用 jsnes（Ben Firshman 等，Apache-2.0，見 LICENSE-jsnes）加 extra-mappers.js 補返其他 mapper；擴充音效（VRC6／VRC7／N163 等）未有聲。本站唔提供 BIOS、ROM 或磁碟檔案。</p>
-<script src="emu-core.js?v=1.4"></script>
-<script src="jsnes.min.js?v=1.4"></script>
-<script src="extra-mappers.js?v=1.4"></script>
+<script src="emu-core.js?v=1.5"></script>
+<script src="jsnes.min.js?v=1.5"></script>
+<script src="extra-mappers.js?v=1.5"></script>
 <script>
 const $=id=>document.getElementById(id);
 const logEl=$('log');let logLines=[];
 function log(m){logLines.push(m);if(logLines.length>30)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=1e9;}
 let M=null,running=false,paused=false,muted=false,buttons=0,sides=[],insertedIdx=-1;
 let audioCtx=null,audioNext=0,audioHP=null,audioGain=null,dcPrev=0,dcOut=0;
+let audioPending=[],audioPendingLen=0,audioSources=[];
 let mode='none',lastStatus='',awaitingPrompt=false; // 'doctor' (WASM core) or 'nes' (jsnes)
 let nes=null,nesFrame=null,nesAudio=[],nesName='',biosReady=false,testMode1=false,frameNo=0;
 function put(bytes){const p=M._malloc(bytes.length);M.HEAPU8.set(bytes,p);return p;}
@@ -121,6 +122,7 @@ async function trySamePathBIOS(){
 }
 function bootBIOS(){
   if(!biosReady)return;
+  resetAudioQueue();
   mode='doctor';
   if(M._gd_bios_boot()){
     log('BIOS 開機。'+(insertedIdx>=0?'碟已入：'+sides[insertedIdx].name:'未入碟，揀碟面撳入碟。'));
@@ -138,20 +140,52 @@ function ensureAudio(){
     return true;
   }catch(e){return false;}
 }
+function resetAudioQueue(){
+  audioPending=[];audioPendingLen=0;audioNext=0;dcPrev=0;dcOut=0;
+  for(const src of audioSources){try{src.stop();}catch(e){}}
+  audioSources=[];
+  if(M&&M._gd_audio_clear)try{M._gd_audio_clear();}catch(e){}
+}
+function flushAudio(){
+  /* 1side fix: ~43ms chunks back-to-back, ~90ms lead. Samples here are
+     already conditioned by caller: Doctor path DC-blocked in
+     playDoctorAudio; jsnes path is bipolar and must NOT be DC-blocked. */
+  const CHUNK=2048,LEAD=0.09;
+  while(audioPendingLen>=CHUNK){
+    const data=new Float32Array(CHUNK);let pos=0;
+    while(pos<CHUNK){
+      const head=audioPending[0],take=Math.min(head.length,CHUNK-pos);
+      data.set(head.subarray(0,take),pos);pos+=take;
+      if(take===head.length)audioPending.shift();
+      else audioPending[0]=head.subarray(take);
+    }
+    audioPendingLen-=CHUNK;
+    const buf=audioCtx.createBuffer(1,CHUNK,48000);
+    buf.copyToChannel(data,0);
+    const src=audioCtx.createBufferSource();src.buffer=buf;src.connect(audioHP);
+    audioSources.push(src);
+    src.onended=()=>{const i=audioSources.indexOf(src);if(i>=0)audioSources.splice(i,1);};
+    const now=audioCtx.currentTime;
+    if(audioNext<now+0.01)audioNext=now+LEAD;
+    if(audioNext>now+0.4)audioNext=now+LEAD;
+    src.start(audioNext);audioNext+=CHUNK/48000;
+  }
+}
 function queueAudio(data,sampleRate){
   if(muted||!data.length)return;
   if(!ensureAudio())return;
   if(audioCtx.state==='suspended')audioCtx.resume();
-  const buf=audioCtx.createBuffer(1,data.length,sampleRate);
-  buf.copyToChannel(data,0);
-  const src=audioCtx.createBufferSource();src.buffer=buf;src.connect(audioHP);
-  const now=audioCtx.currentTime;
-  if(audioNext<now+0.02||audioNext>now+0.25)audioNext=now+0.05;
-  src.start(audioNext);audioNext+=data.length/sampleRate;
+  audioPending.push(data);audioPendingLen+=data.length;
+  if(audioPendingLen>48000){
+    while(audioPendingLen>24000&&audioPending.length>1)
+      audioPendingLen-=audioPending.shift().length;
+    audioNext=0;
+  }
+  flushAudio();
 }
 function playDoctorAudio(){
   const len=M._gd_audio_length();if(!len)return;
-  if(muted){M._gd_audio_clear();audioNext=0;return;}
+  if(muted){M._gd_audio_clear();return;}
   const raw=M.HEAPF32.subarray(M._gd_audio_data()/4,M._gd_audio_data()/4+len);
   const data=new Float32Array(len);
   // APU output is unipolar 0..1: DC-block it or every buffer edge clicks/pops.
@@ -221,6 +255,7 @@ function startLoop(){
 }
 function insertSide(i){
   if(i<0||i>=sides.length)return;
+  resetAudioQueue();
   mode='doctor';
   if(callBytes('_gd_insert_disk',sides[i].bytes)){
     insertedIdx=i;
@@ -259,7 +294,7 @@ $('remark').addEventListener('input',e=>{
 $('nesFile').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   const buf=new Uint8Array(await f.arrayBuffer());
-  nesFrame=null;nesAudio=[];
+  nesFrame=null;nesAudio=[];resetAudioQueue();
   nes=new jsnes.NES({
     onFrame:fr=>{nesFrame=fr;},
     onAudioSample:(l,r)=>{nesAudio.push((l+r)/2);},
@@ -295,25 +330,25 @@ $('diskFiles').onchange=async e=>{
   refreshBtns();
 };
 $('insertBtn').onclick=()=>insertSide(parseInt($('sideSel').value,10));
-$('ejectBtn').onclick=()=>{M._gd_eject_disk();lastStatus=status();log(lastStatus);insertedIdx=-1;refreshBtns();};
+$('ejectBtn').onclick=()=>{resetAudioQueue();M._gd_eject_disk();lastStatus=status();log(lastStatus);insertedIdx=-1;refreshBtns();};
 $('nextBtn').onclick=()=>insertSide(awaitingPrompt?parseInt($('sideSel').value,10):Math.min(sides.length-1,(insertedIdx<0?parseInt($('sideSel').value,10):insertedIdx)+1));
 $('prevBtn').onclick=()=>insertSide(Math.max(0,(insertedIdx<0?parseInt($('sideSel').value,10):insertedIdx)-1));
 $('hleBtn').onclick=()=>{
-  mode='doctor';
+  mode='doctor';resetAudioQueue();
   M._gd_clear_sides();
   for(const s of sides){const p=put(s.bytes);M._gd_add_side(p,s.bytes.length);M._free(p);}
   if(M._gd_load_sides()){log(status()+'（直接載入）');startLoop();}
   else log('載入失敗：'+error());
   refreshBtns();
 };
-$('pauseBtn').onclick=()=>{paused=!paused;$('pauseBtn').textContent=paused?'繼續':'暫停';};
-$('resetBtn').onclick=()=>{
+$('pauseBtn').onclick=()=>{paused=!paused;resetAudioQueue();$('pauseBtn').textContent=paused?'繼續':'暫停';};
+$('resetBtn').onclick=()=>{resetAudioQueue();
   if(mode==='nes'&&nes){nes.reset();log('Reset。');}
   else{M._gd_reset();log('Reset。');}
 };
 $('muteBtn').onclick=()=>{
   muted=!muted;$('muteBtn').textContent='靜音：'+(muted?'開':'關');
-  audioNext=0;if(!muted&&audioCtx)audioCtx.resume();
+  resetAudioQueue();if(!muted&&audioCtx)audioCtx.resume();
 };
 // --- RAM dump zip (store-only zip, gdconv-style manifest + bins) ---
 function crc32(bytes){
@@ -364,7 +399,7 @@ $('dumpBtn').onclick=()=>{
       ['prg-8000-ffff.bin',mem.slice(0x8000,0x10000)],
       ['ppu-vram-0000-3fff.bin',nes.ppu.vramMem.slice(0,0x4000)],
     ];
-    manifest='emu v1.4 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
+    manifest='emu v1.5 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
     for(const [name,data] of regions){
       const bytes=Uint8Array.from(data);
       files.push({name,data:bytes});
@@ -379,7 +414,7 @@ $('dumpBtn').onclick=()=>{
     // Core dump is a text container with == name N bytes == sections;
     // split it into manifest + raw bins like gdconv.
     const s=new TextDecoder('latin1').decode(text);
-    manifest='emu v1.4 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
+    manifest='emu v1.5 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
       '\npc='+M._gd_pc().toString(16).padStart(4,'0')+'\n';
     let pos=0;
     while(true){

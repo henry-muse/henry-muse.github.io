@@ -487,7 +487,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.17">· v3.17</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.18">· v3.18</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -11067,7 +11067,8 @@ var GD = (function () {
   var testerCore = null, testerCorePromise = null;
   var testerRunning = false, testerPaused = false, testerMuted = false;
   var testerButtons = 0, testerSideNames = [], testerSideIndex = 0;
-  var testerAudioCtx = null, testerGain = null, testerNextAudioTime = 0;
+  var testerAudioCtx = null, testerGain = null, testerAudioHP = null, testerNextAudioTime = 0;
+  var testerAudioPending = [], testerAudioPendingLen = 0, testerDcPrev = 0, testerDcOut = 0, testerAudioSources = [];
   var testerCanvas = $("testerScreen"), testerCtx = testerCanvas.getContext("2d");
   var adPopOpen = false;
   var adPopCtx = $("adPopScreen").getContext("2d");
@@ -11134,15 +11135,26 @@ var GD = (function () {
     }
     try {
       testerAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+      testerAudioHP = testerAudioCtx.createBiquadFilter();
+      testerAudioHP.type = "highpass"; testerAudioHP.frequency.value = 40;
       testerGain = testerAudioCtx.createGain();
       testerGain.gain.value = testerMuted ? 0 : 0.5;
+      testerAudioHP.connect(testerGain);
       testerGain.connect(testerAudioCtx.destination);
-      testerNextAudioTime = testerAudioCtx.currentTime + 0.05;
+      testerNextAudioTime = 0;
     } catch (e) { testerAudioCtx = null; }
+  }
+  function testerResetAudioQueue() {
+    testerAudioPending = []; testerAudioPendingLen = 0; testerNextAudioTime = 0;
+    testerDcPrev = 0; testerDcOut = 0;
+    testerAudioSources.forEach(function (src) { try { src.stop(); } catch (e) {} });
+    testerAudioSources = [];
+    if (testerCore && testerCore._gd_audio_clear) try { testerCore._gd_audio_clear(); } catch (e) {}
   }
   function loadTesterSides(list, opts) {
     return ensureTesterCore().then(function (m) {
       if (!opts || !opts.preview) testerEnsureAudio();
+      testerResetAudioQueue(); /* disk change / new load: no residual audio */
       $("testerError").textContent = "";
       m._gd_clear_sides();
       testerSideNames = [];
@@ -11211,14 +11223,17 @@ var GD = (function () {
     loadTesterFiles(Array.prototype.slice.call(e.dataTransfer.files));
   });
   $("testerResetBtn").addEventListener("click", function () {
+    testerResetAudioQueue();
     if (testerCore) testerCore._gd_reset();
   });
   $("testerPauseBtn").addEventListener("click", function () {
     testerPaused = !testerPaused;
+    testerResetAudioQueue(); /* pause/resume: drop queued + scheduled audio */
     renderTesterLabels();
   });
   $("testerMuteBtn").addEventListener("click", function () {
     testerMuted = !testerMuted;
+    testerResetAudioQueue(); /* mute/unmute: no stale audio burst */
     if (testerGain) testerGain.gain.value = testerMuted ? 0 : 0.5;
     renderTesterLabels();
   });
@@ -11286,7 +11301,7 @@ var GD = (function () {
     });
     Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.15",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.18",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
@@ -11318,23 +11333,60 @@ var GD = (function () {
   }
   $("testerDumpBtn").addEventListener("click", downloadMemDump);
   $("adPopDumpBtn").addEventListener("click", downloadMemDump);
+  function testerFlushAudio() {
+    /* 1side fix: accumulate samples, schedule ~43ms chunks back-to-back
+       with ~90ms lead so frame jitter does not starve the output. */
+    var CHUNK = 2048, LEAD = 0.09;
+    while (testerAudioPendingLen >= CHUNK) {
+      var data = new Float32Array(CHUNK), pos = 0;
+      while (pos < CHUNK) {
+        var head = testerAudioPending[0], take = Math.min(head.length, CHUNK - pos);
+        data.set(head.subarray(0, take), pos); pos += take;
+        if (take === head.length) testerAudioPending.shift();
+        else testerAudioPending[0] = head.subarray(take);
+      }
+      testerAudioPendingLen -= CHUNK;
+      var buf = testerAudioCtx.createBuffer(1, CHUNK, 48000);
+      buf.copyToChannel(data, 0);
+      var src = testerAudioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(testerAudioHP || testerGain);
+      testerAudioSources.push(src);
+      src.onended = function () {
+        var i = testerAudioSources.indexOf(this);
+        if (i >= 0) testerAudioSources.splice(i, 1);
+      };
+      var now = testerAudioCtx.currentTime;
+      if (testerNextAudioTime < now + 0.01) testerNextAudioTime = now + LEAD; /* underrun: re-prime */
+      if (testerNextAudioTime > now + 0.4) testerNextAudioTime = now + LEAD; /* catch-up: resync, keep samples */
+      src.start(testerNextAudioTime);
+      testerNextAudioTime += CHUNK / 48000;
+    }
+  }
   function testerPumpAudio() {
     if (!testerAudioCtx || !testerCore) return;
-    var len = testerCore._gd_audio_length();
-    if (!len) return;
-    var ptr = testerCore._gd_audio_data() >> 2;
-    var samples = testerCore.HEAPF32.slice(ptr, ptr + len);
-    testerCore._gd_audio_clear();
-    var buf = testerAudioCtx.createBuffer(1, len, 48000);
-    buf.copyToChannel(samples, 0);
-    var src = testerAudioCtx.createBufferSource();
-    src.buffer = buf;
-    src.connect(testerGain);
-    var now = testerAudioCtx.currentTime;
-    if (testerNextAudioTime < now) testerNextAudioTime = now + 0.02;
-    if (testerNextAudioTime > now + 0.25) return;
-    src.start(testerNextAudioTime);
-    testerNextAudioTime += len / 48000;
+    try {
+      var len = testerCore._gd_audio_length();
+      if (!len) return;
+      var ptr = testerCore._gd_audio_data() >> 2;
+      var raw = testerCore.HEAPF32.subarray(ptr, ptr + len);
+      /* APU output is unipolar 0..1: DC-block or buffer edges click. */
+      var data = new Float32Array(len);
+      for (var i = 0; i < len; i++) {
+        var x = raw[i];
+        testerDcOut = x - testerDcPrev + 0.995 * testerDcOut;
+        testerDcPrev = x;
+        data[i] = Math.max(-1, Math.min(1, testerDcOut));
+      }
+      testerCore._gd_audio_clear();
+      testerAudioPending.push(data); testerAudioPendingLen += len;
+      if (testerAudioPendingLen > 48000) { /* >1s queued (hidden tab): drop oldest */
+        while (testerAudioPendingLen > 24000 && testerAudioPending.length > 1)
+          testerAudioPendingLen -= testerAudioPending.shift().length;
+        testerNextAudioTime = 0;
+      }
+      testerFlushAudio();
+    } catch (e) { /* audio must never kill the tester */ }
   }
   var testerLastT = 0, testerAcc = 0;
   function testerLoop(now) {
