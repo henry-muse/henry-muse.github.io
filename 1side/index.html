@@ -51,8 +51,11 @@ canvas{width:100%;aspect-ratio:256/240;background:#000;display:block;image-rende
 #symptoms input,#testEnv input{width:20px;height:20px;vertical-align:-3px;margin-right:8px}
 #remarksWrap{margin:0 0 12px}
 #remarks{width:100%;font:inherit;font-size:16px;line-height:1.6;padding:11px 14px;border:1px solid #bbb;border-radius:12px;background:#fff;resize:vertical}
-#downloadFeedback{width:100%;font:inherit;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:999px;background:#0071e3;color:#fff;cursor:pointer;margin:6px 0 12px}
-#downloadFeedback:disabled{background:#bbb;cursor:default}
+#submitFeedback{width:100%;font:inherit;font-size:18px;font-weight:700;padding:14px;border:0;border-radius:999px;background:#0071e3;color:#fff;cursor:pointer;margin:6px 0 8px}
+#submitFeedback:disabled{background:#bbb;cursor:default}
+#submitMsg{color:#333;font-weight:700;min-height:24px;margin:0 0 8px}
+#downloadFeedback{width:100%;font:inherit;font-size:16px;font-weight:700;padding:12px;border:2px solid #0071e3;border-radius:999px;background:#fff;color:#0071e3;cursor:pointer;margin:6px 0 12px}
+#downloadFeedback:disabled{border-color:#bbb;color:#bbb;cursor:default}
 .fbNote{color:#555}
 #emailPop{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px;z-index:11}
 #emailPop[hidden]{display:none}
@@ -96,8 +99,8 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <main>
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
-<p class="version">版本 202612200033</p>
-<p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。已經有 .A 碟檔嘅，可以直接拖入嚟試玩同反映意見。檔案只會喺你部機處理，唔會上傳。</p>
+<p class="version">版本 202612200309</p>
+<p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。已經有 .A 碟檔嘅，可以直接拖入嚟試玩同反映意見。遊戲檔案只會喺你部機處理，唔會上傳。只有你撳「直接提交」反映意見，先會上傳意見資料同診斷 zip（唔包 ROM）。</p>
 <nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
 <button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
 <button type="button" id="listTab" role="tab" aria-selected="false">支援清單</button>
@@ -152,11 +155,13 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 </div>
 <div id="remarksWrap">
 <p><label for="remarks">附加備註（可選）：</label></p>
-<textarea id="remarks" rows="3" placeholder="有咩想補充，寫喺呢度…"></textarea>
+<textarea id="remarks" rows="3" maxlength="2000" placeholder="有咩想補充，寫喺呢度…"></textarea>
 </div>
 <p id="thanks" aria-live="polite"></p>
+<button type="button" id="submitFeedback" disabled>直接提交</button>
+<p id="submitMsg" aria-live="polite"></p>
 <button type="button" id="downloadFeedback" disabled>下載意見 zip（內有 CSV）</button>
-<p class="fbNote">下載之後，麻煩將個 zip 檔案 email 畀我哋，唔使附 ROM。如果冇自動下載，<a id="bugDownload" href="#" download>撳呢度下載</a>。</p>
+<p class="fbNote">「直接提交」會將意見資料同診斷 zip（唔包 ROM）傳畀我哋，唔使再 email。如果提交唔到，先下載 zip，再 email 畀我哋，唔使附 ROM。如果冇自動下載，<a id="bugDownload" href="#" download>撳呢度下載</a>。</p>
 <p>電郵地址：</p>
 <div class="copyRow"><code id="bugEmail">vghk-muse@muse.ai</code><button type="button" id="copyEmail">複製</button></div>
 <p>電郵標題（照抄，唔好改）：</p>
@@ -178,7 +183,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
 </section>
 <footer>
-© 2026 VintageGadgetHK。版本 202612200033。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+© 2026 VintageGadgetHK。版本 202612200309。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
 轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
 </footer>
 </main>
@@ -985,7 +990,7 @@ var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;retur
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
-var PAGE_VERSION="202612200033";
+var PAGE_VERSION="202612200309";
 function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
 function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
 /* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */
@@ -1166,6 +1171,9 @@ function resetFeedback(){
   for(var j=0;j<envBoxes.length;j++)envBoxes[j].checked=false;
   $("remarks").value="";
   $("downloadFeedback").disabled=true;
+  $("submitFeedback").disabled=true;
+  $("submitMsg").textContent="";
+  feedbackSubmitted=false;
   $("thanks").textContent="";
   $("copyMsg").textContent="";
 }
@@ -1404,28 +1412,30 @@ function gatherFeedbackMeta(){
     inputType:m.inputType||""
   };
 }
-function updateDownloadEnabled(){
+var feedbackSubmitted=false;
+function feedbackReady(){
   var envOk=$("testEnv").querySelectorAll("input[type=checkbox]:checked").length>0;
-  var ok=envOk&&(feedbackChoice==="normal"||
+  return envOk&&(feedbackChoice==="normal"||
     (feedbackChoice==="problem"&&
      $("symptoms").querySelectorAll("input[type=checkbox]:checked").length>0));
+}
+function updateDownloadEnabled(){
+  var ok=feedbackReady();
   $("downloadFeedback").disabled=!ok;
+  $("submitFeedback").disabled=!ok||feedbackSubmitted;
 }
 function chooseFeedback(which){
-  feedbackChoice=which;
+  feedbackChoice=which;feedbackSubmitted=false;$("submitMsg").textContent="";
   $("normalBtn").setAttribute("aria-pressed",which==="normal"?"true":"false");
   $("problemBtn").setAttribute("aria-pressed",which==="problem"?"true":"false");
   $("symptoms").hidden=which!=="problem";
   $("thanks").textContent=which==="problem"
-    ?"唔好意思。揀埋出現咩問題同用咩試，再撳下面下載。"
-    :"多謝你。揀埋用咩試，再撳下面下載就得。";
+    ?"唔好意思。揀埋出現咩問題同用咩試，再撳下面「直接提交」。"
+    :"多謝你。揀埋用咩試，再撳下面「直接提交」就得。";
   updateDownloadEnabled();
   log("feedback choice: "+which);
 }
-function downloadFeedbackZip(){
-  if(!feedbackChoice)return;
-  var btn=$("downloadFeedback");
-  btn.disabled=true;btn.textContent="製作緊…";
+function buildFeedbackPackage(){
   var meta=gatherFeedbackMeta();
   var dumpPromise=feedbackChoice==="problem"
     ?Promise.resolve().then(getMemDump).then(function(d){return {files:d.files,note:""};})
@@ -1435,24 +1445,146 @@ function downloadFeedbackZip(){
           "）。CSV 入面有 game 資料，麻煩照 email 講低邊隻 game。\n"};
       })
     :Promise.resolve({files:[],note:""});
-  dumpPromise.then(function(d){
-    var bytes=packFeedbackZip(meta,d.files,d.note);
-    var name=(lastBase||"1side")+"-feedback-"+PAGE_VERSION+".zip";
-    if(bugUrl)URL.revokeObjectURL(bugUrl);
-    bugUrl=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));
-    var link=$("bugDownload");link.href=bugUrl;link.download=name;
+  return dumpPromise.then(function(d){
+    return {meta:meta,bytes:packFeedbackZip(meta,d.files,d.note),
+      name:(lastBase||"1side")+"-feedback-"+PAGE_VERSION+".zip"};
+  });
+}
+function setBugDownload(bytes,name){
+  if(bugUrl)URL.revokeObjectURL(bugUrl);
+  bugUrl=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));
+  var link=$("bugDownload");link.href=bugUrl;link.download=name;
+}
+function downloadFeedbackZip(){
+  if(!feedbackChoice)return;
+  var btn=$("downloadFeedback");
+  btn.disabled=true;btn.textContent="製作緊…";
+  buildFeedbackPackage().then(function(pkg){
+    setBugDownload(pkg.bytes,pkg.name);
     var a=document.createElement("a");
-    a.href=bugUrl;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    a.href=bugUrl;a.download=pkg.name;document.body.appendChild(a);a.click();a.remove();
     $("thanks").textContent="多謝你嘅回覆。麻煩將啱啱下載嘅 zip email 畀我哋。";
     showEmailPop();
-    log("feedback zip downloaded: "+name+" ("+bytes.length+" bytes, "+
-        meta.result+(meta.symptoms.length?", "+meta.symptoms.join("/"):"")+
-        ", env "+meta.testEnvironments.join("/")+")");
+    log("feedback zip downloaded: "+pkg.name+" ("+pkg.bytes.length+" bytes, "+
+        pkg.meta.result+(pkg.meta.symptoms.length?", "+pkg.meta.symptoms.join("/"):"")+
+        ", env "+pkg.meta.testEnvironments.join("/")+")");
   }).catch(function(e){
     log("feedback zip failed: "+String(e&&e.message||e));
     $("thanks").textContent="zip 出唔到，麻煩照下面地址 email 講低邊隻 game 同咩問題。";
   }).then(function(){
     btn.textContent="下載意見 zip（內有 CSV）";
+    updateDownloadEnabled();
+  });
+}
+/* Direct submit via Firebase (anonymous auth + Firestore + Storage).
+   Loaded lazily on click only, so the page works fully offline or if
+   Firebase is blocked. Only the feedback data + diagnostic zip go up,
+   never the ROM. Any failure falls back to download + email. */
+var firebaseConfig={apiKey:"AIzaSyAul5jUZcDSakTOtqL7dtTP-fDUfiwXd9I",
+  authDomain:"henry-muse.firebaseapp.com",projectId:"henry-muse",
+  storageBucket:"henry-muse.firebasestorage.app",
+  messagingSenderId:"194665630901",
+  appId:"1:194665630901:web:2217724429a8a0b11202fc"};
+function numOrNull(v){
+  if(v===""||v===null||v===undefined)return null;
+  var n=Number(v);return isFinite(n)?Math.round(n):null;
+}
+function capStr(v,n){return String(v===undefined||v===null?"":v).slice(0,n);}
+function feedbackDocData(meta,zipPath,zipSize,uid,createdAt){
+  return {
+    timestamp:capStr(meta.timestamp,40),timezone:capStr(meta.timezone,64),
+    page_version:capStr(meta.pageVersion,20),result:meta.result,
+    symptoms:(meta.symptoms||[]).slice(0,4),
+    game_file_name:capStr(meta.fileName,255),
+    rom_size_bytes:numOrNull(meta.romSize),rom_sha256:capStr(meta.romSha256,64),
+    converted_file_name:capStr(meta.sideName,255),
+    side_size_bytes:numOrNull(meta.sideSize),side_sha256:capStr(meta.sideSha256,64),
+    mapper:numOrNull(meta.mapper),doctor_mode:numOrNull(meta.mode),
+    frame_count:numOrNull(meta.frameCount),pc:capStr(meta.pc,16),
+    preview_running:meta.previewRunning==="yes"?"yes":"no",
+    user_agent:capStr(meta.userAgent,512),language:capStr(meta.language,32),
+    screen:capStr(meta.screen,32),
+    test_environment:(meta.testEnvironments||[]).slice(0,3),
+    remarks:capStr(meta.remarks,2000),input_type:capStr(meta.inputType,32),
+    zip_path:zipPath,zip_size_bytes:zipSize,uid:uid,created_at:createdAt
+  };
+}
+if(typeof window!=="undefined")window.OneSide.feedbackDocData=feedbackDocData;
+function submitFeedbackToFirebase(meta,bytes,onProgress){
+  var base="https://www.gstatic.com/firebasejs/13.5.1/";
+  return Promise.all([
+    import(base+"firebase-app.js"),import(base+"firebase-auth.js"),
+    import(base+"firebase-firestore.js"),import(base+"firebase-storage.js")
+  ]).then(function(mods){
+    var appMod=mods[0],authMod=mods[1],fsMod=mods[2],stMod=mods[3];
+    var app=null,apps=appMod.getApps();
+    for(var i=0;i<apps.length;i++)if(apps[i].name==="1side-feedback")app=apps[i];
+    if(!app)app=appMod.initializeApp(firebaseConfig,"1side-feedback");
+    var auth=authMod.getAuth(app);
+    var authPromise=auth.currentUser
+      ?Promise.resolve(auth.currentUser)
+      :authMod.signInAnonymously(auth).then(function(c){return c.user;});
+    return authPromise.then(function(user){
+      var now=new Date(),pad=function(n){return String(n).padStart(2,"0");};
+      var stamp=now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+
+        pad(now.getHours())+pad(now.getMinutes())+pad(now.getSeconds())+
+        String(now.getMilliseconds()).padStart(3,"0");
+      var rand="";
+      try{
+        var rb=new Uint8Array(4);crypto.getRandomValues(rb);
+        rb.forEach(function(b){rand+=b.toString(16).padStart(2,"0");});
+      }catch(e){rand=String(Math.floor(Math.random()*1e9));}
+      var hashPart=capStr(meta.sideSha256||meta.romSha256,8)||"nohash";
+      var zipPath="feedback_1side/"+stamp+"_"+hashPart+"_"+rand+".zip";
+      var storage=stMod.getStorage(app);
+      var task=stMod.uploadBytesResumable(stMod.ref(storage,zipPath),
+        new Blob([bytes],{type:"application/zip"}),
+        {contentType:"application/zip",
+         customMetadata:{pageVersion:PAGE_VERSION}});
+      return new Promise(function(resolve,reject){
+        task.on("state_changed",function(snap){
+          if(onProgress&&snap.totalBytes>0)
+            onProgress(Math.round(100*snap.bytesTransferred/snap.totalBytes));
+        },reject,function(){resolve();});
+      }).then(function(){
+        var db=fsMod.getFirestore(app);
+        return fsMod.addDoc(fsMod.collection(db,"feedback_1side"),
+          feedbackDocData(meta,zipPath,bytes.length,user.uid,
+            fsMod.serverTimestamp()));
+      }).then(function(docRef){
+        return {zipPath:zipPath,docId:docRef.id};
+      });
+    });
+  });
+}
+var firebaseBusy=false;
+function submitFeedback(){
+  if(!feedbackChoice||firebaseBusy||feedbackSubmitted)return;
+  firebaseBusy=true;
+  var btn=$("submitFeedback"),msg=$("submitMsg");
+  btn.disabled=true;$("downloadFeedback").disabled=true;
+  btn.textContent="提交緊…";msg.textContent="提交緊，唔好閂頁…";
+  var pkg=null;
+  buildFeedbackPackage().then(function(p){
+    pkg=p;setBugDownload(p.bytes,p.name);
+    var timeout=new Promise(function(_,reject){
+      setTimeout(function(){reject(new Error("timeout"));},90000);
+    });
+    return Promise.race([
+      submitFeedbackToFirebase(p.meta,p.bytes,function(pct){
+        msg.textContent="提交緊… "+pct+"%";
+      }),timeout]);
+  }).then(function(res){
+    feedbackSubmitted=true;
+    msg.textContent="提交成功，多謝你嘅回覆！唔使再 email。";
+    $("thanks").textContent="多謝你。";
+    log("feedback submitted: "+res.zipPath+" ("+pkg.bytes.length+" bytes, "+
+        pkg.meta.result+")");
+  }).catch(function(e){
+    log("feedback submit failed: "+String(e&&e.code||e&&e.message||e));
+    msg.textContent="提交唔到，唔好意思。麻煩撳下面「下載意見 zip」，再 email 畀我哋。";
+  }).then(function(){
+    firebaseBusy=false;btn.textContent="直接提交";
     updateDownloadEnabled();
   });
 }
@@ -1486,7 +1618,8 @@ $("copySubject").addEventListener("click",function(){copyText("1sidebugreport","
 /* Feedback panel: normal = CSV in zip; problem = symptoms (multi-select)
    + CSV + RAM dump, all packed in one zip. Testing environment
    (真機/PC版模擬器/網頁模擬器, multi-select) and free-text remarks go in
-   the CSV too. Nothing is uploaded; the user emails the zip themselves. */
+   the CSV too. Primary path is direct Firebase submit; download + email
+   stays as fallback. */
 $("feedbackBtn").addEventListener("click",function(){
   var panel=$("feedbackPanel");
   panel.hidden=!panel.hidden;
@@ -1494,9 +1627,12 @@ $("feedbackBtn").addEventListener("click",function(){
 });
 $("normalBtn").addEventListener("click",function(){chooseFeedback("normal");});
 $("problemBtn").addEventListener("click",function(){chooseFeedback("problem");});
-$("symptoms").addEventListener("change",updateDownloadEnabled);
-$("testEnv").addEventListener("change",updateDownloadEnabled);
+function feedbackChanged(){feedbackSubmitted=false;$("submitMsg").textContent="";updateDownloadEnabled();}
+$("symptoms").addEventListener("change",feedbackChanged);
+$("testEnv").addEventListener("change",feedbackChanged);
+$("remarks").addEventListener("input",feedbackChanged);
 $("downloadFeedback").addEventListener("click",downloadFeedbackZip);
+$("submitFeedback").addEventListener("click",submitFeedback);
 /* Playable preview input: keyboard (desktop) + touch pad. Same mapping as
    gdconv tester. */
 var keyMap={ArrowUp:16,KeyW:16,ArrowDown:32,KeyS:32,ArrowLeft:64,KeyA:64,
