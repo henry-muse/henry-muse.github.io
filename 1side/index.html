@@ -27,9 +27,35 @@ canvas{width:100%;aspect-ratio:256/240;background:#000;display:block;image-rende
 .feedback button{font:inherit;font-size:18px;font-weight:700;padding:12px 34px;border-radius:999px;border:2px solid #999;background:#fff;cursor:pointer}
 .feedback button[aria-pressed="true"]{background:#0071e3;border-color:#0071e3;color:#fff}
 #thanks{color:#555;min-height:24px;margin:10px 0 0}
-#bugReport{margin:16px auto 0;max-width:512px;text-align:left;border:2px solid #b3261e;border-radius:12px;padding:16px 18px;line-height:1.7;background:#fff8f7}
-#bugReport[hidden]{display:none}
-#bugReport p{margin:0 0 10px}
+.version{color:#888;font-size:13px;margin:-18px 0 24px}
+#keyHint{color:#333;background:#eef6ff;border:1px solid #bcd8f7;border-radius:10px;padding:10px 12px;margin:0 0 12px;line-height:1.7;font-size:15px}
+#keyHint[hidden]{display:none}
+#touchPad{display:none;justify-content:space-between;align-items:center;gap:10px;margin:14px auto 0;max-width:512px;touch-action:none;-webkit-user-select:none;user-select:none}
+@media (pointer:coarse){#touchPad{display:flex}}
+#touchPad button{font:inherit;font-weight:700;border:2px solid #999;background:#fff;border-radius:14px;min-width:52px;min-height:52px;padding:8px;touch-action:none}
+#touchPad button:active{background:#0071e3;color:#fff;border-color:#0071e3}
+.dpad{display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:52px 52px 52px;gap:4px}
+.dpad .up{grid-column:2}.dpad .left{grid-column:1;grid-row:2}.dpad .right{grid-column:3;grid-row:2}.dpad .down{grid-column:2;grid-row:3}
+.padMid{display:flex;flex-direction:column;gap:8px}.padMid button{min-width:76px;min-height:44px;font-size:14px}
+.padAB{display:flex;gap:10px}.padAB button{border-radius:999px;min-width:64px;min-height:64px;font-size:20px}
+#feedbackPanel{margin:16px auto 0;max-width:512px;text-align:left;border:2px solid #999;border-radius:12px;padding:16px 18px;line-height:1.7;background:#fafafa}
+#feedbackPanel[hidden]{display:none}
+#feedbackPanel p{margin:0 0 10px}
+.fbQ{font-weight:700;font-size:18px}
+.fbChoices{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.fbChoices button{flex:1;font:inherit;font-size:17px;font-weight:700;padding:12px;border-radius:999px;border:2px solid #999;background:#fff;cursor:pointer}
+.fbChoices button[aria-pressed="true"]{background:#0071e3;border-color:#0071e3;color:#fff}
+#symptoms{margin:0 0 12px}
+#symptoms[hidden]{display:none}
+#symptoms label{display:block;font-size:17px;padding:8px 4px;cursor:pointer}
+#symptoms input{width:20px;height:20px;vertical-align:-3px;margin-right:8px}
+#downloadFeedback{width:100%;font:inherit;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:999px;background:#0071e3;color:#fff;cursor:pointer;margin:6px 0 12px}
+#downloadFeedback:disabled{background:#bbb;cursor:default}
+.fbNote{color:#555}
+#emailPop{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px;z-index:11}
+#emailPop[hidden]{display:none}
+#emailPop .sheet button.closePop{background:#fff;color:#0071e3;border:2px solid #0071e3}
+#popCopyMsg{color:#177245;font-weight:700;min-height:24px}
 .copyRow{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}
 .copyRow code{flex:1;min-width:180px;background:#fff;border:1px solid #ccc;border-radius:8px;padding:8px 10px;font-size:15px;word-break:break-all}
 .copyRow button{font:inherit;font-size:15px;font-weight:700;padding:8px 18px;border-radius:999px;border:2px solid #0071e3;background:#0071e3;color:#fff;cursor:pointer}
@@ -68,7 +94,8 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <main>
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
-<p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽。檔案只會喺你部機處理，唔會上傳。</p>
+<p class="version">版本 202612200009</p>
+<p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。檔案只會喺你部機處理，唔會上傳。</p>
 <nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
 <button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
 <button type="button" id="listTab" role="tab" aria-selected="false">支援清單</button>
@@ -80,21 +107,48 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <input id="file" type="file" accept=".nes" hidden>
 <p id="status" aria-live="polite"></p>
 <section id="previewWrap" hidden>
+<p id="keyHint" hidden>⌨ 桌面鍵盤：方向鍵／WASD 移動 · Z／J ＝ B · X／K ＝ A · Shift ＝ Select · Enter ＝ Start</p>
 <canvas id="screen" width="256" height="240"></canvas>
+<div id="touchPad" aria-label="觸控掣">
+<div class="dpad">
+<button type="button" class="up" data-btn="16" aria-label="上">▲</button>
+<button type="button" class="left" data-btn="64" aria-label="左">◀</button>
+<button type="button" class="right" data-btn="128" aria-label="右">▶</button>
+<button type="button" class="down" data-btn="32" aria-label="下">▼</button>
+</div>
+<div class="padMid">
+<button type="button" data-btn="4">Select</button>
+<button type="button" data-btn="8">Start</button>
+</div>
+<div class="padAB">
+<button type="button" data-btn="2" aria-label="B 掣">B</button>
+<button type="button" data-btn="1" aria-label="A 掣">A</button>
+</div>
+</div>
 <p class="caption" id="caption"></p>
 <div class="feedback">
-<button type="button" id="worksBtn" aria-pressed="false">行到</button>
-<button type="button" id="failsBtn" aria-pressed="false">唔得</button>
+<button type="button" id="feedbackBtn" aria-expanded="false">反映意見</button>
+</div>
+<section id="feedbackPanel" hidden aria-label="反映意見">
+<p class="fbQ">轉換後的遊戲：</p>
+<div class="fbChoices">
+<button type="button" id="normalBtn" aria-pressed="false">完全正常</button>
+<button type="button" id="problemBtn" aria-pressed="false">出現問題</button>
+</div>
+<div id="symptoms" hidden>
+<p>出現咩問題？（可以多選）</p>
+<label><input type="checkbox" value="黑mon/灰畫面">黑mon／灰畫面</label>
+<label><input type="checkbox" value="爛圖/爛字">爛圖／爛字</label>
+<label><input type="checkbox" value="爛聲">爛聲</label>
+<label><input type="checkbox" value="hang機">hang機</label>
 </div>
 <p id="thanks" aria-live="polite"></p>
-<section id="bugReport" hidden aria-label="回報問題">
-<p><strong>唔好意思，行唔到。</strong>已經幫你自動下載咗一份 RAM dump（zip 檔）。麻煩將嗰個 zip 檔案 email 畀我哋，等我哋查下咩事。</p>
-<p>如果冇自動下載，<a id="bugDownload" href="#" download>撳呢度下載 RAM dump</a>。</p>
+<button type="button" id="downloadFeedback" disabled>下載意見 zip（內有 CSV）</button>
+<p class="fbNote">下載之後，麻煩將個 zip 檔案 email 畀我哋，唔使附 ROM。如果冇自動下載，<a id="bugDownload" href="#" download>撳呢度下載</a>。</p>
 <p>電郵地址：</p>
 <div class="copyRow"><code id="bugEmail">vghk-muse@muse.ai</code><button type="button" id="copyEmail">複製</button></div>
 <p>電郵標題（照抄，唔好改）：</p>
 <div class="copyRow"><code id="bugSubject">1sidebugreport</code><button type="button" id="copySubject">複製</button></div>
-<p>記得附上啱啱下載嘅 zip 檔案，唔使附 ROM。唔該晒！</p>
 <p id="copyMsg" aria-live="polite"></p>
 </section>
 </section>
@@ -112,10 +166,22 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
 </section>
 <footer>
-© 2026 VintageGadgetHK。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+© 2026 VintageGadgetHK。版本 202612200009。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
 轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
 </footer>
 </main>
+<div id="emailPop" hidden role="dialog" aria-modal="true" aria-labelledby="emailPopTitle">
+<div class="sheet">
+<h2 id="emailPopTitle">多謝你嘅回覆</h2>
+<p>意見 zip 已經下載咗。麻煩 email 畀我哋，<strong>記得加埋啱啱下載嘅 zip 做附件</strong>，唔使附 ROM。</p>
+<p>電郵地址：</p>
+<div class="copyRow"><code>vghk-muse@muse.ai</code><button type="button" id="popCopyEmail">複製</button></div>
+<p>電郵標題（照抄，唔好改）：</p>
+<div class="copyRow"><code>1sidebugreport</code><button type="button" id="popCopySubject">複製</button></div>
+<p id="popCopyMsg" aria-live="polite"></p>
+<button type="button" class="closePop" id="emailPopClose">知道，關閉</button>
+</div>
+</div>
 <div id="disclaimer" role="dialog" aria-modal="true" aria-labelledby="disclaimerTitle">
 <div class="sheet">
 <h2 id="disclaimerTitle">免責聲明</h2>
@@ -907,6 +973,7 @@ var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;retur
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
+var PAGE_VERSION="202612200009";
 function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
 function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
 /* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */
@@ -933,9 +1000,11 @@ function checkFileCount(n){
   if(n===1)return {ok:true};
   return {ok:false,reason:n===0?"未揀檔案。":"一次只可以放一個檔案，請重新拖過。"};
 }
-if(typeof window!=="undefined")window.OneSide={convertOneSide:convertOneSide,checkFileCount:checkFileCount};
+if(typeof window!=="undefined")window.OneSide={convertOneSide:convertOneSide,checkFileCount:checkFileCount,version:PAGE_VERSION};
 
 var core=null,corePromise=null,running=false,lastUrl=null,lastBase="",lastSideName="",bugUrl=null;
+var buttons=0,audioCtx=null,audioGain=null,nextAudioTime=0;
+var lastMeta=null,feedbackChoice="";
 var ctx=$("screen").getContext("2d");
 var image=ctx.createImageData(256,240);
 function ensureCore(){
@@ -952,7 +1021,39 @@ function ensureCore(){
   });
   return corePromise;
 }
+function ensureAudio(){
+  try{
+    if(audioCtx){if(audioCtx.state==="suspended")audioCtx.resume();return;}
+    var AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    audioCtx=new AC({sampleRate:48000});
+    audioGain=audioCtx.createGain();audioGain.gain.value=0.5;
+    audioGain.connect(audioCtx.destination);
+    nextAudioTime=audioCtx.currentTime+0.05;
+    log("audio on");
+  }catch(e){audioCtx=null;log("audio failed: "+String(e&&e.message||e));}
+}
+function pumpAudio(){
+  if(!audioCtx||!core||!core._gd_audio_length)return;
+  try{
+    var len=core._gd_audio_length();
+    if(!len)return;
+    var ptr=core._gd_audio_data()>>2;
+    var samples=core.HEAPF32.slice(ptr,ptr+len);
+    core._gd_audio_clear();
+    var buf=audioCtx.createBuffer(1,len,48000);
+    buf.copyToChannel(samples,0);
+    var src=audioCtx.createBufferSource();
+    src.buffer=buf;src.connect(audioGain);
+    var now=audioCtx.currentTime;
+    if(nextAudioTime<now)nextAudioTime=now+0.02;
+    if(nextAudioTime>now+0.25)return;
+    src.start(nextAudioTime);
+    nextAudioTime+=len/48000;
+  }catch(e){log("audio pump failed: "+String(e&&e.message||e));}
+}
 function showPreview(sideBytes){
+  ensureAudio();
   return ensureCore().then(function(m){
     m._gd_clear_sides();
     var p=m._malloc(sideBytes.length);
@@ -960,7 +1061,7 @@ function showPreview(sideBytes){
     finally{m._free(p);}
     var ok=m._gd_load_sides();
     if(!ok)throw new Error(m.UTF8ToString(m._gd_error())||"preview load failed");
-    running=true;log("preview loaded (muted, no input)");
+    running=true;buttons=0;log("preview loaded (playable, sound on)");
     return true;
   });
 }
@@ -973,7 +1074,7 @@ function loop(now){
   var n=0;
   try{
     while(acc>=1000/60&&n<4){
-      core._gd_set_buttons(0,0); /* preview: no user input, ever */
+      core._gd_set_buttons(0,buttons);
       core._gd_run_frame();
       acc-=1000/60;n++;
     }
@@ -983,7 +1084,7 @@ function loop(now){
       image.data.set(core.HEAPU8.subarray(fb,fb+256*240*4));
       ctx.putImageData(image,0,0);
     }
-    /* Preview audio is never started: muted. */
+    if(n)pumpAudio();
   }catch(e){
     running=false;log("preview stopped: "+String(e&&e.message||e));
     $("caption").textContent="預覽出錯，但碟檔已經出咗。";
@@ -1000,16 +1101,23 @@ function download(name,bytes){
   return lastUrl;
 }
 function resetFeedback(){
-  $("worksBtn").setAttribute("aria-pressed","false");
-  $("failsBtn").setAttribute("aria-pressed","false");
+  feedbackChoice="";
+  $("feedbackPanel").hidden=true;
+  $("feedbackBtn").setAttribute("aria-expanded","false");
+  $("normalBtn").setAttribute("aria-pressed","false");
+  $("problemBtn").setAttribute("aria-pressed","false");
+  $("symptoms").hidden=true;
+  var boxes=$("symptoms").querySelectorAll("input[type=checkbox]");
+  for(var i=0;i<boxes.length;i++)boxes[i].checked=false;
+  $("downloadFeedback").disabled=true;
   $("thanks").textContent="";
-  $("bugReport").hidden=true;
   $("copyMsg").textContent="";
 }
 function handleFiles(files){
   var check=checkFileCount(files?files.length:0);
   if(!check.ok){setStatus('<span class="err">'+esc(check.reason)+"</span>");log("rejected: "+check.reason);return;}
   var file=files[0];
+  ensureAudio();
   setStatus("轉緊 "+esc(file.name)+" …");
   file.arrayBuffer().then(function(buf){
     var result=convertOneSide(new Uint8Array(buf));
@@ -1021,10 +1129,18 @@ function handleFiles(files){
     }
     var outName=baseNameOf(file.name)+"."+result.side.letter;
     lastBase=baseNameOf(file.name);lastSideName=outName;
+    lastMeta={fileName:file.name,romSize:buf.byteLength,mapper:result.mapper,
+      mode:(result.mode===undefined?"":result.mode),sideName:outName,
+      sideSize:result.side.bytes.length,romSha256:"",sideSha256:"",
+      convertedAt:new Date().toISOString()};
+    (function(meta,romBytes,sideBytes){
+      sha256Hex(romBytes).then(function(h){meta.romSha256=h;});
+      sha256Hex(sideBytes).then(function(h){meta.sideSha256=h;});
+    })(lastMeta,new Uint8Array(buf),result.side.bytes);
     var url=download(outName,result.side.bytes);
     resetFeedback();
     $("previewWrap").hidden=false;
-    $("caption").textContent=outName+"（預覽冇聲，唔使撳掣）";
+    $("caption").textContent=outName+"（預覽可以玩，有聲）";
     setStatus('<span class="ok">轉好咗：'+esc(outName)+'</span><br>如果冇自動下載，<a href="'+url+'" download="'+esc(outName)+'">撳呢度下載</a>。');
     log("converted "+file.name+" -> "+outName+" ("+result.side.bytes.length+" bytes, 1 side)");
     return showPreview(result.side.bytes).catch(function(){
@@ -1125,11 +1241,11 @@ function buildMemDumpZip(raw,meta){
                {name:"manifest.json",bytes:enc.encode(JSON.stringify(manifest,null,2))}]
       .concat(regions.map(function(r){return {name:r.file,bytes:r.bytes};}));
     return {name:(meta.game||"1side")+"-memdump-f"+meta.frame+".zip",
-            bytes:zipStoreBytes(files),manifest:manifest};
+            bytes:zipStoreBytes(files),manifest:manifest,files:files};
   });
 }
 if(typeof window!=="undefined"){window.OneSide.buildMemDumpZip=buildMemDumpZip;window.OneSide.zipStoreBytes=zipStoreBytes;}
-function downloadMemDump(){
+function getMemDump(){
   if(!core||!core._gd_dump_build)throw new Error("preview core not ready");
   var len=core._gd_dump_build();
   if(!len)throw new Error("dump empty");
@@ -1139,18 +1255,114 @@ function downloadMemDump(){
     frame:core._gd_frame_count(),
     pc:"0x"+core._gd_pc().toString(16).toUpperCase().padStart(4,"0"),
     mode:core._gd_mode()};
-  return buildMemDumpZip(raw,meta).then(function(zip){
+  return buildMemDumpZip(raw,meta);
+}
+/* Feedback CSV + zip. CSV records what helps reproduce: which file (name,
+   size, sha256, never the ROM itself), mapper/mode, page version, result,
+   symptoms, emulator frame/pc, and browser basics. */
+function csvCell(v){
+  v=String(v===undefined||v===null?"":v);
+  return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+}
+function buildFeedbackCsv(m){
+  var cols=["timestamp","timezone","page_version","result","symptoms",
+    "game_file_name","rom_size_bytes","rom_sha256","converted_file_name",
+    "side_size_bytes","side_sha256","mapper","doctor_mode","frame_count",
+    "pc","preview_running","user_agent","language","screen"];
+  var row=[m.timestamp,m.timezone,m.pageVersion,m.result,(m.symptoms||[]).join(";"),
+    m.fileName,m.romSize,m.romSha256,m.sideName,m.sideSize,m.sideSha256,
+    m.mapper,m.mode,m.frameCount,m.pc,m.previewRunning,m.userAgent,m.language,m.screen];
+  return cols.join(",")+"\r\n"+row.map(csvCell).join(",")+"\r\n";
+}
+function packFeedbackZip(m,dumpFiles,note){
+  var enc=new TextEncoder();
+  var files=[{name:"feedback.csv",
+    bytes:enc.encode("\uFEFF"+buildFeedbackCsv(m))}];
+  if(note)files.push({name:"note.txt",bytes:enc.encode(note)});
+  (dumpFiles||[]).forEach(function(f){
+    files.push({name:"memdump/"+f.name,bytes:f.bytes});
+  });
+  return zipStoreBytes(files);
+}
+if(typeof window!=="undefined"){
+  window.OneSide.buildFeedbackCsv=buildFeedbackCsv;
+  window.OneSide.packFeedbackZip=packFeedbackZip;
+}
+function gatherFeedbackMeta(){
+  var m=lastMeta||{};
+  var symptoms=[];
+  var boxes=$("symptoms").querySelectorAll("input[type=checkbox]:checked");
+  for(var i=0;i<boxes.length;i++)symptoms.push(boxes[i].value);
+  var tz="";
+  try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||"";}catch(e){}
+  return {
+    timestamp:new Date().toISOString(),timezone:tz,pageVersion:PAGE_VERSION,
+    result:feedbackChoice==="normal"?"完全正常":"出現問題",
+    symptoms:feedbackChoice==="problem"?symptoms:[],
+    fileName:m.fileName||"",romSize:m.romSize||"",romSha256:m.romSha256||"",
+    sideName:m.sideName||lastSideName,sideSize:m.sideSize||"",
+    sideSha256:m.sideSha256||"",mapper:(m.mapper===undefined?"":m.mapper),
+    mode:(core&&core._gd_mode)?core._gd_mode():(m.mode===undefined?"":m.mode),
+    frameCount:(core&&core._gd_frame_count)?core._gd_frame_count():"",
+    pc:(core&&core._gd_pc)?"0x"+core._gd_pc().toString(16).toUpperCase().padStart(4,"0"):"",
+    previewRunning:running?"yes":"no",
+    userAgent:navigator.userAgent||"",language:navigator.language||"",
+    screen:(window.screen?window.screen.width+"x"+window.screen.height:"")
+  };
+}
+function updateDownloadEnabled(){
+  var ok=feedbackChoice==="normal"||
+    (feedbackChoice==="problem"&&
+     $("symptoms").querySelectorAll("input[type=checkbox]:checked").length>0);
+  $("downloadFeedback").disabled=!ok;
+}
+function chooseFeedback(which){
+  feedbackChoice=which;
+  $("normalBtn").setAttribute("aria-pressed",which==="normal"?"true":"false");
+  $("problemBtn").setAttribute("aria-pressed",which==="problem"?"true":"false");
+  $("symptoms").hidden=which!=="problem";
+  $("thanks").textContent=which==="problem"
+    ?"唔好意思。揀埋出現咩問題，再撳下面下載。"
+    :"多謝你。撳下面下載就得。";
+  updateDownloadEnabled();
+  log("feedback choice: "+which);
+}
+function downloadFeedbackZip(){
+  if(!feedbackChoice)return;
+  var btn=$("downloadFeedback");
+  btn.disabled=true;btn.textContent="製作緊…";
+  var meta=gatherFeedbackMeta();
+  var dumpPromise=feedbackChoice==="problem"
+    ?Promise.resolve().then(getMemDump).then(function(d){return {files:d.files,note:""};})
+      .catch(function(e){
+        log("memdump failed: "+String(e&&e.message||e));
+        return {files:[],note:"RAM dump 出唔到（"+String(e&&e.message||e)+
+          "）。CSV 入面有 game 資料，麻煩照 email 講低邊隻 game。\n"};
+      })
+    :Promise.resolve({files:[],note:""});
+  dumpPromise.then(function(d){
+    var bytes=packFeedbackZip(meta,d.files,d.note);
+    var name=(lastBase||"1side")+"-feedback-"+PAGE_VERSION+".zip";
     if(bugUrl)URL.revokeObjectURL(bugUrl);
-    bugUrl=URL.createObjectURL(new Blob([zip.bytes],{type:"application/zip"}));
-    var link=$("bugDownload");link.href=bugUrl;link.download=zip.name;
+    bugUrl=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));
+    var link=$("bugDownload");link.href=bugUrl;link.download=name;
     var a=document.createElement("a");
-    a.href=bugUrl;a.download=zip.name;document.body.appendChild(a);a.click();a.remove();
-    log("memdump downloaded: "+zip.name+" ("+zip.bytes.length+" bytes)");
-    return zip;
+    a.href=bugUrl;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    $("thanks").textContent="多謝你嘅回覆。麻煩將啱啱下載嘅 zip email 畀我哋。";
+    showEmailPop();
+    log("feedback zip downloaded: "+name+" ("+bytes.length+" bytes, "+
+        meta.result+(meta.symptoms.length?", "+meta.symptoms.join("/"):"")+")");
+  }).catch(function(e){
+    log("feedback zip failed: "+String(e&&e.message||e));
+    $("thanks").textContent="zip 出唔到，麻煩照下面地址 email 講低邊隻 game 同咩問題。";
+  }).then(function(){
+    btn.textContent="下載意見 zip（內有 CSV）";
+    updateDownloadEnabled();
   });
 }
-function copyText(text,label){
-  function done(){$("copyMsg").textContent="已複製"+label+"。";log("copied "+label);}
+function copyText(text,label,msgId){
+  var msg=$(msgId||"copyMsg");
+  function done(){msg.textContent="已複製"+label+"。";log("copied "+label);}
   function fallback(){
     try{
       var ta=document.createElement("textarea");
@@ -1158,43 +1370,69 @@ function copyText(text,label){
       document.body.appendChild(ta);ta.select();
       var ok=document.execCommand&&document.execCommand("copy");
       ta.remove();
-      if(ok)done();else $("copyMsg").textContent="複製唔到，請自己揀住嚟複製："+text;
-    }catch(e){$("copyMsg").textContent="複製唔到，請自己揀住嚟複製："+text;}
+      if(ok)done();else msg.textContent="複製唔到，請自己揀住嚟複製："+text;
+    }catch(e){msg.textContent="複製唔到，請自己揀住嚟複製："+text;}
   }
   if(navigator.clipboard&&navigator.clipboard.writeText){
     navigator.clipboard.writeText(text).then(done).catch(fallback);
   }else fallback();
 }
+function showEmailPop(){$("popCopyMsg").textContent="";$("emailPop").hidden=false;$("emailPopClose").focus();}
+$("popCopyEmail").addEventListener("click",function(){copyText("vghk-muse@muse.ai","電郵地址","popCopyMsg");});
+$("popCopySubject").addEventListener("click",function(){copyText("1sidebugreport","電郵標題","popCopyMsg");});
+$("emailPopClose").addEventListener("click",function(){$("emailPop").hidden=true;});
+$("emailPop").addEventListener("click",function(e){if(e.target===this)this.hidden=true;});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"&&!$("emailPop").hidden)$("emailPop").hidden=true;
+});
 $("copyEmail").addEventListener("click",function(){copyText("vghk-muse@muse.ai","電郵地址");});
 $("copySubject").addEventListener("click",function(){copyText("1sidebugreport","電郵標題");});
-/* Feedback: works = thanks only. fails = auto RAM dump + email instructions.
-   Nothing is uploaded; the user emails the zip themselves. */
-function feedback(which){
-  $("worksBtn").setAttribute("aria-pressed",which==="works"?"true":"false");
-  $("failsBtn").setAttribute("aria-pressed",which==="fails"?"true":"false");
-  if(which==="works"){
-    $("bugReport").hidden=true;
-    $("thanks").textContent="多謝你嘅回覆。";
-    log("feedback: works");
-    return;
-  }
-  $("thanks").textContent="多謝你嘅回覆。";
-  $("bugReport").hidden=false;
-  log("feedback: fails, making memdump");
-  try{
-    downloadMemDump().catch(function(e){
-      log("memdump failed: "+String(e&&e.message||e));
-      $("thanks").textContent="RAM dump 出唔到，麻煩照下面地址 email 講低邊隻 game 行唔到。";
-    });
-  }catch(e){
-    log("memdump failed: "+String(e&&e.message||e));
-    $("thanks").textContent="RAM dump 出唔到，麻煩照下面地址 email 講低邊隻 game 行唔到。";
-  }
-}
-$("worksBtn").addEventListener("click",function(){feedback("works");});
-$("failsBtn").addEventListener("click",function(){feedback("fails");});
-$("agree").addEventListener("click",function(){$("disclaimer").hidden=true;drop.focus();});
-log("1side ready");
+/* Feedback panel: normal = CSV in zip; problem = symptoms (multi-select)
+   + CSV + RAM dump, all packed in one zip. Nothing is uploaded; the user
+   emails the zip themselves. */
+$("feedbackBtn").addEventListener("click",function(){
+  var panel=$("feedbackPanel");
+  panel.hidden=!panel.hidden;
+  this.setAttribute("aria-expanded",panel.hidden?"false":"true");
+});
+$("normalBtn").addEventListener("click",function(){chooseFeedback("normal");});
+$("problemBtn").addEventListener("click",function(){chooseFeedback("problem");});
+$("symptoms").addEventListener("change",updateDownloadEnabled);
+$("downloadFeedback").addEventListener("click",downloadFeedbackZip);
+/* Playable preview input: keyboard (desktop) + touch pad. Same mapping as
+   gdconv tester. */
+var keyMap={ArrowUp:16,KeyW:16,ArrowDown:32,KeyS:32,ArrowLeft:64,KeyA:64,
+  ArrowRight:128,KeyD:128,KeyX:1,KeyK:1,KeyZ:2,KeyJ:2,
+  Enter:8,ShiftLeft:4,ShiftRight:4};
+function showKeyHint(){$("keyHint").hidden=false;}
+try{
+  if(window.matchMedia&&matchMedia("(hover:hover) and (pointer:fine)").matches)
+    showKeyHint();
+}catch(e){}
+document.addEventListener("keydown",function(e){
+  if($("previewWrap").hidden||!$("disclaimer").hidden)return;
+  var tag=document.activeElement&&document.activeElement.tagName;
+  if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
+  var b=keyMap[e.code];
+  if(b){buttons|=b;e.preventDefault();showKeyHint();ensureAudio();}
+});
+document.addEventListener("keyup",function(e){
+  var b=keyMap[e.code];
+  if(b){buttons&=~b;if(!$("previewWrap").hidden)e.preventDefault();}
+});
+window.addEventListener("blur",function(){buttons=0;});
+Array.prototype.forEach.call(document.querySelectorAll("#touchPad button"),function(btn){
+  var bit=Number(btn.getAttribute("data-btn"));
+  function on(e){e.preventDefault();buttons|=bit;ensureAudio();}
+  function off(e){e.preventDefault();buttons&=~bit;}
+  btn.addEventListener("pointerdown",on);
+  btn.addEventListener("pointerup",off);
+  btn.addEventListener("pointercancel",off);
+  btn.addEventListener("pointerleave",off);
+  btn.addEventListener("contextmenu",function(e){e.preventDefault();});
+});
+$("agree").addEventListener("click",function(){$("disclaimer").hidden=true;ensureAudio();drop.focus();});
+log("1side ready, version "+PAGE_VERSION);
 })();
 </script>
 <script>
