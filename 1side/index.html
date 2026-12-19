@@ -45,10 +45,12 @@ canvas{width:100%;aspect-ratio:256/240;background:#000;display:block;image-rende
 .fbChoices{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px}
 .fbChoices button{flex:1;font:inherit;font-size:17px;font-weight:700;padding:12px;border-radius:999px;border:2px solid #999;background:#fff;cursor:pointer}
 .fbChoices button[aria-pressed="true"]{background:#0071e3;border-color:#0071e3;color:#fff}
-#symptoms{margin:0 0 12px}
+#symptoms,#testEnv{margin:0 0 12px}
 #symptoms[hidden]{display:none}
-#symptoms label{display:block;font-size:17px;padding:8px 4px;cursor:pointer}
-#symptoms input{width:20px;height:20px;vertical-align:-3px;margin-right:8px}
+#symptoms label,#testEnv label{display:block;font-size:17px;padding:8px 4px;cursor:pointer}
+#symptoms input,#testEnv input{width:20px;height:20px;vertical-align:-3px;margin-right:8px}
+#remarksWrap{margin:0 0 12px}
+#remarks{width:100%;font:inherit;font-size:16px;line-height:1.6;padding:11px 14px;border:1px solid #bbb;border-radius:12px;background:#fff;resize:vertical}
 #downloadFeedback{width:100%;font:inherit;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:999px;background:#0071e3;color:#fff;cursor:pointer;margin:6px 0 12px}
 #downloadFeedback:disabled{background:#bbb;cursor:default}
 .fbNote{color:#555}
@@ -94,7 +96,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <main>
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
-<p class="version">版本 202612200009</p>
+<p class="version">版本 202612200024</p>
 <p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。檔案只會喺你部機處理，唔會上傳。</p>
 <nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
 <button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
@@ -142,6 +144,16 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <label><input type="checkbox" value="爛聲">爛聲</label>
 <label><input type="checkbox" value="hang機">hang機</label>
 </div>
+<div id="testEnv">
+<p>你用咩試？（可以多選）</p>
+<label><input type="checkbox" value="真機">真機</label>
+<label><input type="checkbox" value="PC版模擬器">PC版模擬器</label>
+<label><input type="checkbox" value="網頁模擬器">網頁模擬器</label>
+</div>
+<div id="remarksWrap">
+<p><label for="remarks">附加備註（可選）：</label></p>
+<textarea id="remarks" rows="3" placeholder="有咩想補充，寫喺呢度…"></textarea>
+</div>
 <p id="thanks" aria-live="polite"></p>
 <button type="button" id="downloadFeedback" disabled>下載意見 zip（內有 CSV）</button>
 <p class="fbNote">下載之後，麻煩將個 zip 檔案 email 畀我哋，唔使附 ROM。如果冇自動下載，<a id="bugDownload" href="#" download>撳呢度下載</a>。</p>
@@ -166,7 +178,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
 </section>
 <footer>
-© 2026 VintageGadgetHK。版本 202612200009。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+© 2026 VintageGadgetHK。版本 202612200024。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
 轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
 </footer>
 </main>
@@ -973,7 +985,7 @@ var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;retur
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
-var PAGE_VERSION="202612200009";
+var PAGE_VERSION="202612200024";
 function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
 function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
 /* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */
@@ -1109,6 +1121,9 @@ function resetFeedback(){
   $("symptoms").hidden=true;
   var boxes=$("symptoms").querySelectorAll("input[type=checkbox]");
   for(var i=0;i<boxes.length;i++)boxes[i].checked=false;
+  var envBoxes=$("testEnv").querySelectorAll("input[type=checkbox]");
+  for(var j=0;j<envBoxes.length;j++)envBoxes[j].checked=false;
+  $("remarks").value="";
   $("downloadFeedback").disabled=true;
   $("thanks").textContent="";
   $("copyMsg").textContent="";
@@ -1268,10 +1283,12 @@ function buildFeedbackCsv(m){
   var cols=["timestamp","timezone","page_version","result","symptoms",
     "game_file_name","rom_size_bytes","rom_sha256","converted_file_name",
     "side_size_bytes","side_sha256","mapper","doctor_mode","frame_count",
-    "pc","preview_running","user_agent","language","screen"];
+    "pc","preview_running","user_agent","language","screen",
+    "test_environment","remarks"];
   var row=[m.timestamp,m.timezone,m.pageVersion,m.result,(m.symptoms||[]).join(";"),
     m.fileName,m.romSize,m.romSha256,m.sideName,m.sideSize,m.sideSha256,
-    m.mapper,m.mode,m.frameCount,m.pc,m.previewRunning,m.userAgent,m.language,m.screen];
+    m.mapper,m.mode,m.frameCount,m.pc,m.previewRunning,m.userAgent,m.language,m.screen,
+    (m.testEnvironments||[]).join(";"),m.remarks||""];
   return cols.join(",")+"\r\n"+row.map(csvCell).join(",")+"\r\n";
 }
 function packFeedbackZip(m,dumpFiles,note){
@@ -1293,6 +1310,9 @@ function gatherFeedbackMeta(){
   var symptoms=[];
   var boxes=$("symptoms").querySelectorAll("input[type=checkbox]:checked");
   for(var i=0;i<boxes.length;i++)symptoms.push(boxes[i].value);
+  var testEnvironments=[];
+  var envBoxes=$("testEnv").querySelectorAll("input[type=checkbox]:checked");
+  for(var j=0;j<envBoxes.length;j++)testEnvironments.push(envBoxes[j].value);
   var tz="";
   try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||"";}catch(e){}
   return {
@@ -1307,13 +1327,16 @@ function gatherFeedbackMeta(){
     pc:(core&&core._gd_pc)?"0x"+core._gd_pc().toString(16).toUpperCase().padStart(4,"0"):"",
     previewRunning:running?"yes":"no",
     userAgent:navigator.userAgent||"",language:navigator.language||"",
-    screen:(window.screen?window.screen.width+"x"+window.screen.height:"")
+    screen:(window.screen?window.screen.width+"x"+window.screen.height:""),
+    testEnvironments:testEnvironments,
+    remarks:$("remarks").value.trim()
   };
 }
 function updateDownloadEnabled(){
-  var ok=feedbackChoice==="normal"||
+  var envOk=$("testEnv").querySelectorAll("input[type=checkbox]:checked").length>0;
+  var ok=envOk&&(feedbackChoice==="normal"||
     (feedbackChoice==="problem"&&
-     $("symptoms").querySelectorAll("input[type=checkbox]:checked").length>0);
+     $("symptoms").querySelectorAll("input[type=checkbox]:checked").length>0));
   $("downloadFeedback").disabled=!ok;
 }
 function chooseFeedback(which){
@@ -1322,8 +1345,8 @@ function chooseFeedback(which){
   $("problemBtn").setAttribute("aria-pressed",which==="problem"?"true":"false");
   $("symptoms").hidden=which!=="problem";
   $("thanks").textContent=which==="problem"
-    ?"唔好意思。揀埋出現咩問題，再撳下面下載。"
-    :"多謝你。撳下面下載就得。";
+    ?"唔好意思。揀埋出現咩問題同用咩試，再撳下面下載。"
+    :"多謝你。揀埋用咩試，再撳下面下載就得。";
   updateDownloadEnabled();
   log("feedback choice: "+which);
 }
@@ -1351,7 +1374,8 @@ function downloadFeedbackZip(){
     $("thanks").textContent="多謝你嘅回覆。麻煩將啱啱下載嘅 zip email 畀我哋。";
     showEmailPop();
     log("feedback zip downloaded: "+name+" ("+bytes.length+" bytes, "+
-        meta.result+(meta.symptoms.length?", "+meta.symptoms.join("/"):"")+")");
+        meta.result+(meta.symptoms.length?", "+meta.symptoms.join("/"):"")+
+        ", env "+meta.testEnvironments.join("/")+")");
   }).catch(function(e){
     log("feedback zip failed: "+String(e&&e.message||e));
     $("thanks").textContent="zip 出唔到，麻煩照下面地址 email 講低邊隻 game 同咩問題。";
@@ -1388,8 +1412,9 @@ document.addEventListener("keydown",function(e){
 $("copyEmail").addEventListener("click",function(){copyText("vghk-muse@muse.ai","電郵地址");});
 $("copySubject").addEventListener("click",function(){copyText("1sidebugreport","電郵標題");});
 /* Feedback panel: normal = CSV in zip; problem = symptoms (multi-select)
-   + CSV + RAM dump, all packed in one zip. Nothing is uploaded; the user
-   emails the zip themselves. */
+   + CSV + RAM dump, all packed in one zip. Testing environment
+   (真機/PC版模擬器/網頁模擬器, multi-select) and free-text remarks go in
+   the CSV too. Nothing is uploaded; the user emails the zip themselves. */
 $("feedbackBtn").addEventListener("click",function(){
   var panel=$("feedbackPanel");
   panel.hidden=!panel.hidden;
@@ -1398,6 +1423,7 @@ $("feedbackBtn").addEventListener("click",function(){
 $("normalBtn").addEventListener("click",function(){chooseFeedback("normal");});
 $("problemBtn").addEventListener("click",function(){chooseFeedback("problem");});
 $("symptoms").addEventListener("change",updateDownloadEnabled);
+$("testEnv").addEventListener("change",updateDownloadEnabled);
 $("downloadFeedback").addEventListener("click",downloadFeedbackZip);
 /* Playable preview input: keyboard (desktop) + touch pad. Same mapping as
    gdconv tester. */
