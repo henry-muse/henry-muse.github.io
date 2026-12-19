@@ -27,6 +27,13 @@ canvas{width:100%;aspect-ratio:256/240;background:#000;display:block;image-rende
 .feedback button{font:inherit;font-size:18px;font-weight:700;padding:12px 34px;border-radius:999px;border:2px solid #999;background:#fff;cursor:pointer}
 .feedback button[aria-pressed="true"]{background:#0071e3;border-color:#0071e3;color:#fff}
 #thanks{color:#555;min-height:24px;margin:10px 0 0}
+#bugReport{margin:16px auto 0;max-width:512px;text-align:left;border:2px solid #b3261e;border-radius:12px;padding:16px 18px;line-height:1.7;background:#fff8f7}
+#bugReport[hidden]{display:none}
+#bugReport p{margin:0 0 10px}
+.copyRow{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}
+.copyRow code{flex:1;min-width:180px;background:#fff;border:1px solid #ccc;border-radius:8px;padding:8px 10px;font-size:15px;word-break:break-all}
+.copyRow button{font:inherit;font-size:15px;font-weight:700;padding:8px 18px;border-radius:999px;border:2px solid #0071e3;background:#0071e3;color:#fff;cursor:pointer}
+#copyMsg{color:#177245;font-weight:700;min-height:24px}
 #log{margin:26px auto 0;max-width:560px;text-align:left;font:12px/1.6 ui-monospace,Menlo,monospace;color:#777;white-space:pre-wrap;word-break:break-all}
 footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 #disclaimer{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px;z-index:10}
@@ -80,6 +87,16 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <button type="button" id="failsBtn" aria-pressed="false">唔得</button>
 </div>
 <p id="thanks" aria-live="polite"></p>
+<section id="bugReport" hidden aria-label="回報問題">
+<p><strong>唔好意思，行唔到。</strong>已經幫你自動下載咗一份 RAM dump（zip 檔）。麻煩將嗰個 zip 檔案 email 畀我哋，等我哋查下咩事。</p>
+<p>如果冇自動下載，<a id="bugDownload" href="#" download>撳呢度下載 RAM dump</a>。</p>
+<p>電郵地址：</p>
+<div class="copyRow"><code id="bugEmail">vghk-muse@muse.ai</code><button type="button" id="copyEmail">複製</button></div>
+<p>電郵標題（照抄，唔好改）：</p>
+<div class="copyRow"><code id="bugSubject">1sidebugreport</code><button type="button" id="copySubject">複製</button></div>
+<p>記得附上啱啱下載嘅 zip 檔案，唔使附 ROM。唔該晒！</p>
+<p id="copyMsg" aria-live="polite"></p>
+</section>
 </section>
 <div id="log" aria-label="狀態記錄"></div>
 <section id="listWrap" hidden aria-label="一面碟支援清單">
@@ -918,7 +935,7 @@ function checkFileCount(n){
 }
 if(typeof window!=="undefined")window.OneSide={convertOneSide:convertOneSide,checkFileCount:checkFileCount};
 
-var core=null,corePromise=null,running=false,lastUrl=null;
+var core=null,corePromise=null,running=false,lastUrl=null,lastBase="",lastSideName="",bugUrl=null;
 var ctx=$("screen").getContext("2d");
 var image=ctx.createImageData(256,240);
 function ensureCore(){
@@ -986,6 +1003,8 @@ function resetFeedback(){
   $("worksBtn").setAttribute("aria-pressed","false");
   $("failsBtn").setAttribute("aria-pressed","false");
   $("thanks").textContent="";
+  $("bugReport").hidden=true;
+  $("copyMsg").textContent="";
 }
 function handleFiles(files){
   var check=checkFileCount(files?files.length:0);
@@ -1001,6 +1020,7 @@ function handleFiles(files){
       return;
     }
     var outName=baseNameOf(file.name)+"."+result.side.letter;
+    lastBase=baseNameOf(file.name);lastSideName=outName;
     var url=download(outName,result.side.bytes);
     resetFeedback();
     $("previewWrap").hidden=false;
@@ -1024,12 +1044,152 @@ drop.addEventListener("drop",function(e){handleFiles(e.dataTransfer&&e.dataTrans
 document.addEventListener("dragover",function(e){e.preventDefault();});
 document.addEventListener("drop",function(e){e.preventDefault();});
 input.addEventListener("change",function(){handleFiles(input.files);input.value="";});
-/* Local-only feedback: no data is sent anywhere. */
+/* RAM dump zip, same format as gdconv memdump (manifest + region bins). */
+function crc32(bytes){
+  var table=crc32.table;
+  if(!table){table=crc32.table=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;table[n]=c>>>0;}}
+  var crc=0xFFFFFFFF;
+  for(var i=0;i<bytes.length;i++)crc=table[(crc^bytes[i])&0xFF]^(crc>>>8);
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function zipStoreBytes(files){ /* files: [{name, bytes}] stored, no compression */
+  var enc=new TextEncoder(),chunks=[],central=[],offset=0,total=0;
+  files.forEach(function(f){
+    var name=enc.encode(f.name),crc=crc32(f.bytes),size=f.bytes.length;
+    var h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);
+    h.setUint32(14,crc,true);h.setUint32(18,size,true);h.setUint32(22,size,true);
+    h.setUint16(26,name.length,true);
+    chunks.push(new Uint8Array(h.buffer),name,f.bytes);
+    var c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);
+    c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);
+    c.setUint32(20,size,true);c.setUint32(24,size,true);c.setUint16(28,name.length,true);
+    c.setUint32(42,offset,true);
+    central.push(new Uint8Array(c.buffer),name);
+    offset+=30+name.length+size;
+  });
+  var centralSize=central.reduce(function(a,b){return a+b.length;},0);
+  var end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);
+  end.setUint16(10,files.length,true);end.setUint32(12,centralSize,true);
+  end.setUint32(16,offset,true);
+  var all=chunks.concat(central,[new Uint8Array(end.buffer)]);
+  total=all.reduce(function(a,b){return a+b.length;},0);
+  var out=new Uint8Array(total),pos=0;
+  all.forEach(function(b){out.set(b,pos);pos+=b.length;});
+  return out;
+}
+function sha256Hex(bytes){
+  try{
+    if(typeof crypto==="undefined"||!crypto.subtle)return Promise.resolve("");
+    return crypto.subtle.digest("SHA-256",bytes).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf),function(b){
+        return ("0"+b.toString(16)).slice(-2);
+      }).join("");
+    }).catch(function(){return "";});
+  }catch(e){return Promise.resolve("");}
+}
+function buildMemDumpZip(raw,meta){
+  /* split core dump: text header, then "\n== NAME N bytes ==\n" sections */
+  var regions=[],re=/\n== ([A-Z_]+) (\d+) bytes ==\n/g,m,marks=[];
+  var headText=new TextDecoder("iso-8859-1").decode(raw); /* latin1 keeps byte offsets */
+  while((m=re.exec(headText))!==null)marks.push({name:m[1],size:Number(m[2]),start:m.index+m[0].length});
+  var headerText=marks.length?new TextDecoder().decode(raw.subarray(0,marks[0].start)):"";
+  marks.forEach(function(mk){
+    regions.push({name:mk.name,file:mk.name.toLowerCase()+".bin",size:mk.size,
+                  bytes:raw.slice(mk.start,mk.start+mk.size)});
+  });
+  return Promise.all(regions.map(function(r){return sha256Hex(r.bytes);})).then(function(hashes){
+    var manifest={
+      format:"gdconv-memdump",version:1,gdconv:"v3.17",source:"1side",
+      game:meta.game||"",sides:meta.sides||[],
+      frame:meta.frame,pc:meta.pc,doctorMode:meta.mode,header:headerText.trim(),
+      regions:regions.map(function(r,i){
+        return {name:r.name,file:r.file,size:r.size,sha256:hashes[i]};
+      })
+    };
+    var readme="1side memory dump\n=================\n"+
+      "Game: "+manifest.game+"\nFrame: "+meta.frame+"  PC: "+meta.pc+
+      "  Doctor mode: "+meta.mode+"\n\n"+headerText.trim()+"\n\nFiles:\n"+
+      manifest.regions.map(function(r){
+        return "- "+r.file+" ("+r.size+" bytes, sha256 "+r.sha256+")";
+      }).join("\n")+
+      "\n- manifest.json (machine-readable copy of the above)\n"+
+      "\nRegions: cpu_ram.bin = NES internal 2KB RAM; wram.bin = Doctor WRAM 32KB ($6000 trainer/save area);"+
+      " prgram.bin = Doctor PRG RAM 512KB; chrram.bin = Doctor CHR RAM 256KB;"+
+      " vram_nt.bin = PPU nametables 4KB; oam.bin = sprite OAM 256B;"+
+      " palette.bin = PPU palette 32B; framebuffer_rgba.bin = 256x240 RGBA frame.\n";
+    var enc=new TextEncoder();
+    var files=[{name:"README.txt",bytes:enc.encode(readme)},
+               {name:"manifest.json",bytes:enc.encode(JSON.stringify(manifest,null,2))}]
+      .concat(regions.map(function(r){return {name:r.file,bytes:r.bytes};}));
+    return {name:(meta.game||"1side")+"-memdump-f"+meta.frame+".zip",
+            bytes:zipStoreBytes(files),manifest:manifest};
+  });
+}
+if(typeof window!=="undefined"){window.OneSide.buildMemDumpZip=buildMemDumpZip;window.OneSide.zipStoreBytes=zipStoreBytes;}
+function downloadMemDump(){
+  if(!core||!core._gd_dump_build)throw new Error("preview core not ready");
+  var len=core._gd_dump_build();
+  if(!len)throw new Error("dump empty");
+  var ptr=core._gd_dump_data();
+  var raw=core.HEAPU8.slice(ptr,ptr+len);
+  var meta={game:lastBase,sides:lastSideName?[lastSideName]:[],
+    frame:core._gd_frame_count(),
+    pc:"0x"+core._gd_pc().toString(16).toUpperCase().padStart(4,"0"),
+    mode:core._gd_mode()};
+  return buildMemDumpZip(raw,meta).then(function(zip){
+    if(bugUrl)URL.revokeObjectURL(bugUrl);
+    bugUrl=URL.createObjectURL(new Blob([zip.bytes],{type:"application/zip"}));
+    var link=$("bugDownload");link.href=bugUrl;link.download=zip.name;
+    var a=document.createElement("a");
+    a.href=bugUrl;a.download=zip.name;document.body.appendChild(a);a.click();a.remove();
+    log("memdump downloaded: "+zip.name+" ("+zip.bytes.length+" bytes)");
+    return zip;
+  });
+}
+function copyText(text,label){
+  function done(){$("copyMsg").textContent="已複製"+label+"。";log("copied "+label);}
+  function fallback(){
+    try{
+      var ta=document.createElement("textarea");
+      ta.value=text;ta.style.position="fixed";ta.style.opacity="0";
+      document.body.appendChild(ta);ta.select();
+      var ok=document.execCommand&&document.execCommand("copy");
+      ta.remove();
+      if(ok)done();else $("copyMsg").textContent="複製唔到，請自己揀住嚟複製："+text;
+    }catch(e){$("copyMsg").textContent="複製唔到，請自己揀住嚟複製："+text;}
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(fallback);
+  }else fallback();
+}
+$("copyEmail").addEventListener("click",function(){copyText("vghk-muse@muse.ai","電郵地址");});
+$("copySubject").addEventListener("click",function(){copyText("1sidebugreport","電郵標題");});
+/* Feedback: works = thanks only. fails = auto RAM dump + email instructions.
+   Nothing is uploaded; the user emails the zip themselves. */
 function feedback(which){
   $("worksBtn").setAttribute("aria-pressed",which==="works"?"true":"false");
   $("failsBtn").setAttribute("aria-pressed",which==="fails"?"true":"false");
+  if(which==="works"){
+    $("bugReport").hidden=true;
+    $("thanks").textContent="多謝你嘅回覆。";
+    log("feedback: works");
+    return;
+  }
   $("thanks").textContent="多謝你嘅回覆。";
-  log("feedback (local only): "+which);
+  $("bugReport").hidden=false;
+  log("feedback: fails, making memdump");
+  try{
+    downloadMemDump().catch(function(e){
+      log("memdump failed: "+String(e&&e.message||e));
+      $("thanks").textContent="RAM dump 出唔到，麻煩照下面地址 email 講低邊隻 game 行唔到。";
+    });
+  }catch(e){
+    log("memdump failed: "+String(e&&e.message||e));
+    $("thanks").textContent="RAM dump 出唔到，麻煩照下面地址 email 講低邊隻 game 行唔到。";
+  }
 }
 $("worksBtn").addEventListener("click",function(){feedback("works");});
 $("failsBtn").addEventListener("click",function(){feedback("fails");});
