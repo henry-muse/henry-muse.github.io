@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>轉換器公測版</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;background:#fff;color:#1d1d1f}
+main{max-width:720px;margin:0 auto;padding:40px 20px 48px;text-align:center}
+.credit{font-weight:700;letter-spacing:.04em;margin:0 0 8px}
+h1{font-size:40px;margin:0 0 10px}
+.lede{color:#555;line-height:1.7;margin:0 auto 28px;max-width:560px}
+#drop{border:3px dashed #999;border-radius:16px;padding:56px 20px;cursor:pointer;background:#fafafa}
+#drop.drag{border-color:#0071e3;background:#eef6ff}
+#drop .big{font-size:24px;font-weight:700;margin:0 0 8px}
+#drop .small{color:#666;margin:0}
+#status{margin:22px 0 0;font-size:17px;line-height:1.6;min-height:27px;word-break:break-all}
+#status .err{color:#c00;font-weight:700}
+#status .ok{color:#177245;font-weight:700}
+#previewWrap{margin:26px auto 0;max-width:512px}
+#previewWrap[hidden]{display:none}
+canvas{width:100%;aspect-ratio:256/240;background:#000;display:block;image-rendering:pixelated;border-radius:8px}
+.caption{color:#555;margin:10px 0 0;word-break:break-all}
+.feedback{display:flex;gap:14px;justify-content:center;margin:18px 0 0}
+.feedback button{font:inherit;font-size:18px;font-weight:700;padding:12px 34px;border-radius:999px;border:2px solid #999;background:#fff;cursor:pointer}
+.feedback button[aria-pressed="true"]{background:#0071e3;border-color:#0071e3;color:#fff}
+#thanks{color:#555;min-height:24px;margin:10px 0 0}
+#log{margin:26px auto 0;max-width:560px;text-align:left;font:12px/1.6 ui-monospace,Menlo,monospace;color:#777;white-space:pre-wrap;word-break:break-all}
+footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
+#disclaimer{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px;z-index:10}
+#disclaimer[hidden]{display:none}
+.sheet{background:#fff;border-radius:16px;max-width:560px;max-height:90dvh;overflow:auto;padding:28px;text-align:left;line-height:1.8}
+.sheet h2{margin:0 0 14px;text-align:center}
+.sheet .ban{font-size:20px;font-weight:800;color:#c00;text-align:center}
+.sheet button{width:100%;font:inherit;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:999px;background:#0071e3;color:#fff;cursor:pointer;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<p class="credit">VintageGadgetHK</p>
+<h1>轉換器公測版</h1>
+<p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽。檔案只會喺你部機處理，唔會上傳。</p>
+<div id="drop" role="button" tabindex="0" aria-label="拖放一個 .nes 檔案，或者撳呢度揀檔案">
+<p class="big">拖一個 .nes 檔案到呢度</p>
+<p class="small">或撳呢度揀檔案（一次只可以一個）</p>
+</div>
+<input id="file" type="file" accept=".nes" hidden>
+<p id="status" aria-live="polite"></p>
+<section id="previewWrap" hidden>
+<canvas id="screen" width="256" height="240"></canvas>
+<p class="caption" id="caption"></p>
+<div class="feedback">
+<button type="button" id="worksBtn" aria-pressed="false">行到</button>
+<button type="button" id="failsBtn" aria-pressed="false">唔得</button>
+</div>
+<p id="thanks" aria-live="polite"></p>
+</section>
+<div id="log" aria-label="狀態記錄"></div>
+<footer>
+© 2026 VintageGadgetHK。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
+</footer>
+</main>
+<div id="disclaimer" role="dialog" aria-modal="true" aria-labelledby="disclaimerTitle">
+<div class="sheet">
+<h2 id="disclaimerTitle">免責聲明</h2>
+<p class="ban">禁止未經許可公開轉載</p>
+<p>呢個係 VintageGadgetHK 嘅公測版轉換器，淨係轉到一面碟嘅檔案，唔保證每隻都行到。</p>
+<p>本頁同「博士」、任天堂，以及任何翻版／盜版活動無關，亦無任何隸屬關係。本頁唔支持盜版，純粹作研究同測試用途，嚴禁用嚟盈利。只可以轉換自己合法擁有／自己抽取嘅檔案，唔好用喺未經授權嘅內容上面。</p>
+<p>所有檔案都係由用戶自己提供；本頁唔會提供、唔會儲存任何檔案，轉換完全喺用戶部機本地進行。</p>
+<button type="button" id="agree">同意，開始用</button>
+</div>
+</div>
+<script>
+/* Conversion core extracted unchanged from gdconv v3.17 (GD closure).
+   1side only calls it for mapper 0/3/87 single-side shapes below;
+   other protect dispatch entries in the closure are never invoked. */
+var GD = (function () {
+  "use strict";
+  var CATALOGUE = "MUSE";           // signature written into every output
+  var CHUNK = 0x8000;               // 32 KB per file block on a side
+  var LOAD_ADDR = 0x4FFF;           // load address field of every file
+
+  function ascii(s) {
+    var out = [];
+    for (var i = 0; i < s.length; i++) out.push(s.charCodeAt(i) & 0x7F);
+    return out;
+  }
+  function hex2(n) { return ("0" + (n & 0xFF).toString(16).toUpperCase()).slice(-2); }
+
+  /* ---------- parse a .nes ROM ---------- */
+  function parseRom(bytes) {
+    if (bytes.length < 16 || bytes[0] !== 0x4E || bytes[1] !== 0x45 ||
+        bytes[2] !== 0x53 || bytes[3] !== 0x1A) {
+      throw { code: "notRom" };
+    }
+    var flags6 = bytes[6], flags7 = bytes[7];
+    var nes2 = (flags7 & 0x0C) === 0x08;
+    var prgUnits = bytes[4], chrUnits = bytes[5];
+    if (nes2) {
+      prgUnits |= (bytes[9] & 0x0F) << 8;
+      chrUnits |= (bytes[9] & 0xF0) << 4;
+    }
+    var prgSize = prgUnits * 16384;
+    var chrSize = chrUnits * 8192;
+    var trainer = (flags6 & 0x04) !== 0;
+    var offset = 16 + (trainer ? 512 : 0);
+    if (bytes.length < offset + prgSize) throw { code: "truncated" };
+    var prg = bytes.subarray(offset, offset + prgSize);
+    var chrAvail = Math.max(0, Math.min(chrSize, bytes.length - offset - prgSize));
+    var chr = bytes.subarray(offset + prgSize, offset + prgSize + chrAvail);
+    return {
+      mapper: ((flags7 & 0xF0) | (flags6 >> 4)) + (nes2 ? ((bytes[8] & 0x0F) << 8) : 0),
+      prgKB: prgSize / 1024,
+      chrKB: chrSize / 1024,
+      prg: prg,
+      chr: chr,
+      chrTruncated: chrAvail < chrSize,
+      mirroring: (flags6 & 0x01) ? "vertical" : "horizontal",
+      fourScreen: (flags6 & 0x08) !== 0,
+      battery: (flags6 & 0x02) !== 0,
+      trainer: trainer,
+      submapper: nes2 ? (bytes[8] >> 4) : 0,
+      nes2: nes2
+    };
+  }
+
+  /* ---------- configuration families ----------
+     modeBase: mode byte with the mirroring bit (bit 4) cleared.
+     Bit 4 set = horizontal, clear = vertical (observed on the
+     Mapper 0 and Mapper 2 families; applied to all families). */
+  var FAMILIES = [
+    { base: 0xE0, prgKB: 32,  chrKB: 8,  hidden: true,  chrOwnSide: false },
+    { base: 0xC0, prgKB: 32,  chrKB: 16, hidden: true,  chrOwnSide: false },
+    { base: 0xA0, prgKB: 32,  chrKB: 32, hidden: false, chrOwnSide: false },
+    { base: 0x00, prgKB: 128, chrKB: 0,  hidden: false, chrOwnSide: false },
+    { base: 0x40, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false }, /* mode 2: UxROM-256 (switchable latch&15, fixed bank 15); mode 1 (0x20) is the mapper-70/152 latch layout, not UxROM-256 (v3.16 fix) */
+    { base: 0x80, prgKB: 128, chrKB: 32, hidden: false, chrOwnSide: true },
+    /* Reverse UNROM (Mapper 180 class): 256 KB PRG, four sides.
+       Note: there is deliberately no normal "Custom" (mode 001)
+       family here. That mode's latch bit order does not match the
+       Mapper 70/152 register layout, so the straightforward layout
+       crashes at the first bank switch; Mapper 70/152 is handled
+       separately as an experimental permuted placement below. */
+    { base: 0x60, prgKB: 256, chrKB: 0,  hidden: false, chrOwnSide: false }
+  ];
+
+  /* Exactly-observed combinations (mapper, PRG KB, CHR KB). */
+  var KNOWN = [
+    { mapper: 0,  prgKB: 16,  chrKB: 8,  fam: 0 },
+    { mapper: 0,  prgKB: 32,  chrKB: 8,  fam: 0 },
+    { mapper: 2,  prgKB: 128, chrKB: 0,  fam: 3 },
+    { mapper: 2,  prgKB: 256, chrKB: 0,  fam: 4 },
+    { mapper: 3,  prgKB: 32,  chrKB: 16, fam: 1 },
+    { mapper: 3,  prgKB: 32,  chrKB: 32, fam: 2 },
+    { mapper: 66, prgKB: 128, chrKB: 32, fam: 5 },
+    /* Mapper 87 is intentionally absent: it is a protect-class
+       mapper whose register writes the Doctor latch cannot see,
+       so it needs the patch conversion in planCandidates. */
+    /* Mapper 70/152 is intentionally absent: it is not a known
+       pure-format configuration (see planCandidates). */
+    /* Reverse UNROM family (mode 011), CHR RAM boards. Bank 0 is
+       the fixed bank; see the placement fix in convert(). */
+    { mapper: 180, prgKB: 128, chrKB: 0, fam: 6 },
+    { mapper: 180, prgKB: 256, chrKB: 0, fam: 6 }
+  ];
+
+  function candidateFromFamily(fam, confidence, extra) {
+    var c = {
+      confidence: confidence,
+      modeBase: fam.base,
+      prgKB: fam.prgKB,
+      chrKB: fam.chrKB,
+      hidden: fam.hidden,
+      chrOwnSide: fam.chrOwnSide,
+      chrOnLastSide: !!fam.chrOnLastSide,
+      layout: fam.base === 0x60 ? "reverse180" : null,
+      mirrorFlip: false,
+      pad: "duplicate"
+    };
+    if (extra) for (var k in extra) c[k] = extra[k];
+    return c;
+  }
+
+
+  /* ---------- Mapper 87 protect (trainer patch) conversion ----------
+     The cartridge register sits at $6000-$7FFF, where the Doctor
+     latch does not listen (it only sees $8000-$FFFF writes), so a
+     pure re-wrap leaves CHR stuck on one bank and text garbles.
+     The patch is static, no trainer code file: redirect each
+     register write to a safe $8000-$FFFF address whose ROM byte
+     makes bus conflicts harmless, and permute CHR slots by the
+     register's bit-swap so the device latch selects the bank the
+     game intended. Proven on one game in a desktop emulator;
+     real-hardware confirmation still pending. */
+  var OP_LEN = [
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    3,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    1,2,0,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0,
+    2,2,2,0,2,2,2,0,1,2,1,0,3,3,3,0, 2,2,0,0,2,2,2,0,1,3,1,0,3,3,3,0
+  ];
+
+  /* Conservative write-site recogniser. Only stores found as
+     instruction boundaries in code reachable from the reset /
+     NMI / IRQ vectors are patched. Indexed or read-modify-write
+     forms that could reach the register range, plausible
+     register writes in unreachable bytes, or no sites at all
+     make the whole conversion refuse rather than guess.
+
+     Some games dispatch state routines through a jump table
+     (load table base into zero page, fetch entry, JMP indirect),
+     which plain traversal cannot follow. Those tables are seeded
+     too, but only when reachable code provably uses them that
+     way; see seedJumpTables. Seeding only adds reachable
+     evidence — every refusal rule below still applies. */
+  function analyzeMapper87(rom) {
+    if (rom.prgKB !== 32 || (rom.chrKB !== 16 && rom.chrKB !== 32)) {
+      return { ok: false, reason: "size" };
+    }
+    var prg = rom.prg;
+    function byteAt(cpu) { return prg[cpu - 0x8000]; }
+    var seen = {}, sites = [], ambiguous = false;
+    var branches = { 0x10:1, 0x30:1, 0x50:1, 0x70:1, 0x90:1, 0xB0:1, 0xD0:1, 0xF0:1 };
+    function traverse(stack) {
+      while (stack.length) {
+        var pc = stack.pop();
+        while (pc >= 0x8000 && pc <= 0xFFFD && !seen[pc]) {
+          seen[pc] = true;
+          var op = byteAt(pc), len = OP_LEN[op];
+          if (!len) break;
+          var addr = len === 3 ? (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) : 0;
+          if ((op === 0x8D || op === 0x8E || op === 0x8C) &&
+              addr >= 0x6000 && addr <= 0x7FFF) {
+            sites.push(pc - 0x8000);
+          }
+          if (((op === 0x9D || op === 0x99) && addr >= 0x5F01 && addr <= 0x7FFF) ||
+              ((op === 0x0E || op === 0x2E || op === 0x4E || op === 0x6E ||
+                op === 0xCE || op === 0xEE) && addr >= 0x6000 && addr <= 0x7FFF)) {
+            ambiguous = true;
+          }
+          if (branches[op]) {
+            var off = byteAt(pc + 1);
+            if (off >= 128) off -= 256;
+            stack.push(pc + 2 + off);
+            pc += 2;
+            continue;
+          }
+          if (op === 0x20) { stack.push(addr); pc += 3; continue; }
+          if (op === 0x4C) { pc = addr; continue; }
+          if (op === 0x6C || op === 0x60 || op === 0x40 || op === 0x00) break;
+          pc += len;
+        }
+      }
+    }
+    traverse([0xFFFA, 0xFFFC, 0xFFFE].map(function (v) {
+      return byteAt(v) | (byteAt(v + 1) << 8);
+    }));
+    /* Jump-table seeding. Pattern, all at reachable boundaries:
+       LDA #lo / STA zp / LDA #hi / STA zp+1 with an indirect
+       JMP within the next 16 bytes (a data-pointer load has no
+       indirect jump nearby and is not seeded). Tables carry no
+       length, and the code after a table can decode as a bogus
+       pointer into data, so entries stop at the first one that
+       points out of PRG, far from the table, or at bytes that do
+       not decode cleanly to a terminator (or 16 valid
+       instructions). A genuine entry failing a check only stops
+       the table early; the refusal rules below still decide. */
+    function entryDecodes(entry) {
+      var pc = entry, count = 0;
+      while (count < 16) {
+        if (pc < 0x8000 || pc > 0xFFFD) return false;
+        var op = byteAt(pc), len = OP_LEN[op];
+        if (!len || op === 0x00) return false;
+        if (len === 3 && (op === 0x20 || op === 0x4C) &&
+            (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) < 0x8000) return false;
+        pc += len;
+        count++;
+        if (op === 0x60 || op === 0x40 || op === 0x4C || op === 0x6C) return true;
+      }
+      return true;
+    }
+    var seededTables = {};
+    for (var round = 0; round < 8; round++) {
+      var seeds = [];
+      Object.keys(seen).forEach(function (key) {
+        var pc = +key;
+        if (pc + 8 > 0x10000) return;
+        if (byteAt(pc) !== 0xA9 || byteAt(pc + 2) !== 0x85 ||
+            byteAt(pc + 4) !== 0xA9 || byteAt(pc + 6) !== 0x85) return;
+        if (byteAt(pc + 7) !== byteAt(pc + 3) + 1) return;
+        if (!seen[pc + 2] || !seen[pc + 4] || !seen[pc + 6]) return;
+        var table = byteAt(pc + 1) | (byteAt(pc + 5) << 8);
+        if (table < 0x8000 || table > 0xFFF0 || seededTables[table]) return;
+        var q = pc + 8, dispatch = false;
+        while (q < pc + 24 && seen[q]) {
+          if (byteAt(q) === 0x6C) { dispatch = true; break; }
+          var qlen = OP_LEN[byteAt(q)];
+          if (!qlen) break;
+          q += qlen;
+        }
+        if (!dispatch) return;
+        var entries = [];
+        for (var i = 0; i < 32; i++) {
+          var off = table - 0x8000 + 2 * i;
+          if (off + 1 >= prg.length) break;
+          var entry = prg[off] | (prg[off + 1] << 8);
+          if (entry < 0x8000 || entry > 0xFFFD) break;
+          if (entry < table - 0x400 || entry > table + 0x800) break;
+          if (!entryDecodes(entry)) break;
+          entries.push(entry);
+        }
+        if (entries.length >= 2) {
+          seededTables[table] = true;
+          seeds = seeds.concat(entries);
+        }
+      });
+      if (!seeds.length) break;
+      traverse(seeds);
+    }
+    if (ambiguous || !sites.length || sites.length > 32) {
+      return { ok: false, reason: "sites" };
+    }
+    /* A plausible register write in bytes the traversal never
+       reached might be code entered through a jump table; if it
+       is not in the patch list the conversion could still
+       garble, so refuse. Strong context only, to keep data
+       false positives from blocking everything. */
+    var siteSet = {};
+    sites.forEach(function (o) { siteSet[o] = true; });
+    for (var i = 2; i + 2 < prg.length; i++) {
+      if (siteSet[i]) continue;
+      if (prg[i] !== 0x8D && prg[i] !== 0x8E && prg[i] !== 0x8C) continue;
+      if ((prg[i + 1] | (prg[i + 2] << 8)) !== 0x6000) continue;
+      var prevLoad = prg[i - 2] === 0xA9 || prg[i - 2] === 0xA5 ||
+        prg[i - 2] === 0xA2 || prg[i - 2] === 0xA0 ||
+        prg[i - 2] === 0xA6 || prg[i - 2] === 0xA4;
+      var prevStore = i >= 3 &&
+        (prg[i - 3] === 0x8D || prg[i - 3] === 0x8E || prg[i - 3] === 0x8C) &&
+        (prg[i - 2] | (prg[i - 1] << 8)) === 0x6000;
+      if (prevLoad || prevStore) return { ok: false, reason: "sites" };
+    }
+    /* Safe redirect target: a fixed-mapped address whose ROM
+       byte has low two bits set, so bus conflicts leave the
+       latch value's low bits intact. Prefer the start of the
+       longest $FF run (unused space before the vectors in the
+       proven case), then any $FF byte, then any qualifying
+       byte, searching from the end of PRG. */
+    var limit = prg.length - 6, target = -1;
+    var runStart = -1, runLen = 0, bestStart = -1, bestLen = 0;
+    for (i = 0; i < limit; i++) {
+      if (prg[i] === 0xFF) {
+        if (!runLen) runStart = i;
+        runLen++;
+        if (runLen > bestLen) { bestLen = runLen; bestStart = runStart; }
+      } else runLen = 0;
+    }
+    if (bestLen >= 8) target = bestStart;
+    if (target < 0) {
+      for (i = limit - 1; i >= 0; i--) if (prg[i] === 0xFF) { target = i; break; }
+    }
+    if (target < 0) {
+      for (i = limit - 1; i >= 0; i--) {
+        if ((prg[i] & 3) === 3) { target = i; break; }
+      }
+    }
+    if (target < 0) return { ok: false, reason: "target" };
+    /* CHR 32 KB with identical halves is a doubled 16 KB dump. */
+    var chrKind = rom.chrKB === 16 ? 16 : 32;
+    if (chrKind === 32) {
+      var same = true;
+      for (i = 0; i < 16384; i++) {
+        if (rom.chr[i] !== rom.chr[i + 16384]) { same = false; break; }
+      }
+      if (same) chrKind = 16;
+    }
+    return {
+      ok: true, sites: sites, target: 0x8000 + target, chrKind: chrKind
+    };
+  }
+
+  function mapper87Candidate(rom) {
+    var a = analyzeMapper87(rom);
+    if (!a.ok) return null;
+    return {
+      id: "V1", confidence: "protect", modeBase: 0xA0,
+      prgKB: 32, chrKB: 32, hidden: false, chrOwnSide: false,
+      chrOnLastSide: false, layout: "patch87",
+      mirrorFlip: false, pad: "duplicate", patch: a
+    };
+  }
+
+
+  /* ---------- Protect-class mappers 23/25/16/1/4 ----------
+     Each converter above was generalized from a prototype proven
+     in a desktop emulator. Recognisers are conservative: every
+     register write must classify, otherwise the game is refused
+     with a specific reason and no download is offered. */
+  var PROTECT = {
+    23: function (rom) { return GDMapper23.convertMapper23(rom.prg, rom.chr, rom); },
+    25: function (rom) { return GDMapper25.convertMapper25(rom.prg, rom.chr, rom); },
+    16: function (rom) { return GDMapper16.convertMapper16(rom.prg, rom.chr, rom); },
+    159: function (rom) { return GDMapper16.convertMapper16(rom.prg, rom.chr, rom); },
+    1: function (rom) { return GDMapper1.convertMapper1(rom.prg, rom.chr, rom); },
+    4: function (rom) { return GDMapper4.convertMapper4VNext(rom.prg, rom.chr, rom); },
+    7: function (rom) { return GDMapper7.convertMapper7(rom.prg, rom.chr, rom); }
+  };
+  function protectConvert(rom) {
+    if (rom._protectCache) return rom._protectCache;
+    var r;
+    try { r = PROTECT[rom.mapper](rom); }
+    catch (e) { r = { refuse: "error", detail: String(e && e.message || e) }; }
+    rom._protectCache = r;
+    return r;
+  }
+  function protectCandidate(rom) {
+    var r = protectConvert(rom);
+    if (!r || r.refuse || !r.sides || !r.sides.length) return null;
+    return {
+      id: "V1", confidence: "protect", modeBase: 0x20,
+      prgKB: rom.prgKB, chrKB: rom.chrKB, hidden: false,
+      chrOwnSide: false, chrOnLastSide: false,
+      layout: "protect" + rom.mapper, mirrorFlip: false,
+      pad: "duplicate", protect: r
+    };
+  }
+
+  /* Ordered list of ways to try: known first, then padded fits,
+     then guesses, then mirror/hidden variants of the best guess. */
+  function planCandidates(rom) {
+    /* No guessing past what the pure format can represent. CHR
+       over 32 KB exceeds the latch-mode CHR window on every
+       device variant, so such a game needs protect/trainer
+       handling and cannot be pure-converted. Returning an empty
+       list makes the page say so instead of emitting a guess
+       download that black-screens. */
+    if (PROTECT[rom.mapper]) {
+      var pc = protectCandidate(rom);
+      return pc ? [pc] : [];
+    }
+    if (rom.chrKB > 32) return [];
+    if (rom.mapper === 87) {
+      /* Protect class: only the static patch conversion, and
+         only when the write-site recogniser proves it safe.
+         Anything else is refused, never pure-wrapped. */
+      var c87 = mapper87Candidate(rom);
+      return c87 ? [c87] : [];
+    }
+    if (rom.mapper === 70 || rom.mapper === 152) {
+      /* The device mode that resembles Mapper 70/152 has its latch
+         bits in a different order from the cartridge register, so
+         the straightforward layout crashes at the first bank
+         switch. The only candidate offered is an unproven
+         permuted placement for the 128 KB PRG / 32 KB CHR shape,
+         and only for 512 KB-class devices whose latch reaches
+         page 28. Every other Mapper 70/152 size is unsupported. */
+      if (rom.prgKB === 128 && rom.chrKB === 32) {
+        return [{
+          id: "V1", confidence: "experimental", modeBase: 0x20,
+          prgKB: 128, chrKB: 32, hidden: false, chrOwnSide: false,
+          chrOnLastSide: true, layout: "permuted70",
+          mirrorFlip: false, pad: "duplicate"
+        }];
+      }
+      return [];
+    }
+    if (rom.mapper === 180 && rom.chrKB > 0) return [];
+    var out = [], seen = {};
+    function push(c) {
+      var key = [c.modeBase, c.prgKB, c.chrKB, c.hidden, c.mirrorFlip, c.pad, c.layout].join("/");
+      if (seen[key]) return;
+      seen[key] = true;
+      c.id = "V" + (out.length + 1);
+      out.push(c);
+    }
+    var i, fam;
+    for (i = 0; i < KNOWN.length; i++) {
+      var k = KNOWN[i];
+      if (k.mapper === rom.mapper && k.prgKB === rom.prgKB && k.chrKB === rom.chrKB) {
+        push(candidateFromFamily(FAMILIES[k.fam], "known",
+          k.hidden === undefined ? null : { hidden: k.hidden }));
+      }
+    }
+    /* Same mapper, smaller ROM padded up to a known family shape. */
+    var mapperFamilies = { 0: [0], 2: [3, 4], 3: [1, 2], 66: [5],
+      180: [6] };
+    var mf = mapperFamilies[rom.mapper] || [];
+    for (i = 0; i < mf.length; i++) {
+      fam = FAMILIES[mf[i]];
+      if (rom.prgKB <= fam.prgKB && rom.chrKB <= fam.chrKB &&
+          (rom.prgKB < fam.prgKB || rom.chrKB < fam.chrKB)) {
+        push(candidateFromFamily(fam, "padded"));
+      }
+    }
+    /* Any mapper: smallest family shape that can hold the ROM. */
+    var fits = FAMILIES.filter(function (f) {
+      return rom.prgKB <= f.prgKB && rom.chrKB <= f.chrKB;
+    }).sort(function (a, b) {
+      return (a.prgKB + a.chrKB) - (b.prgKB + b.chrKB);
+    });
+    for (i = 0; i < fits.length; i++) {
+      push(candidateFromFamily(fits[i], out.length && out[0].confidence !== "guess" ? "guess" : "guess"));
+    }
+    /* Bigger than every representable shape (e.g. PRG over
+       256 KB): no candidate. The page reports the game as
+       needing protect/trainer handling instead of guessing. */
+    /* Variants worth trying on real hardware when nothing is known. */
+    if (out.length && out[0].confidence !== "known") {
+      var best = out[0];
+      var flip = JSON.parse(JSON.stringify(best)); flip.mirrorFlip = true; push(flip);
+      var hid = JSON.parse(JSON.stringify(best)); hid.hidden = !best.hidden; push(hid);
+      var zero = JSON.parse(JSON.stringify(best)); zero.pad = "zero"; push(zero);
+    }
+    return out.slice(0, 8);
+  }
+
+  /* ---------- byte builders (the formula) ---------- */
+  function padTo(data, targetBytes, method) {
+    var out = new Uint8Array(targetBytes);
+    if (!data.length) return out;
+    if (method === "zero") {
+      out.set(data.subarray(0, Math.min(data.length, targetBytes)));
+    } else { /* duplicate: repeat the ROM the way unconnected
+                address lines mirror a smaller chip */
+      var pos = 0;
+      while (pos < targetBytes) {
+        var n = Math.min(data.length, targetBytes - pos);
+        out.set(data.subarray(0, n), pos);
+        pos += n;
+      }
+    }
+    return out;
+  }
+
+  function diskInfoBlock(sideIndex) {
+    var b = [0x01].concat(ascii("*NINTENDO-HVC*"), [0xFF],
+      ascii(CATALOGUE), [0x00, sideIndex, sideIndex]);
+    while (b.length < 56) b.push(0x00);
+    b.push(0x00, 0x00); /* CRC field, always zero in observed files */
+    return b;
+  }
+
+  function fileBlocks(type, data) {
+    var head = [0x03, 0x00, 0x00].concat(ascii("CARDGAME"),
+      [LOAD_ADDR & 0xFF, LOAD_ADDR >> 8,
+       data.length & 0xFF, (data.length >> 8) & 0xFF, type, 0x00, 0x00, 0x04]);
+    var out = new Uint8Array(head.length + data.length + 2);
+    out.set(head, 0);
+    out.set(data, head.length);
+    /* trailing CRC stays 00 00 */
+    return out;
+  }
+
+  function doctorFile(modeByte) {
+    var data = new Uint8Array([0x80, modeByte].concat(ascii(CATALOGUE), [0x00, 0x00]));
+    return fileBlocks(0x00, data);
+  }
+
+  function buildSide(sideIndex, files, hidden) {
+    /* files: [{type, bytes}] already wrapped; doctor file first on side A.
+       Prefix is always 00 00, then byte 3 = 0x80 | total file pairs
+       (hidden one included). The side marker lives only in the
+       disk-info block; a non-zero prefix makes loaders reject the
+       whole set as an unrecognised file type.
+       File-amount block counts only the visible files. */
+    var pairs = files.length + (hidden ? 1 : 0);
+    var parts = [];
+    parts.push(new Uint8Array([0x00, 0x00, 0x80 | pairs]));
+    parts.push(new Uint8Array(diskInfoBlock(sideIndex)));
+    parts.push(new Uint8Array([0x02, files.length, 0x00, 0x00]));
+    files.forEach(function (f) { parts.push(f); });
+    if (hidden) parts.push(fileBlocks(0x00, new Uint8Array([0x00])));
+    /* No end marker: a side ends with the last file's CRC field. */
+    var total = parts.reduce(function (s, p) { return s + p.length; }, 0);
+    var out = new Uint8Array(total), pos = 0;
+    parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+    return out;
+  }
+
+  function modeByteFor(rom, cand, overrides) {
+    if (overrides && overrides.mode !== null && overrides.mode !== undefined) {
+      return overrides.mode & 0xFF;
+    }
+    var mirroring = (overrides && overrides.mirroring) || rom.mirroring;
+    if (cand.mirrorFlip) mirroring = mirroring === "horizontal" ? "vertical" : "horizontal";
+    return (cand.modeBase & ~0x10) | (mirroring === "horizontal" ? 0x10 : 0x00);
+  }
+
+  /* Experimental Mapper 70/152 placement (128 KB PRG only).
+     The cartridge register is [PPPP CCCC]: a game write selecting
+     PRG bank k lands on device page 4k, because the device latch
+     reads the bank from different bits. So bank k is placed at
+     page 4k (pages 0,4,8,...,28), page 7 holds bank 7 for the
+     fixed $C000 window, and every other page is a filler copy of
+     bank 0. Sixteen 32 KB CPU chunks over eight sides, CHR on
+     side H. Only 512 KB-class devices reach page 28; unproven
+     on real hardware. */
+  function permuted70Prg(prg128) {
+    var out = new Uint8Array(512 * 1024);
+    function bank(k) { return prg128.subarray(k * 16384, (k + 1) * 16384); }
+    var p, k;
+    for (p = 0; p < 32; p++) out.set(bank(0), p * 16384);
+    for (k = 0; k < 8; k++) out.set(bank(k), (4 * k) * 16384);
+    out.set(bank(7), 7 * 16384);
+    return out;
+  }
+
+  /* Returns [{letter, bytes, prefix}] plus the mode byte used. */
+  function convert(rom, cand, overrides) {
+    overrides = overrides || {};
+    if (cand.layout && cand.layout.indexOf("protect") === 0) {
+      var pr = protectConvert(rom);
+      if (!pr || pr.refuse) throw { code: "unsupportedProtect" };
+      var psides = pr.sides.map(function (sd, i) {
+        var bytes = sd.bytes || sd;
+        return {
+          letter: sd.letter || String.fromCharCode(65 + i),
+          bytes: bytes,
+          prefix: sd.prefix || hex2(bytes[2]),
+          fileCount: sd.fileCount || (bytes[2] & 0x7F)
+        };
+      });
+      return { mode: (pr.meta && pr.meta.mode) || 0x20, hidden: false, sides: psides };
+    }
+    var mode = modeByteFor(rom, cand, overrides);
+    var hidden = overrides.hidden === undefined || overrides.hidden === null
+      ? cand.hidden : overrides.hidden;
+    var prg = padTo(rom.prg, cand.prgKB * 1024, cand.pad);
+    var chr = cand.chrKB ? padTo(rom.chr, cand.chrKB * 1024, cand.pad) : new Uint8Array(0);
+    if (cand.layout === "patch87") {
+      /* Re-analyse rather than trusting the candidate object, so
+         the patch always matches this ROM. Redirect each proven
+         register write to the safe target address, and permute
+         CHR slots by bit-swap: device slot s holds bank swap(s),
+         with bank 1 as filler for the slots a 16 KB CHR never
+         selects. */
+      var a87 = analyzeMapper87(rom);
+      if (!a87.ok) throw { code: "unsupported87" };
+      prg = new Uint8Array(rom.prg);
+      a87.sites.forEach(function (off) {
+        prg[off + 1] = a87.target & 0xFF;
+        prg[off + 2] = (a87.target >> 8) & 0xFF;
+      });
+      chr = new Uint8Array(32768);
+      var bank = function (k) { return rom.chr.subarray(k * 8192, (k + 1) * 8192); };
+      if (a87.chrKind === 32) {
+        chr.set(bank(0), 0); chr.set(bank(2), 8192);
+        chr.set(bank(1), 16384); chr.set(bank(3), 24576);
+      } else {
+        chr.set(bank(0), 0); chr.set(bank(1), 8192);
+        chr.set(bank(1), 16384); chr.set(bank(1), 24576);
+      }
+    }
+    if (cand.layout === "permuted70") {
+      prg = permuted70Prg(rom.prg);
+    } else if (cand.layout === "reverse180" && prg.length >= 256 * 1024) {
+      /* Mode 011 fixes page 15 at $8000 and Mapper 180 needs
+         bank 0 fixed there; plain duplication left bank 7 in
+         that page. Pages 0-7 already hold banks 0-7 for the
+         switchable $C000 window. */
+      prg.set(prg.subarray(0, 16384), 15 * 16384);
+    }
+
+    function chunks(data) {
+      var list = [];
+      for (var i = 0; i < data.length; i += CHUNK) {
+        list.push(data.subarray(i, Math.min(i + CHUNK, data.length)));
+      }
+      return list;
+    }
+    var prgChunks = chunks(prg);
+    var chrChunks = chunks(chr);
+
+    /* Group files into sides: two 32 KB PRG files per side; CHR
+       either rides on the single PRG side or gets its own side(s). */
+    var sideFiles = [];
+    if (prgChunks.length === 1 && !cand.chrOwnSide && chrChunks.length <= 1) {
+      var only = [fileBlocks(0x00, prgChunks[0])];
+      if (chrChunks.length) only.push(fileBlocks(0x01, chrChunks[0]));
+      sideFiles.push(only);
+    } else {
+      for (var i = 0; i < prgChunks.length; i += 2) {
+        var side = [fileBlocks(0x00, prgChunks[i])];
+        if (prgChunks[i + 1]) side.push(fileBlocks(0x00, prgChunks[i + 1]));
+        sideFiles.push(side);
+      }
+      if (cand.chrOnLastSide && sideFiles.length) {
+        /* Custom family: CHR shares the last PRG side (four disks). */
+        chrChunks.forEach(function (c) {
+          sideFiles[sideFiles.length - 1].push(fileBlocks(0x01, c));
+        });
+      } else {
+        chrChunks.forEach(function (c) { sideFiles.push([fileBlocks(0x01, c)]); });
+      }
+    }
+
+    var sides = sideFiles.map(function (files, idx) {
+      var withDoctor = idx === 0 ? [doctorFile(mode)].concat(files) : files;
+      var useHidden = idx === 0 && hidden;
+      var bytes = buildSide(idx, withDoctor, useHidden);
+      return {
+        letter: String.fromCharCode(65 + idx),
+        bytes: bytes,
+        prefix: hex2(bytes[2]),
+        fileCount: withDoctor.length + (useHidden ? 1 : 0)
+      };
+    });
+    return { mode: mode, hidden: hidden, sides: sides };
+  }
+
+  /* ---------- read back a side file (for hardware reports) ---------- */
+  function parseSide(bytes) {
+    if (bytes.length < 65) throw { code: "notSide" };
+    var magic = "";
+    for (var i = 4; i < 18; i++) magic += String.fromCharCode(bytes[i]);
+    if (magic !== "*NINTENDO-HVC*" || bytes[3] !== 0x01) throw { code: "notSide" };
+    function text(off, len) {
+      var s = "";
+      for (var j = 0; j < len; j++) {
+        var c = bytes[off + j];
+        if (c === 0) break;
+        s += String.fromCharCode(c);
+      }
+      return s;
+    }
+    var info = {
+      prefix: hex2(bytes[2]),
+      sideIndex: bytes[24],
+      catalogue: text(19, 5),
+      amount: bytes[62],
+      files: [],
+      doctor: null
+    };
+    var pos = 65;
+    while (pos + 19 <= bytes.length && bytes[pos] === 0x03) {
+      var size = bytes[pos + 13] | (bytes[pos + 14] << 8);
+      var type = bytes[pos + 15];
+      var dataStart = pos + 19;
+      if (bytes[pos + 18] !== 0x04 || dataStart + size + 2 > bytes.length) break;
+      var data = bytes.subarray(dataStart, dataStart + size);
+      info.files.push({ name: text(pos + 3, 8), size: size, type: type });
+      if (size === 8 && data[0] === 0x80 && !info.doctor) {
+        var cat = "";
+        for (var k = 2; k < 7; k++) { if (!data[k]) break; cat += String.fromCharCode(data[k]); }
+        info.doctor = { flag: hex2(data[0]), mode: data[1], modeHex: hex2(data[1]), catalogue: cat };
+      }
+      pos = dataStart + size + 2;
+    }
+    return info;
+  }
+
+  function familyGuess(mode) {
+    var base = mode & ~0x10;
+    for (var i = 0; i < FAMILIES.length; i++) {
+      if (FAMILIES[i].base === base) return FAMILIES[i];
+    }
+    return null;
+  }
+
+  /* ---------- store-only zip writer ---------- */
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = [];
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) {
+      crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function zipStore(entries) {
+    var encoder = new TextEncoder();
+    var chunks = [], central = [], offset = 0;
+    var now = new Date();
+    var dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) |
+      ((Math.floor(now.getSeconds() / 2)) & 31);
+    var dosDate = (((Math.max(0, now.getFullYear() - 1980)) & 127) << 9) |
+      (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+    entries.forEach(function (e) {
+      var name = encoder.encode(e.name);
+      var crc = crc32(e.bytes);
+      var local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034B50, true);
+      local.setUint16(4, 20, true);
+      local.setUint16(6, 0x0800, true); /* UTF-8 names */
+      local.setUint16(8, 0, true);      /* stored */
+      local.setUint16(10, dosTime, true);
+      local.setUint16(12, dosDate, true);
+      local.setUint32(14, crc, true);
+      local.setUint32(18, e.bytes.length, true);
+      local.setUint32(22, e.bytes.length, true);
+      local.setUint16(26, name.length, true);
+      chunks.push(new Uint8Array(local.buffer), name, e.bytes);
+
+      var cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014B50, true);
+      cen.setUint16(4, 20, true);
+      cen.setUint16(6, 20, true);
+      cen.setUint16(8, 0x0800, true);
+      cen.setUint16(10, 0, true);
+      cen.setUint16(12, dosTime, true);
+      cen.setUint16(14, dosDate, true);
+      cen.setUint32(16, crc, true);
+      cen.setUint32(20, e.bytes.length, true);
+      cen.setUint32(24, e.bytes.length, true);
+      cen.setUint16(28, name.length, true);
+      cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), name);
+      offset += 30 + name.length + e.bytes.length;
+    });
+    var centralSize = central.reduce(function (s, c) { return s + c.length; }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054B50, true);
+    end.setUint16(8, entries.length, true);
+    end.setUint16(10, entries.length, true);
+    end.setUint32(12, centralSize, true);
+    end.setUint32(16, offset, true);
+    var all = chunks.concat(central, [new Uint8Array(end.buffer)]);
+    var total = all.reduce(function (s, c) { return s + c.length; }, 0);
+    var out = new Uint8Array(total), pos = 0;
+    all.forEach(function (c) { out.set(c, pos); pos += c.length; });
+    return out;
+  }
+
+  return {
+    CATALOGUE: CATALOGUE, FAMILIES: FAMILIES, hex2: hex2,
+    parseRom: parseRom, planCandidates: planCandidates,
+    analyzeMapper87: analyzeMapper87, protectConvert: protectConvert,
+    convert: convert, parseSide: parseSide, familyGuess: familyGuess,
+    zipStore: zipStore
+  };
+})();
+
+</script>
+<script>
+/* Tester core: GPL v2. Corresponding source and licence: tester-source/ (see tester-source/README.md and tester-source/COPYING). */
+var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;return async function(moduleArg={}){var Module=moduleArg;var ENVIRONMENT_IS_WEB=!!globalThis.window;var ENVIRONMENT_IS_WORKER=!!globalThis.WorkerGlobalScope;var ENVIRONMENT_IS_NODE=globalThis.process?.versions?.node&&globalThis.process?.type!="renderer";var thisProgram="./this.program";if(typeof __filename!=="undefined")_scriptName=__filename;else if(ENVIRONMENT_IS_WORKER)_scriptName=self.location.href;if(ENVIRONMENT_IS_NODE){var fs=require("node:fs");__dirname+"/";0;0;if(process.argv.length>1)thisProgram=process.argv[1].replace(/\\/g,"/");process.argv.slice(2);0}else if(ENVIRONMENT_IS_WEB||ENVIRONMENT_IS_WORKER){try{new URL(".",_scriptName).href}catch{}if(ENVIRONMENT_IS_WORKER)0;0}var out=console.log.bind(console);var err=console.error.bind(console);var ABORT=false;var isFileURI=filename=>filename.startsWith("file://");function binaryDecode(bin){for(var c,i=0,l=bin.length,o=new Uint8Array(l);i<l;++i){c=bin.charCodeAt(i);o[i]=~c>>8&c}return o}function getMemoryBuffer(){return wasmMemory.buffer}function updateMemoryViews(){if(HEAP8?.buffer?.resizable)return;var b=getMemoryBuffer();HEAP8=new Int8Array(b);Module["HEAPU8"]=HEAPU8=new Uint8Array(b);HEAPU32=new Uint32Array(b);Module["HEAPF32"]=new Float32Array(b)}function preRun(){var preRun=Module["preRun"];if(preRun){if(typeof preRun==="function")preRun=[preRun];onPreRuns.push(...preRun)}callRuntimeCallbacks(onPreRuns)}function initRuntime(){0;wasmExports["__wasm_call_ctors"]()}function postRun(){var postRun=Module["postRun"];if(postRun){if(typeof postRun==="function")postRun=[postRun];onPostRuns.push(...postRun)}callRuntimeCallbacks(onPostRuns)}function abort(what){Module["onAbort"]?.(what);what=`Aborted(${what})`;err(what);ABORT=true;what+=". Build with -sASSERTIONS for more info.";throw new WebAssembly.RuntimeError(what)}var wasmBinaryFile;function findWasmBinary(){return binaryDecode(' asm   `` `` ` ` `  `` ` ` ``||`|`~`|`~~`||```~` õenv__cxa_throw wasi_snapshot_preview1fd_write wasi_snapshot_preview1fd_close wasi_snapshot_preview1environ_sizes_get  wasi_snapshot_preview1environ_get  wasi_snapshot_preview1fd_seek env	_abort_js envemscripten_resize_heap                       	\r       		\n\np¯¯AÐ±Æ  A Aµ=û memory __wasm_call_ctors __indirect_function_table gd_init gd_clear_sides 8gd_add_side 9\rgd_load_sides ;gd_load_nes >gd_reset ?\rgd_hard_reset @	gd_loaded A	gd_status Bgd_error Cgd_set_buttons Dgd_run_frame Egd_framebuffer F\rgd_audio_data Ggd_audio_length Hgd_audio_clear Igd_pc Jgd_frame_count Kgd_mode L\rgd_dump_build Ngd_dump_data Qmalloc ìfree ísetThrew _emscripten_stack_restore _emscripten_stack_alloc emscripten_stack_get_current __rodata_start__rodata_end	 A®ÍÌ !""#$%&\'()*+,-./01²±23456WXYZ[\\	\rMRSRTTUV`b^dac_eivstujkmpoqrw³´¢µ¶§®¯ ¡¨°£¤¥¦©ª«¬­¸¹¼½¾¿À·ÁÂÃÄÅÆÇÈÉÊËÓÒÑçèéRRR\n·ß¡|# Ak" $ @  Aj  Aj\r Aì«Â   (AtAjì"6  E\r   (ì"@Aì«Â ( "  (AtjA 6   E\rAì«Â A 6   Aj$ AÀ AÀ 6 AÀ B 7 A B 7 A¨A 6 AÄB 7 AÌA 6 AèB 7 AðA 6 AA	:  AAÑ)  7 AAÙ-  :  AA :  AB 7 AA 6 AB 7 A A 6 A´ B 7 A¼ A 6 A¤«Â B 7 A¬«Â A 6 AØ«Â B 7 AÐ«Â DþOLAY¿Ï"9 AÈ«Â D      ð? ¡9 AØ¬Â AÐ±Æ 6 AÀ¬Â A*6 AÜ¬Â A6 Aà¬Â Aä>( 6 /# Ak" $ AÀ ( !  AÀ 6  Aj \n  Aj$ \' @@   ( \n (! í "\r A ( "@A¤ " A¤( "@   Alj! @  Ak"( "@  AkA 6   Ak(  í "  G\r A ( !   kAm6 A¨(   í $ AÄ( " @AÈA 6 AÌ(   í     4 AÂ=  Aq" :    @AÁ=AÀ=-  :  AÉ=AÈ=-  :  AÊ=  :      Aq":  @    - :  AàAà( Aj6 $ Aè( " @AìA 6 Að(   í! A,  A H@A( A( í! A,  A H@A( A( íA( "@A " A( "@   Alj! @  Ak"( "@  AkA 6   Ak(  í "  G\r A( !   kAm6 A (   í AÀ -  E@AÀ A6 AÀ A6 AÀ A6 A¤À A6 A¨À A6 AôÀ A6 AÄÀ Aÿ6 AÈÀ Aï6 AÀ A6 AÀA Aìü AA:  AÄA6 AÈAÐ"6 AàB  7 AÌAÐ 6 AÐA°6 AèB7 AÔA°6 AØï" A : º  B 7°  AÁ 6(  Bðÿ7   A 6  A6 A´«Â A 6 A°«Â   6 Aèø\rï" A 6  Aø6   A \njA Aü   Aÿ:    AÚè jAA°þü   A 6°ç\r  A : ¡  B 7¸ø\r  B 7¨ç\r  B 7Àø\r  B 7 Åø\r  AÕ6Ðø\r    A j6¤ç\r  B 7Ôø\r  A 6ç\r  A 6¬  A 6´  A 6  A6  A6  A6  A6  A6  A6  A6  A6  A6  A6  A6  A6  A6   A6   A6   A6$  A6¤  A6¤  A6(  A6¨  A6¨  A6¬  A6¬  A6,  Aé 6°  A6°  A60  A64  A6´  Aé 6´  A68  A6¸  Aé 6¸  A6<  A6¼  Aé 6¼  A6@  A6À  Aé 6À  Aé 6Ä  A6Ä  A6D  Aé 6È  A6È  A6H  Aé 6Ì  A6Ì  A6LA¼«Â A 6 A¸«Â   6 AØï" B 7  A6   B 7H  A 6  A¸6  B 7  A6P  A¸6D  B 7´  A¨6  AØ6°AÈ ï"A 6 Aè6  B 7  A 6è  A 6ä   6àAä«Â A 6 Aà«Â   6 A¬A¨>6 AÀ«Â A 6 A°A 6 A¸«Â ( "A j! A j!A°«Â ( " Aìj!  A¬j!  Aìj!@  At"jAÐÂ 6   jA6   jA 6   jAÐÂ 6   jA6   Ar"jAÐÂ 6   jA6   jA 6   jAÐÂ 6   jA6  Aj"AG\r AB 7 AB 7 AB 7 AüB 7 A¼A6 A¸A6 A´A6 A°A6 A¬A6 A¨A6 A¤A6 A A6 AA6 AøAÀ6 AôAÀ6 AèA´À 6 AäA°À 6 AÜA6 AØA6 AÔA	6 AÐA\n6 AÌA\n6 AÈA6 AÄA6 AÀA\r6 A¼A\r6 A¸A6 A´A6 A°A6 A¬A6 A¨A6 A¤A6 A A6 AA6 AA6 AA6 AA6 AA6 AA6 AA6 AA6 AüA6 AøA6 AôA6 AðA6 AìA6 AèA6 AäA6 AàA6 AÜA6 AØA6 AÔA6 AÐA6 AÌA6 AÈA6 AÄA6 AÀA6 A¼A6 A¸A6 A´A6 A°A6 A¬A6 A¨A6 A¤A6 A A6 AA6 AA6 AA6 AA6 AA6 AA6 AA6 AA 6 AüA!6 AøA"6 AôA#6 AðA$6 AìA%6 AèA&6 Að  AÊj6 Aì  AÐj6 Aà  AÎj6 @Að( Aÿ?K\r Aì( !Aï!Aè( ! At"@   ü\n  AðAÀ 6 Aè 6  E\r  íA°«Â ( ! AÀ A:    n  A\'6¬  A(6l  A(6,  A\'6°  A(6p  A(60  A)6´  A*6t  A*64  A)6¸  A*6x  A*68  A+6¼  A,6|  A,6<  A-6À  A.6  A.6@  A/6Ä  A06  A06D  A/6È  A06  A06HA¸«Â ( 7 A  A°«Â (   ;Ð " A°«Â ( "   - ¹AûqAA  r: ¹$A°«Â ( " - ¹AûqAA   r: ¹ A>A:  7 A>A:  7 A>A :  7 A>A:  7 A>A:  7 AÐÂ  A A¸«Â (   AqAtj( A¸«Â (   AqAtj 6 A¸«Â (   AqAtj( A¸«Â (   AqAtj 6 A¸«Â (   AqAtj(+   AqAt" A¸«Â ( j 6A¸«Â (   j 6 A°«Â (   AqAtj(¬ A°«Â (   AqAtj 6¬ A°«Â (   AqAtj(l A°«Â (   AqAtj 6l A°«Â (   AqAtj(,*   AqAt" A°«Â ( j 6,A°«Â (   j 6lý Ar"AL@    ÍA¯\r  ] AÀÿÿÿqAÀF@ A Á j :  @@@@@@@@@ Aþk  AükAO@@@ Ak \nAÒªÂ  :  A°«Â ( "E\r	  - ¹Aûq: ¹AÓªÂ  :  A°«Â ( "E\r  - ¹Aûq: ¹A> Av":  AØ> AvAq:  A> AvAq AtAqr:   AÿqAO@A×ªÂ A :  7A²  :  AÖªÂ  :  A³  Aq:  AÕªÂ  AsAq:  A¡«Â A¡«Â -  Aq AvAq AvAqrr:  7 Aq : >7 Aq Av: >7A°«Â ( "@  - ¹Aûq: ¹ AqE@AÒªÂ A; AÑªÂ  :  A°«Â ( "@  - ¹Aûq: ¹AÐªÂ  :  Aà> Aq:  A «Â  Av"Aq:  A°  AvAq:  A±  AqAv:  A¡«Â A¡«Â -  A÷ q Aqr:  7 Aq : ¢«Bû Ar"AL@   Ì AÀÿÿÿqAÀF@ A Á j-  A! @@@@@@@@@@@@@@ Ak!        \r	\n Aq- >A² -  Aq Aq- >AtrAÓªÂ -  AÒªÂ -  A¡«Â -  AtA qAà>-  A «Â -  AtrrA° -  AtrA± -  AtrAÿq Aq- ¢«BAÖªÂ -  AóqAØ>-  AtAqA>-  "AtAqA>-  Atrr AvAqrAÕªÂ -  AsAÍAïAÔªÂ -  - >A°«Â ( - Î!    A°«Â ( - Î1   AtA qAà>-  A A «Â -  AÿqA\rtr rAÐ j :  /   AtA qAà>-  A A «Â -  AÿqA\rtr rAÐ j-  ô@@@@@@@@@@A>-   	AÖ>A;  AÔ>A² -  AtAq":  AÕ> Ar:  AÖ>A;  AÕ>A² -  " Av"Ar:  AÔ> Aþ q:    Aq! AÖ>A>;  AÔ>A² -  AtAq":  AÕ> Ar:  AÔ>A>;  AÖ>A² -  " AtAq":  A×> Ar:    AvAq! AÔ>A² -  "AvAq" :  A×>  Ar:  AÖ>  Ar:  AÕ>  Ar:   Aq! AÔ>A¸ø 6  A² -  Aq! AÔ>A¸ø 6  A² -  Aq! AÔ>A¸ø 6  A³   :  AÕªÂ -  "AF@A³ A² -  Aq:  @A°«Â ( " E\r A¸«Â ( "E\r   A1A2 A± -  rAq""6Ì  A3A4 "6   6L   6Ð   6   6P   6Ô   6   6T   6Ø   6   6X   6Ü   6   6\\   6à   6    6`   6ä   6¤   6d   6è   6¨   6h A56 A66 A66 A56 A66 A66 A56 A66 A66 A56 A66 A66 A56  A66  A66  A56¤ A66¤ A66$ A56¨ A66¨ A66( A66,A¸«Â ( " A56¬  A66¬  A>-  "At"("6°   (ð"6°   60   6´   6´   64   6¸   6¸   68   6¼   6¼   6<   6À   6À   6@   6Ä   6Ä   6D   6È   6È   6H   6Ì   6Ì   6LA>-  !A° -  E@A³ -  !  A6     AvAqrAÿqA\rtA°j6 A>-  !  A6¤    AvAqrAÿqA\rtA°j6¤A >-  !  A6¨    AvAqrAÿqA\rtA°j6¨A¡>-  !  A6¬    AvAqrAÿqA\rtA°¢j6¬A¢>-  !  A6°    AvAqrAÿqA\rtA°ªj6°A£>-  !  A6´    AvAqrAÿqA\rtA°²j6´A¤>-  !  A6¸    AvAqrAÿqA\rtA°ºj6¸ A¥>-  AvAqrAÿqA\rtA°Âj  A6    A\ntA°j6 A>-  !  A6¤   A\ntA°j6¤A >-  !  A6¨   A\ntA°j6¨A¡>-  !  A6¬   A\ntA°j6¬A¢>-  !  A6°   A\ntA°j6°A£>-  !  A6´   A\ntA°j6´A¤>-  !  A6¸   A\ntA°j6¸A¥>-  A\ntA°j!A!  A6¼   6¼  AÙj!@@@@@@ Ak   B7À  B7È  B7Ð    AÙ j"6À   6Ä   6È   6Ì   6Ð   6Ô   6À  B7À   6Ä  B7È   6Ð  B7Ð   6Ô    AÙ j"6È   6Ì   6À  B7À   6È  B7È   6Ð  B7Ð    AÙ j"6Ä   6Ì   6Ô   6À  B7À   6Ä   6È  B7È   6Ì   6Ð  B7Ð   6ÔA ! !   6Ø  B7Ø    A\ntj6ÜA°«Â ( " A>A>AÔ>A± -  Aq "-  A?qA\rt"AÐª"j6   AÐ"j6   - A?qA\rt"AÐª"j6   AÐ"j6   - A?qA\rt"AÐª"j6    AÐ"j6   - A?qA\rt"AÐª"j6¨   AÐ"j6¤oA( "! A A( "  Alj! @  Ak"( "@  AkA 6   Ak(  í "  G\r A(   kAm6 Ñ# Ak"$    6    j6@AA( "A ( G@A(  Alj"A 6 B 7  @ A H\r ï!  6 A 6  6  @    ü\n    6 Aj Aj! Aj!@@A( "Aj"AÖªÕªI@AÕªÕªA ( " At"   K  AªÕªÕ O"AÖªÕªO\r Alï! ( !  ( !  Al"j"A 6 B 7    G@   k" A H\r  ï!   6  6   @    ü\n     6A( !  @    ü\n  A  6 A 6 A 6   @  í Aj: f : A( kAm6  Aj$ : pAþ"AÄ<6  Aj!AÞ"A\rjï" A 6   6   6   Aj!  Aj"@  A ü\n     6  Aô<6  A=A7  ô+~# Ak"$ @A,  A H@A( A :  AA 6 AA :  AA :  @A( E@AAâ\n÷A>A6 A>A6  A 6 B 7 A,j!@@@ A 6 B 7ø A 6ð B 7èA!	A!@@@A A(  \nAlj"(" AI\r @ ( "-  \r  - \r  , "	A N\r  	Aÿ q!	A !AA!	AA  /   - AtrAj  F"A:j"  M@ ( " j"-  AF\r AèjA\n÷@   A>j"O@  j-  AF\r AèjAÑ÷ - ;" 	 !A !@@  N\r  Aj" ("	K\r  ( " j" -  AG\r  B 7( A 6< B 74 B 7  A : 0 A: +  ) ! A : (  7    / ";,   / \r";.   - ": 0@ 	 Aj"O@  j-  AF\r AèjAí÷ (4"@ A 68 (< í , +A N\r (( ( í@@@A>( " A H\r  E\r   AqE\r @ AÿÿqAÿG\r  AG\r A! A! @  A>( "AqAF\rA! @ AqAk  !  !   A GkAÀ !  Ak! 	   jAj"I@ AèjA	÷ @  E@ A 68  ï!   6< A 68  64  @   j  ü\n     68 AÿÿqAÿG\r  AG\r   AI\r A> -  6 A> - 6   (ü" (G@ (ø Atj" ((6  ) 7  B 7  A 6(  - :   ( 6 (4!  A 64   6 (8!  A 68   6 (<!  A 6<   6 A j A j! # Ak"$ @ Aøj"("Aj"AÀ I@Aÿÿÿ? ("At"   I AÿÿÿO"AÀ O\r Atï!  6  6    Atj"6   (6   ) 7   B 7   A 6   - :    (6  (!  A 6  6  (!  A 6  6  (!  A 6  6 A6 Aj! (" Aj"( "\rAt"k!  \r@ ( " j! !  !\r@ \r (6 \r ) 7  B 7  A 6 \r - :  \r (6 (! A 6 \r 6 (! A 6 \r 6 (! A 6 \r 6 \rA j!\r A j" G\r @ ("@ A 6 ( í , A H@ ( ( í A j" G\r  (!   6   (Atj  kAu6 A 6   ( 6   6  (! A 6  6  (!  ( 6  6   (6  ("!    ("  Atj! @  Ak( "@  AkA 6   Ak(  í  A k!  Ak,  A H@  Ak(  ( í  " G\r  (  kAu6 ( " @ (  í Aj$  A j: f  (økAu6ü Aj! ! (4" @ A 68 (<  í , +A H@ (( ( í  	M\r (ü"\r AèjA¯÷# A k" $ # Ak"$  Aj  Aj  A j \nAjú  Aj" (6   (6 Aj$  AÌj  Aj  (ù  A j$   AÌjAõ"(6à  ) 7Ø B 7  A 6  AØjAêò"(6(  ) 7  B 7  A 6 A j (è Aèj , ó"A H"  (ì   ó"(!  ( ! B 7  (!	 A 6A,  A H@A( A( íA 	6 A  6 A 6  , +A H@ (( ( í , ãA H@ (à (Øí , ×A H@ (Ô (ÌíA>A6 A  Aj! ( (Atj! (ø" !   Atj!A !# Ak"$ @@@@@ A L\r  ( ! Aj!\r (" (" k N@   Atj" k" Au" H@@    j"	F@ !  	! ! @@ , A N@   (6   ) 7    (  (ö   - :    (6  A 6  B 7 ("@ A H\r (! ï!   6  A 6   6 @   ü\n     6  A j!  A j" G\r  ( ! \r   kAu6  A L\r     Atjg   	 h     At" jg     j h   j" AÀ O\r A 6 Aÿÿÿ? At"     I AÿÿÿO" @  AÀ O\r   Atï"6  Aj!   6 A 6    kj" 6   Atj!@@ , A N@   (6   ) 7    (  (ö   - :    (6  A 6  B 7 ("@ A H\r (! ï!   6  A 6   6 @   ü\n     6 A j!  A j"  G\r   6 "(! (! "( "	 \r( Atj" " G@  Atj!  !@  (6  ) 7  B 7  A 6  - :   (6 (!	 A 6  	6 (!	 A 6  	6 (!	 A 6  	6 A j! A j" G\r   !@ ("@ A 6 ( í , A H@ ( ( í A j" G\r  ( !	 (! (!     kAu"j6 \r \r(  k"6   Atk!   	G@ 	! !@  (6  ) 7  B 7  A 6  - :   (6 (! A 6  6 (! A 6  6 (! A 6  6 A j! A j"  G\r @ 	("@ 	A 6 	( í 	, A H@ 	( 	( í 	A j"	  G\r  \r( !  6  ( j6 \rA 6   ( 6  6  (! A 6 \r 6  (!  ( 6  6   (6  ("!    ("  Atj! @  Ak( "@  AkA 6   Ak(  í  A k!  Ak,  A H@  Ak(  ( í  " G\r  (  kAu6 ( " E\r  (  í Aj$ : : f A! , óA H@ (ð (èí  Aøj6  A j< @ \nAj"\nA( "O\rA !\nA ! A>A6 @ ("@ ("\n! At"	A k"A qE@@ \n/AÿG\r  \n/AG\r  \nA  \n(AK!  \nA j! 	 \nj!	 @@@ /AÿG\r  /AG\r     (AK! @ /,AÿG\r  /.AG\r  A j   (8AK!  A@k" 	G\r   \rAA±	÷A !\n  (",  ! - !AÐ"A A ü A°A Aü AÐ A Aü A«Â B 7 A«Â B 7 A«Â B 7 A«Â B 7 AøªÂ B 7 AðªÂ B 7 AèªÂ B 7 AàªÂ B 7 A> Av"\r:  A>AA Aq":  AØ>A:  Aà>A:  A×ªÂ A :  A² A :  A³ A :  AÕªÂ A :  A± A :  A° A :  A «Â A :  A>BÀ 7  AÔ>A¸ø 6  A>A¸ø 6  A¡«Â A :  AÖªÂ A :  A !A !A !AA  AK"!@@   \nF\r  \n/!@@@ \n- "AG\r  AÀI\r  \n(! Á"AÀH\r \n("AÀ K\r  AÀk"jAM @ AÐ j \n( ü\n   \n- ! \n/ AÿÿqAàG@ AÿqAF r!A! \n(AI\r \n(- AÌ F r!@ A H\r  AqE\r  \n("AI\r   AtA k"jAK\r E\r A°j \n( ü\n  @@ Ak  \n(" A\rt"jAM @ A°j \n( ü\n   \n( Aÿ?jA\rv j!@ A H@ \n(! \n("AÿÿK\r  AÀI\r  AÀk"jAK\r E\r AÐ j \n( ü\n  @  Av  A N"AtAA  AFr"jA K\r  E\r  AÐ"j \n( ü\n      J! Aj! \nA j"\n 	G\r  Aq@A± A:  AÕªÂ A:  A>A  ANAt":  A> Ar:  A> Ar:  A> Ar:  AÛAÛA	 A N!A!\nA¤A:   AüAò 6  6   6  \r6  6 A jA Aã	 ÝA A j÷A= AqE\r A°«Â ( "/Ð! AÅ Aþÿ;  Aà;Ð Ah6 Ã )°!@ )° }Bß§V\r  ( (0  /ÐAÿÿG\r    ;Ð  Aj6  A j< Aj$  \n±  ( "( "@ "! "("@  Atj!@ Ak( "@ AkA 6  Ak(  í A k! Ak,  A H@ Ak(  ( í " G\r  ( !  ( "( !   kAu6 ( íA°«Â ( "n A\'6¬ A(6l A(6, A\'6° A(6p A(60 A)6´ A*6t A*64 A)6¸ A*6x A*68 A+6¼ A,6| A,6< A-6À A.6 A.6@ A/6Ä A06 A06D A/6È A06 A06HA¸«Â ( 7  @AÁ A AÀ ü A°«Â ( " ( ($ A¸«Â ( " ( ($ Aà«Â ( " ( ( A¸=A6 A¸«Â ( "@ Aà«Â ( "@  ( ( A³ A :  A² A :  AÒªÂ A ; AÐªÂ A ; 7A°«Â ( "n A\'6¬ A(6l A(6, A\'6° A(6p A(60 A)6´ A*6t A*64 A)6¸ A*6x A*68 A+6¼ A,6| A,6< A-6À A.6 A.6@ A/6Ä A06 A06D A/6È A06 A06HA¸«Â ( 7A¸«Â ( " ( (( Aà«Â ( " ( ( A°«Â ( " ( (  AìA 6 §# A k"$ @A,  A H@A( A :  AA 6 AA :  AA :  @@@@ AO@  (  AÎÍÒF\rAAÅ÷  - "AtAqAr"  - "At"r" K@AAÄ÷  - !  - !	AÐ"A A ü A°A Aü AÐ A Aü AØ>A:  A> AqAr:  A>BÀ 7  A×ªÂ A :  A² A :  A³ A :  A° A :  A± A :  AÕªÂ A :  A «Â A :    k 	A\rt"	  	j K!   j" j!@@@@@@@ Aðq Avr" AÁ M@  @  AÂ k   AF\r  A´G\rA>A:  A  AO"E"E@AÐ"  ü\n  A p! E@AÐ$  j ü\n  A p! E@AÐ&  j ü\n  A p! E@AÐ(  j ü\n  A p! E@AÐ*  j ü\n  A\n p! E@AÐ,  j ü\n  A p! E@AÐ.  j ü\n  A p! \r	AÐ0  j ü\n  	A>A:  @ AM@ E"E@AÐ(  ü\n   E@AÐ(  ü\n  AÐ) Aü\n  AÐ( Aü\n   E\rAÀ   AÀ O"E\rA°  ü\n   A	O@A>A:  A  AO"@AÐ"  ü\n   AkAv"E\rA Ak" AO"@AÐ$ Aj ü\n   AF\rA Ak" AO"@AÐ& Aj ü\n   AF\rA Ak" AO"@AÐ( Aj ü\n   AF\rA Ak" AO"@AÐ* Aj ü\n   AF\rA A\nk" AO"@AÐ, A\nj ü\n   AF\rA Ak" AO"@AÐ. Aj ü\n   AF\rA Ak" AO"E\rAÐ0 Aj ü\n  A>A :  A  AO"E"E@AÐ"  ü\n  A p! E@AÐ$  j ü\n  A p! E@AÐ&  j ü\n  A p! \rAÐ(  j ü\n  A>AA AK:  A  AO"@AÐ(  ü\n   A L\rAÀ   AÀ O"@A°  ü\n   AÀ I\rAÀ  A@j" AÀ O"@A°Ê A@k ü\n   AI\rAÀ  Ak" AÀ O"@A° Aj ü\n   AÀI\rAÀ  AÀk" AÀ O"E\rA°Ê AÀj ü\n  A>A:   E\rA  AO"@AÐ"  ü\n   AI\rA Ak" AO"@AÐ$ Aj ü\n   AI\rA Ak" AO"@AÐ& Aj ü\n   AI\rA Ak" AO"E\rAÐ( Aj ü\n  A>A:  A  AO"E"E@AÐ"  ü\n  A p! E@AÐ$  j ü\n  A p! E@AÐ&  j ü\n  A p! E@AÐ(  j ü\n   E\rAÀ   AÀ O"E"E@A°  ü\n  AÀ  p! E@A°Ê  j ü\n  A p! E@A°  j ü\n  AÀ p! \rA°Ê  j ü\n  A>A:  A  AO"@AÐ(  ü\n   A L\rAÀ   AÀ O"@A°  ü\n   AÀ I\rAÀ  A@j" AÀ O"E\rA°Ê A@k ü\n   Aj  ø  AjAÑ\nõ"(6  ) 7 B 7  A 6 AjAõ\nò"(!  ( ! B 7  (! A 6A,  A H@A( A( íA 6 A  6 A 6  , A H@ ( (í , A N\r  ( (íA  A L\r AÀ   AÀ O"@A°  ü\n   AÀ I\r AÀ  A@j" AÀ O"@A°Ê A@k ü\n   AI\r AÀ  Ak" AÀ O"@A° Aj ü\n   AÀI\r AÀ  AÀk" AÀ O"E\r A°Ê AÀj ü\n  A¤A:   Aj  ø  AjAõ"(6  ) 7 B 7  A 6 AjAÍ\nò"(!  ( ! B 7  (! A 6A,  A H@A( A( íA 6 A  6 A 6  , A H@ ( (í , A H@ ( (íA=A! A j$   A¤-  @A = A¤-  @A=	 A¤-   AA( A,  A N AA( A,  A N# @@@   AÀ= :  AÈ= :  ã\r~A¤-  Aà( !A°«Â ( )°!\r@@A°«Â ( ")° \r}BßÔV@ !  ( (0 Aà( " F\rA¸«Â ( !@ A\ntA°j!	  Aªlj!\nA !@ \n Atj/úh"A?qAl" - ²"AlAv  AÀ q"!  - ±"AlAv!  - °!  Aq@ AlAv!  AlAv!    ! Aq@ AlAv!  AlAv!  	 Atj"Aÿ:   :   :    :   Aj"AG\r  Aj"AðG\r   k  A°	 Aè( 	 Aì(  AìA 6 A°«Â ( " /Ð  	 Aà(  A>-  $ A´ ( " @A¸ A 6 A¼ (   í©~# AÀ\nk" $ A¸ A 6 AÀ -  @Aà( !A°«Â ( "/Ð! - Ã! - Ä! - Å! - Æ! - Ç!	 )°!A¸«Â ( "- £!\n - ¤! - ¥! (¬!\rA>-  !A>-  !A° -  !A± -  !A² -  !A³ -  !A>-  !A>-  !A>-  !A>-  !A>-  !A>-  !A >-  !A¡>-  !A¢>-  !A£>-  !A¤>-  !  A¥>-  6ü   6ø   6ô   6ð   6ì   6è   6ä   6à   6Ü   6Ø   6Ô   6Ð   6Ì   6È   6Ä   6À   6¼   6¸   \r6´   6°   6¬   \n6¨   7    	6   6   6   6   6   6   6  AjAA  AjÝ!A´ ( A¸ ( j  Aj   Ajj O ((! ( !  AÚ\r6p  A  A L"6t  A\njAÀ A  Að jÝ!A´ ( A¸ ( j  A\nj   A\njj OA´ ( A¸ ( j   j P  Aâ\r6`  A6d  A\njAÀ A  Aà jÝ!A´ ( A¸ ( j  A\nj   A\njj OA´ ( A¸ ( jAÐ AÐ"AP  Aî\r6P  A 6T  A\njAÀ A  AÐ jÝ!A´ ( A¸ ( j  A\nj   A\njj OA´ ( A¸ ( jAÐ"AÐÂ A P  Aç\r6@  A6D  A\njAÀ A  A@kÝ!A´ ( A¸ ( j  A\nj   A\njj OA´ ( A¸ ( jA°A° AP  AÎ\r60  A 64  A\njAÀ A  A0jÝ!A´ ( A¸ ( j  A\nj   A\njj OA´ ( A¸ ( j AÙj AÙ8jA P  Aõ\r6   A6$  A\njAÀ A  A jÝ!A´ ( A¸ ( j  A\nj   A\njj OA´ ( A¸ ( j A \nj A jAP  Aý\r6  A 6  A\njAÀ A  AjÝ!A´ ( A¸ ( j  A\nj   A\njj OA´ ( A¸ ( j A¢j AÂjA P  A6   A6  A\njAÀ A  Ý!A´ ( A¸ ( j  A\nj   A\njj OA´ ( A¸ ( jA°A°APA¸ ( !  AÀ\nj$  ­ A L@  A´ ( "k!	A¼ ( "A¸ ( "k N@  j"  k"\n H@   \nj"F@ !  !@  -  :   Aj! Aj" G\r A´ ( !A¸   k"6  \nA L@  j!A¸      jk" 	jJ   j! !@  -  :   Aj! Aj" I\r  A´ ( k 6  @  k   ü\n    j!@ \nAq"E@  !A !  !@  -  :   Aj! Aj! Aj" G\r    kAxK@   \nj!@  -  :    - :   - :   - :   - :   - :   - :   - :  Aj! Aj" G\r @    	jk" 	jL@ !   j! !@  -  :   Aj! Aj" I\r A´ ( !A¸   k6  @  k   ü\n  @ Aq"E@  !A !  !@  -  :   Aj! Aj! Aj" G\r  AI@   j!@  -  :    - :   - :   - :   - :   - :   - :   - :  Aj! Aj" G\r   j"A N@Aÿÿÿÿ At"   I AÿÿÿÿO" ïA  	j! @   ü\n    j  k"@  j   ü\n  A¸   k"6   k! 	@   	ü\n  A¼  6 A¸  6 A´  6  @ í: Î@@ A L\r   A´ ( "k!	A¼ ( "A¸ ( "k N@  j"  k"\n H@@   \nj"F@ ! !@  -  :   Aj! Aj" G\r A´ ( !A¸   k"6  \nA L\r  j!A¸      jk" 	jJ   j! !@  -  :   Aj! Aj" I\r  A´ ( k 6  @  k   ü\n   \nE\r    \nü\n  @    	jk" 	jL@ !   j! !@  -  :   Aj! Aj" I\r A´ ( !A¸   k6  @  k   ü\n   E\r    ü\n    j"A H\rAÿÿÿÿ At"   I AÿÿÿÿO" ïA  	j! @   ü\n    j  k"@  j   ü\n  A¸   k"6   k! 	@   	ü\n  A¼  6 A¸  6 A´  6  @ í: 	 A´ (    í5    - "AvAr:   - AF@    - :  AqAÀ r A `@AÐªÂ . " A N\r @AÒªÂ / "  AÿÿqG\r  AÿÿF\r A°«Â ( " E\r    - ¹Ar: ¹AÒªÂ  Aj;    Aÿ?L@AÔªÂ   A\nv:  ÅAØ>-  AF@A©\r  At" rAr ]AØ>-  AF@A²  :    AvAq Av: >7 A q  AvAq- Ô>A?qA\rtr rAÐ"j :    AtA q  AvAq- >"A?q AqA AÖªÂ -  AvAq  AqrA± -  A\rtr rAÐ"j :  iA©\r   At"rAr ]AØ>-  AF@A²  :    AvAq Av: >7 A q  AvAq- Ô>A?qA\rtr rAÐ"j :  O    AtA q  AvAq- >"A?q AqA AÖªÂ -  AvAq  AqrA± -  A\rtrrAÐ"j-  )   AtA q  AvAq- Ô>A?qA\rtr rAÐ"j-  À@@@A>-  "AO@A>-  "Aq\rA×ªÂ  Aq:  A×ªÂ -  "AqE AGq\r AG\r  Aq\r A>-  AqE\rAØ>-  Aq\rAØ>-  \r  A>j-  !A° -  AF A\nt  A\ntA³ -   AvAqrA\rtr rA°j :  F  A>j-  !A° -  AF A\ntA³ -   AvAqrA\rt  A\ntr rA°j-  \n# AÐ k"$ AÜ>( "A H@A!@@ -  "E\r A=F\r Aj"Aq\r @@A ( "k rAxqAxG\r @A A½úôés"k rAxqAxG\r (! Aj"! A krAxqAxF\r  !@ "-  "E\r Aj! A=G\r  "AFA @ Ak"Aj-  \r Aì«Â ( "E\r  ( "E\r @@A!\nA  "E\r A-  "	@@ 	 -  "G\r E\r Ak"E\r Aj! \n- !	 \nAj!\n 	\r A !	 	A  -  kE@ (  j"-  A=F\r (! Aj! \r Aj! "@@ "Aj! ,  ""A F A	kAIr\r A!@@@ AÿqA+k A ! ,  ! !A ! A0k"A	M@@ A\nl k! , ! Aj! A0k"A\nI\r A  k  !AÜ> 6  ! A J@AÜ> Ak6 A4( !A !A°«Â ( "@ /Ð! A>-  6 A>-  6 A>-  6 A>-  6 A>-  6  A>-  6$ A>-  6( A >-  6, A¡>-  60 A¢>-  64 A£>-  68 A¤>-  6< A@kA¥>-  6  A° -  6D A± -  6H A>-  6L   6   6  6  6# Ak" $    6 A¤ A A à  Aj$  AÐ j$  A¸«Â (   AqA\ntj Aÿqj- Ù? @  AG\r  AH\r  Aq : «BA¸«Â (   AqA\ntj Aÿqj : Ù A¸«Â (  Aÿqj- Ù6 @  AG\r  AH\r  Aq : «BA¸«Â (  Aÿqj : Ù A¸«Â (  Aÿqj- Ù 6 @  AG\r  AH\r  Aq : «BA¸«Â (  Aÿqj : Ù  A¸«Â (   A	tAqj Aÿqj- Ù@ @  AG\r  AH\r  Aq : «BA¸«Â (   A	tAqj Aÿqj : ÙAþ" AÔ;6   A<A8  ×  ( "  (Atj"!    kj"K@ !@  (6  ) 7  B 7  A 6  - :   (6 (! A 6  6 (! A 6  6 (! A 6  6 A j! A j" I\r   ( !    kAu6  G@@ A k! Ak,  A H@ Ak(  ( í A 6 B 7   A k"(6  ) 7  AkA :   A :   Ak" Ak"- :   ( 6  Ak"( "@ Ak" A 6  Ak(  í A 6   B 7   Ak"( 6  Ak Ak( 6  Ak Ak"( 6  A 6  B 7  ! !  G\r é  G@@@@@  G@ , ! , A H@ (   A H"! (  " (Aÿÿÿÿq"O@  Ak  kAj ("A    ô  6 ( ! @   ü\n    jA :   A N\r ! ( !@ ("AO@ A\n A\nk - Aÿ q"A    ô  :  @   ü\n    jA :    - :   (6  (6  ) 7   - :   (6 ("!  ("j!	@ Aj"(" O@ ( ! ("\n I@ \n@   \nü\n   ( " (j! 	  \nj"G@ 	  \njkAq"@A !@  -  :   Aj! Aj! Aj" G\r  \n 	k jAxM@@  -  :    - :   - :   - :   - :   - :   - :   - :  Aj! Aj" 	G\r  ( !   k6 	 k"@   ü\n     j ( k6 ( " A 6 í A 6 B 7 A  ! A N@Aÿÿÿÿ At"   I AÿÿÿÿO"ï!  6 A 6  6  !   	G 	 k"@   ü\n    j  k6:  A j! A j" G\r  !   6   6 \' A¤«Â ( " @A¨«Â A 6 A¬«Â (   í«\n}|~    - ¸6    - ÊAsA   - ¹Aq6AÄ(   (   ("AtA¸«Â j( "@  ( (<   (! AtAà«Â j( "@  ( (    (!AÁ (  F@# A k"$ @A>( E\r Aà«Â ( "E\r AøAø+ D     pç@ "9  D    MO;AfE\r Aø D    MO;Á 9  C  ¿C  ? +¶" C  ?^" C  ¿]"8Aì( "Aÿÿ K\r  Aè(  Atj"6Að( ! Aè6  Aj6  Aj6Aì  G@  8  Aj@@ Aj"("("Aj"AI@ (!	Aÿÿÿÿ ("At"   K AÿÿÿÿO" AO\r AtïA !  At"j"\n 	* 8  ( ! @   ü\n    6  6  6  @ í (  \nAj6 : f  (Aè( kAu6  A j$   (!    )°B|"\r7° AtAà«Â j( " @   \r>Ð¡~  - º"Aq@ A`qAG!A!@@@@@@@ AqE\r  AH\r   )°"	B!\n AqE\r E\r \nP\r AF\r AqE\r E\r  )°"	BP\r AG\r \n§\r  (AtAà«Â j( (à" (AtA°«Â j( " (  ( (  : 6 ( !@ A`qAG\r  ("AtAr Aq AtA°«Â j( (<  ! ( "AqAG\r  (AtA°«Â j(  : Î B 7, A Aj" AF6 @ (\r  - @  /@ - Atr6   - AtAr6 - E\r  (AtA°«Â j( " - ¹Ar: ¹ A 6    - ºAþq: ºA !     ( (   	B§@    /À AÿqlA! Aj"  /¾G\r    - ºAýq: º  - ¼  - »Atr r! E@ A~qAF@   Aq  ( (  !     ( (  !Aÿ  (AtAr Aq"  (<   AqAF"A_q A qr  q AF!  ( ! A`qAF@   (   - Î!    (  !   - º"Aqj!  AvAqj! Aq\r      ( (  Ú    ( (  AvAq"  (Atr Aÿq    Atj(¬ @AÀ«Â ( E\r @@ AkAK\r  A}qAF\r  A kAK\r @ A±k   A-  AkAÿqAO@AÄ( AG\r A£G AkAKq\r AÄ( AkAK\r AÀ«Â (    : ÎR    ( (  AvAq"  (Atr Aÿq   Atj(,  ! AG@   : Î Aÿq2@@  (\r A¬( "E\r  ("\rAÚ !   6ü  B 7°  ( !  ((!@@@@@AÀ ( "  AÿG\r E\r E\r Aÿ ü  E\r E\r A  ü  E\r E\r A  ü  E\r @  jÜ:   Aj" G\r   A : Ç  A 6 Ã  A ;Ð  A 6È  A ;  A ;Ì@@  (\r A¬( "E\r  ("\rAÚ !   6  A6¾  A : ¼  B 7°    /Ð  ( (      /Ð  ( (      - Æ"Ak: Æ   Ar  ( (      - Æ"Ak: Æ   Ar  ( (      - Æ"Ak: Æ   Ar  ( (    A: Ê    Aüÿ  ( (  : Ð  Aýÿ  ( (  !  A : º  A ;¸   : ÑÂ# Ak"$   , Ñ Ö  , Ð Ö  , Ã Ö  , Ä Ö  , Å Ö  , Æ Ö    - È"A r": Ç  - ÉAF@   A"r": Ç  - ÊAF@   Ar": Ç  - ËAF@   Ar": Ç  - ÌAF@   AÀ r": Ç  - ÍAF@   Ar": Ç À Ö  , Î Ö  , ¸ Ö  , ¹ Ö  ((A  ( " Ú   )°7 AjAA Ú Aj$  AjÜ# Ak"$  A :  AjAA Ø   - : Ñ A :  AjAA Ø   - : Ð A :  AjAA Ø   - : Ã A :  AjAA Ø   - : Ä A :  AjAA Ø   - : Å A :  AjAA Ø   - : Æ A :  AjAA Ø   - ": Ç   Av: Í   AvAq: Ì   AvAq: Ë   AvAq: Ê   AvAq: É   Aq: È A :  AjAA Ø   - : Î A :  AjAA Ø   - : ¸ A :  AjAA Ø   - : ¹  ((A  ( " Ø B 7 AjAA Ø   )7° Aj$  Ajr      /  ( (  "  - Ã"j  - Èj": Ã   Av: È   AqAv: Í   AÿqE: É    sAs  sqAqAv: Ì\r     /;Ðs    /  ( (  !    - È  - Ã" Asjj": Ã   AqE: È   AqAv: Í   AÿqE: É    s  sqAÿ K: Ì+    /Ð";   Aj;Ð     ( (  âo~@A¨«Â ( "E\r A¤«Â ( "! Aq@@ (   (G\r  /  /ÐG\r  (  Aj! AÿÿÿÿqAF\r   Alj!@@ (   (G\r  /  /ÐG\r  ( @ (  (G\r  /  /ÐG\r  (  Aj" G\r       ( (  ": \r@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@ Akÿtõ´xB¸v@¶zDºuõµyC¹wA·{E»|õ¼HÀ\n~F¾JÂ	}õ½\rIÁG¿KÃõÄNÈLÆPÊõÅOÉMÇQËõÌTÐRÎVÒõÍUÑSÏWÓ XÔ$[Ø"YÖ&]Ú!õÕ%\\Ù#Z×\'^Û(_Ü, bà*`Þ.¢dâ)õÝ-¡cá+aß/£eã0¤fä4¨iè2¦gæ6ªkê1¥õå5©jé3§hç7«lë8¬mì<°pð:®nî>²rò9­õí=±qñ;¯oï?³só     /Ð";   Aj;Ð    /  ( (      - Æ"Ak: Æ   Ar  - Ñl    - Æ"Ak: Æ   Ar  - Ðl    - È"A r": Ç  - ÉAF@   A"r": Ç  - ÊAF@   Ar": Ç  - ËAF@   Ar": Ç  - ÌAF@   AÀ r": Ç  - ÍAF@   Ar": Ç    - Æ"Ak: Æ   Ar ArAÿql  A: Ê  ( (!@  (@    Aúÿ   : Ð  Aûÿ  ( (  !  A : ¸    Aþÿ   : Ð  Aÿÿ  ( (  !  A 6   : Ñô    /Ð"Aj;Ð       ( (  : @  - Í\r   )!    /Ð  ( (     7    , "  - Ð"j": Ð@ A H@Aÿ! Aÿq O\rA! Aÿq O\r    /Ð  ( (      - Ñ j: Ñó    /Ð  ( (      - È"A r": Ç  - ÉAF@   A"r": Ç  - ÊAF@   Ar": Ç  - ËAF@   Ar": Ç  - ÌAF@   AÀ r": Ç  - ÍAF@   Ar": Ç    - Æ"Ak: Æ   Ar ArAÿqlò    /Ð  ( (    A : Èñ    /Ð"Aj;Ð       ( (  ";     ( (  ð  x    /  ( (  ï  y    /  ( (  î  z    /  ( (  í    /Ð"Aj;Ð       ( (  : \n    - ÆAr  ( (      - Æ"Ak: Æ   Ar  - Ñl    - Æ"Ak: Æ   Ar  - Ðl      /Ð  ( (  : Ñ    - \n: Ðì    /Ð"Aj;Ð       ( (  : @  - ÍAG\r   )!    /Ð  ( (     7    , "  - Ð"j": Ð@ A H@Aÿ! Aÿq O\rA! Aÿq O\r    /Ð  ( (      - Ñ j: Ñë    /Ð  ( (      - ÆAr  ( (      - ÆAj": Æ     AÿqAr  ( (  ": Ç   Av: Í   Aq: È   AvAq: Ì   AvAq: Ë   AvAq: Ê   AvAq: Éê    /Ð  ( (    A: Èé    /Ð"Aj;Ð       ( (  ;  {è  x    /  ( (  ç  y  {æ  z    /  ( (  å    /Ð  ( (      - ÆAr  ( (      - ÆAj": Æ     AÿqAr  ( (  ": Ç   Av: Í   Aq: È   AvAq: Ì   AvAq: Ë   AvAq: Ê   AvAq: É    - ÆAj": Æ     AÿqAr  ( (  : Ð    - ÆAj": Æ     AÿqAr  ( (  : Ñä    /Ð"Aj;Ð       ( (  : @  - Ì\r   )!    /Ð  ( (     7    , "  - Ð"j": Ð@ A H@Aÿ! Aÿq O\rA! Aÿq O\r    /Ð  ( (      - Ñ j: Ñã    /Ð  ( (      - Æ"Ak: Æ   Ar  - Ãlâ    /Ð  ( (    A : Êá    /Ð"Aj;Ð       ( (  ";     ( (  à  x    /  ( (  ß  y    ( ( Þ  z    /  ( (  Ý    /Ð  ( (      - ÆAr  ( (      - ÆAj": Æ     AÿqAr  ( (  : Ð    - ÆAj": Æ     AÿqAr  ( (  : Ñ    /Ð"Aj;Ð     ( (  Ü    /Ð"Aj;Ð       ( (  : @  - ÌAG\r   )!    /Ð  ( (     7    , "  - Ð"j": Ð@ A H@Aÿ! Aÿq O\rA! Aÿq O\r    /Ð  ( (      - Ñ j: ÑÛ    /Ð  ( (      - ÆAr  ( (      - ÆAj": Æ     AÿqAr  ( (  ": Ã   Av: Í   E: ÉÚ    /Ð  ( (    A: ÊÙ    /Ð"Aj;Ð       ( (  ";     ( (  Ø  x    /  ( (  ×  y    ( ( Ö  z    /  ( (  Õ    /Ð";   Aj;Ð     ( (  Ô    /Ð"Aj;Ð       ( (  : @  - È\r   )!    /Ð  ( (     7    , "  - Ð"j": Ð@ A H@Aÿ! Aÿq O\rA! Aÿq O\r    /Ð  ( (      - Ñ j: ÑÓ    /Ð  ( (      - ÅAk": Å   Aÿq"Av: Í   E: ÉÒ    /Ð  ( (      - Å": Ã   Av: Í   E: ÉÑ    /Ð"Aj;Ð       ( (  ";     - ÅlÐ  x    /  - ÅlÏ  y    /  - ÅlÎ  y  /!  - ºAq@  - Å"  - Å" AvAjq!  Aÿÿ AÿqAtAÿr  - Ä j" sAI q lÍ    /Ð";   Aj;Ð       ( (  ": Å   Av: Í   E: ÉÌ    /Ð"Aj;Ð       ( (  : @  - ÈAG\r   )!    /Ð  ( (     7    , "  - Ð"j": Ð@ A H@Aÿ! Aÿq O\rA! Aÿq O\r    /Ð  ( (      - Ñ j: ÑË    /Ð  ( (      - Ã": Å   Av: Í   E: ÉÊ    /Ð  ( (    A : ÌÉ    /Ð"Aj;Ð       ( (  ";       ( (  ": Å   Av: Í   E: ÉÈ  x      /  ( (  ": Å   Av: Í   E: ÉÇ  y      /  ( (  ": Å   Av: Í   E: ÉÆ  z      /  ( (  ": Å   Av: Í   E: ÉÅ    /Ð";   Aj;Ð  |Ä    /Ð"Aj;Ð       ( (  : @  - É\r   )!    /Ð  ( (     7    , "  - Ð"j": Ð@ A H@Aÿ! Aÿq O\rA! Aÿq O\r    /Ð  ( (      - Ñ j: ÑÃ    /Ð  ( (      - ÅAj": Å   Aÿq"Av: Í    G: ÉÂ    /Ð  ( (    A : ËÁ    /Ð"Aj;Ð       ( (  ;  |À  x    /  ( (  ¿  y  |¾  z    /  ( (  ½    /Ð";   Aj;Ð  }¼    /Ð"Aj;Ð       ( (  : @  - ÉAG\r   )!    /Ð  ( (     7    , "  - Ð"j": Ð@ A H@Aÿ! Aÿq O\rA! Aÿq O\r    /Ð  ( (      - Ñ j: Ñ»    /Ð  ( (      - ÄAj": Ä   Aÿq"Av: Í    G: Éº    /Ð  ( (    A: Ë¹    /Ð"Aj;Ð       ( (  ;  }¸  x    /  ( (  ·  y  }¶  z    /  ( (  µ    /Ð  ( (      - Ã"Av: È   At": Ã   Aþq"Av: Í   E: É´    /Ð  ( (  ³    /Ð"Aj;Ð       ( (  ;  ~²  x  ~±  y  ~°    ~¯    /Ð  ( (    - È!    - Ã"Av: È   AvAq: Í    Atr": Ã   AÿqE: É®    /Ð  ( (  ­    /Ð"Aj;Ð       ( (  ;  ¬  x  «  y  ª    ©    /Ð  ( (    A : Í    - Ã"Aq: È   Av": Ã   E: É¨    /Ð  ( (  §    /Ð"Aj;Ð       ( (  ;  ¦  x  ¥  y  ¤    £    /Ð  ( (      - È": Í    - Ã"Aq: È   At Avr": Ã   AÿqE: É¢    /Ð  ( (  ¡    /Ð"Aj;Ð       ( (  ;     x    y          /Ð";   Aj;Ð     ( (      /Ð  ( (      - Ä": Ã   Av: Í   E: É    /Ð  ( (      - Ä: Æ    /Ð"Aj;Ð       ( (  ";     - Äl      /  - Äl  y    /  - Äl  y  /!  - ºAq@  - Ä"  - Ä" AvAjq!  Aÿÿ AÿqAtAÿr  - Å j" sAI q l    /Ð";   Aj;Ð       ( (  ": Ä   Av: Í   E: É    /Ð  ( (      - Ã": Ä   Av: Í   E: É    /Ð  ( (      - Æ": Ä   Av: Í   E: É    /Ð"Aj;Ð       ( (  ";       ( (  ": Ä   Av: Í   E: É        /  ( (  ": Ä   Av: Í   E: É  y      /  ( (  ": Ä   Av: Í   E: É        /  ( (  ": Ä   Av: Í   E: É    /Ð";   Aj;Ð     ( (      /Ð  ( (      - ÄAk": Ä   Aÿq"Av: Í   E: É    /Ð  ( (      /Ð"Aj;Ð       ( (  ;    x    y          /Ð";   Aj;Ð     ( (      /Ð  ( (      /Ð  ( (      /Ð"Aj;Ð       ( (  ;    x    y              /  ( (    - Ãr": Ã   Aÿq"Av: Í   E: É        /  ( (    - Ãr": Ã   Aÿq"Av: Í   E: É    /Ð";   Aj;Ð       ( (    - Ãr": Ã   Aÿq"Av: Í   E: É~        /  ( (    - Ãr": Ã   Aÿq"Av: Í   E: É}    /Ð"Aj;Ð       ( (  ";       ( (    - Ãr": Ã   Aÿq"Av: Í   E: É|  x      /  ( (    - Ãr": Ã   Aÿq"Av: Í   E: É{  y      /  ( (    - Ãr": Ã   Aÿq"Av: Í   E: Éz  z      /  ( (    - Ãr": Ã   Aÿq"Av: Í   E: Éy        /  ( (    - Ãq": Ã   Av: Í   E: Éx        /  ( (    - Ãq": Ã   Av: Í   E: Éw    /Ð";   Aj;Ð       ( (    - Ãq": Ã   Av: Í   E: Év        /  ( (    - Ãq": Ã   Av: Í   E: Éu    /Ð"Aj;Ð       ( (  ";       ( (    - Ãq": Ã   Av: Í   E: Ét  x      /  ( (    - Ãq": Ã   Av: Í   E: És  y      /  ( (    - Ãq": Ã   Av: Í   E: Ér  z      /  ( (    - Ãq": Ã   Av: Í   E: Éq        /  ( (  "  - Ã"F: É    s": Ã   Av: Íp        /  ( (  "  - Ã"F: É    s": Ã   Av: Ío    /Ð";   Aj;Ð       ( (  "  - Ã"F: É    s": Ã   Av: Ín        /  ( (  "  - Ã"F: É    s": Ã   Av: Ím    /Ð"Aj;Ð       ( (  ";       ( (  "  - Ã"F: É    s": Ã   Av: Íl  x      /  ( (  "  - Ã"F: É    s": Ã   Av: Ík  y      /  ( (  "  - Ã"F: É    s": Ã   Av: Íj  z      /  ( (  "  - Ã"F: É    s": Ã   Av: Íi      ( ( h      ( ( g    /Ð";   Aj;Ð    ( ( f      ( ( e    /Ð"Aj;Ð       ( (  ;    ( ( d  x    ( ( c  y    ( ( b  z    ( ( a      /  - Ãl`      /  - Ãl_    /Ð";   Aj;Ð     ( (  ^      /  - Ãl]    /Ð"Aj;Ð       ( (  ";     - Ãl\\  x    /  - Ãl[  y    /  - ÃlZ      /  - ÃlY        /  ( (  ": Ã   Av: Í   E: ÉX        /  ( (  ": Ã   Av: Í   E: ÉW    /Ð";   Aj;Ð       ( (  ": Ã   Av: Í   E: ÉV        /  ( (  ": Ã   Av: Í   E: ÉU    /Ð"Aj;Ð       ( (  ";       ( (  ": Ã   Av: Í   E: ÉT  x      /  ( (  ": Ã   Av: Í   E: ÉS  y      /  ( (  ": Ã   Av: Í   E: ÉR  z      /  ( (  ": Ã   Av: Í   E: ÉQ    P    O    /Ð";   Aj;Ð  N    M    /Ð"Aj;Ð       ( (  ;  L  x  K  y  J  z  I      ( ( H      ( ( G    /Ð";   Aj;Ð    ( ( F      ( ( E    /Ð"Aj;Ð       ( (  ;    ( ( D  x    ( ( C  y    ( ( B  z    ( ( A    @    ?    /Ð";   Aj;Ð       ( (    - Ãq": Ã   Av": Í   E: É   : È>    =    /Ð"Aj;Ð       ( (  ;  <  x  ;  y  :    9    8    7    /Ð";   Aj;Ð       ( (    - Ãq": Ã   Av": Í   E: É   : È6    5    /Ð"Aj;Ð       ( (  ;  4  x  3  y  2    1    0    /    /Ð";   Aj;Ð    /  ( (  !  A : Í     - Ãq"Aq: È   Av": Ã   E: É.    -    /Ð"Aj;Ð       ( (  ;  ,  x  +  y  *    )    (    \'    /Ð";   Aj;Ð  - Ã!    /  ( (  !    - È": Í    q"Av": È   At Avr": Ã   E: É    AvAqG: Ì&    %    /Ð"Aj;Ð       ( (  ;  $  x  #  y  "    !      /  - Ä  - Ãql     /Ð"Aj;Ð       ( (  ";\n     ( (  !    - \nAj: \n   :       /\n  ( (  : 	  /!Aÿ!  - ºAqE@  - Ä AvAjq!   - Å j"sAO@    - ÄAtAÿr q"  ( (       - Ä  - Ã qql    /Ð";   Aj;Ð    - Ä     ( (  q": Ã   Av: Í   E: É  y    - Ä"  - Ãq": Æ  Aÿÿ AtAÿr  /"  - Åj" sAI qA AvAj  - ºAq ql    /Ð"Aj;Ð       ( (  ";     - Ä  - Ãql      /  - Ä  - Ãql  y    /  - Ä  - Ãql  y@Aø( "Aö­G AâÎß|GqE@    /ÐAk";Ð   Aÿÿq  ( (      - ÆAr  ( (      - ÆAj": Æ     AÿqAr  ( (  : Ð    - ÆAj": Æ     AÿqAr  ( (  : Ñ    /Ð"Aj;Ð     ( (    /!  - ºAq@  - Ä!Aÿ  - Ä" AvAjq!  Aÿÿ AtAÿr   - Å j"sAI q    - Ãqql            /Ð";   Aj;Ð       ( (  ": Ä   : Ã   Av: Í   E: É        /  ( (    - Æq": Æ   : Ä   : Ã   Av: Í   E: É    /Ð"Aj;Ð       ( (  ;        y                  /Ð";   Aj;Ð    - Ä  - Ãq"    /  ( (  "F: É    k": Ä   A N: È   AqAv: Í    \r    /Ð"Aj;Ð       ( (  ;    x    y  \n    	        /Ð";   Aj;Ð  u      /Ð"Aj;Ð       ( (  ;  x  y      /  ( (  !    / l    - È  - Ã" AjAÿq"Asjj": Ã   AqE: È   AqAv: Í   AÿqE: É    s  sqAÿ K: Ì    / l  (@    /Ð  ( (      /Ð  ( (      - Æ"Ak: Æ   Ar  - Ñl    - Æ"Ak: Æ   Ar  - Ðl    - È"A r": Ç  - ÉAF@   A"r": Ç  - ÊAF@   Ar": Ç  - ËAF@   Ar": Ç  - ÌAF@   AÀ r": Ç  - ÍAF@   Ar": Ç    - Æ"Ak: Æ   Ar Aÿql  A: Ê    Aúÿ  ( (  : Ð    Aûÿ  ( (  : Ñ  A : ¸  (@    /Ð  ( (      /Ð  ( (      - Æ"Ak: Æ   Ar  - Ñl    - Æ"Ak: Æ   Ar  - Ðl    - È"A r": Ç  - ÉAF@   A"r": Ç  - ÊAF@   Ar": Ç  - ËAF@   Ar": Ç  - ÌAF@   AÀ r": Ç  - ÍAF@   Ar": Ç    - Æ"Ak: Æ   Ar Aÿql  A: Ê  (E@Aþÿ!Aÿÿ  A : ¸Aúÿ!Aûÿ!       ( (  : Ð       ( (  : ÑL    /Ð"Aj;Ð       ( (  ";     ( (      - Ä  - j: N    /Ð"Aj;Ð       ( (  :     /Ð"Aj;Ð       ( (  : 	    /Ð"Aj;Ð       ( (  :     /Ð"Aj;Ð       ( (  : 	    - Ä  - j":   AÿqG@    /  ( (      - 	Aj: 	?      /  ( (  "Av: Í   AvAq: Ì     - ÃqE: ÉF    - Å"    /  ( (  "F: É    k"A N: È   AqAv: ÍF    - Ä"    /  ( (  "F: É    k"A N: È   AqAv: ÍV    /  ( (  !    / l   Av: È   AtAþq"Av: Í   E: É    / l    /Ð"Aj;Ð       ( (  :     /Ð"Aj;Ð       ( (  : 	    - Ä  - j":     /  ( (    AÿqG@    - 	Aj: 	d    /  ( (  !    / l   AvAq: Í  - È!   Av: È    AtAþqr"E: É    / lO    /  ( (  !    / l  A : Í   Av"E: É   Aq: È    / l_    /  ( (  !    / l    - È": Í   Aq: È   At AvrAÿq"E: É    / lL    /Ð"Aj;Ð       ( (  ";     ( (      - Å  - j:     /Ð"Aj;Ð       ( (  :     /Ð"Aj;Ð       ( (  : 	    - Å  - j":   AÿqG@    /  ( (      - 	Aj: 	K    /  ( (  !    / l   AkAÿq"Av: Í   E: É    / lt    /  ( (  !    / l   Aj"Aÿq"Av: Í    G: É    / l  /AÀ F@  (AtA¸«Â j( A: áø\r    /Ð"Aj;Ð       ( (  ";\n     ( (      - Ä  - \nj: \n    /\n  ( (  !    - \nAj: \n   :       /\n  ( (  : 	¦    /Ð"Aj;Ð       ( (  ";\n     ( (  !    - \nAj: \n   :       /\n  ( (  : 	    - Å  - j":   AÿqG@    /  ( (      - 	Aj: 	¦    /Ð"Aj;Ð       ( (  ";\n     ( (  !    - \nAj: \n   :       /\n  ( (  : 	    - Å  - j":     /  ( (    AÿqG@    - 	Aj: 	    /Ð"Aj;Ð       ( (  :     /Ð"Aj;Ð       ( (  : 	    - Å  - j":     /  ( (    AÿqG@    - 	Aj: 	F    - Ã"    /  ( (  "F: É    k"A N: È   AqAv: Ím    /  ( (  !    / l   Av: È   At"  - Ãr": Ã   Aÿq"Av: Í   E: É    / Aþqlr    /  ( (  !    / l  - È!   Av: È    Atr"  - Ãq": Ã   Av: Í   E: É    / Aÿqle    /  ( (  !    / l   Aq: È    - Ã" Av"s: Ã   Av: Í    F: É    / l    /  ( (  !    / l    - Ã"  - ÈAt Avr"Aÿq" Aqjj": Ã   Av: È   AqAv: Í   AÿqE: É    sAs  sqAqAv: Ì    / lÃ@@  - \rA¿G\r Aø( Aö­G\r     /Ð"Ak;Ð     AkAÿÿq  ( (  :     /Ð"Aj;Ð       ( (  : 	    /  ( (  !      /  ( (  ": Ä   : Ã   Av: Í   E: ÉÞ@@@  - \rAÏk Aø( "AáÎß|L@ AÎyG AÍ¸ò»{Gq\r    /ÐAk";Ð   Aÿÿq  ( (    A: Ê@ AâÎß|F\r  A¸©æ|F\r  Aö­G\r    /Ð"Ak";   Ak;Ð     Aÿÿq  ( (  ": Ã   Av: Í   E: É@Aø( "AÍ¸ò»{G@ AâÎß|F\r Aö­G\r    /Ð"Ak;Ð     AkAÿÿq  ( (  : \n    - ÆAr  ( (      - Æ"Ak: Æ   Ar  - Ñl    - Æ"Ak: Æ   Ar  - Ðl      /Ð  ( (  : Ñ    - \n: Ð    /Ð"Ak";   Ak;Ð    - Ã"   Aÿÿq  ( (  "F: É    k"A N: È   AqAv: Í    /Ð"Ak";   Ak;Ð     Aÿÿq  ( (  ": Ä   Av: Í   E: É    /  ( (  !    / l    - Ã" AkAÿq"F: É    k"A N: È   AqAv: Í    / l,  AuAtA°«Â j( "(( ($  At rqj-  .  AuAtA°«Â j( "(( ($  At rqj :  <  AuAtA°«Â j( "  AqAtj" (¬@  (ì j-   - Î3   AuAtA°«Â j(   AqAtj" (ì@  (ì j :  E    /  ( (  !    - Aj:    : Ð      /  ( (  : Ñ 3   AuAtA¸«Â j(   A?qAtj" ( @  (  j :  &   AuAtA¸«Â j(   A?qAtj(  j-  áAÜÀ ( @    ( ($   A ; ç\r  A 6´  A : ª  A ;¨  A : Ø  A 6  A 6    A j6¤ç\r@@  (\r A¬( "E\r  ("\rAê !   6äø\r    ( (@   A 6¨ç\r    AÚè j6´ø\r  A : ¡  B 7¸ø\r  B 7¬ç\r  B 7Àø\r  B 7 Åø\rA@@  (\r A¬( "E\r  ("\rAê !   6äø\r    ( (@ Ð  B 7ç\r  A6ç\r  A : ¼  B 7¬  A : ¢ç\r  A 6¢  A;¦  AÙj!@@@@@AÀ ( "  AÿG\r AÿAÐ ü  A AÐ ü  A AÐ ü @  jÜ:   Aj"AÐ G\r   A¢jAÁ ( "AL A¼j-  A Aü   A \njA Aü   Aÿ:  @@  (\r A¬( "E\r  ("\rAê !   6äø\r    ( (@   A : àø\r  AôÀ ( A GA-  AIq: ù  A @@@@@@@A¸=( Ak   Bñà 7  B7Ð  (AH\r  A6  Bñ\'7  B7Ð  B£\'7  B7ÐA!AÌA A¼(  A¸=( "AF\r AG\rAèÀ ( E\r  (ç\r"AtAq Aqr AvAÀ qr  (ç\rAÐÀ ( 6ç\r£\r	  ("E@  (AF@  A \nj"  (¸ø\r"AtAøqj   - ¡"Aøqj) 7   Aqj  Avj- :   A 6¸ø\r AÀ L@ Aq@  A6¼ø\r    -  : Ìø\r    (¸ø\rAr"6¼ø\r  A \nj" j  - Ìø\r":  AðÀ ( @   (¼ø\rj :     (¼ø\rjA@k  - Ìø\r":     (¼ø\rj : `   (¼ø\rj  - Ìø\r":    (¼ø\rj :     (¼ø\rj  - Ìø\r": À   (¼ø\rj : à    (¸ø\rAjAq6¸ø\r@ AM@@@@@@@ AÁ F@  A 6Èø\r  B 7Àø\r@  (Àø\r  AqE\r    - ¡"6¼ø\r     j-  \nAøÀ ( A Gk: Ìø\r    (¸ø\rAr"6¼ø\r   jA \nj  - Ìø\r":  @  (" H\r  AA  - £A q jK\r     (Äø\rAj6Äø\r  (AÂ F@  A6Èø\r  A6Àø\r    - ¡Aj: ¡    (¸ø\rAjAq6¸ø\r    - ¡A|qAj": ¡ Aüq\r  A6Àø\r Aq@    - ¡"6¼ø\r     j-  \n: Ìø\r    (¸ø\rAr"6¼ø\r  A \nj" j  - Ìø\r":      - ¡Aj": ¡@  (¸ø\r"AqAG\r    ("L@ AA  - £A q jM\r   Aüq": ¡   Aj"Aq"6¸ø\r Aq\r AÿqAM@  A6Àø\r E@  A6Àø\rAðÀ ( E\rA !AA  - £A q!	 Aüq!  (Äø\r!  (!@@   Aÿqj"-  "H\r    	jK\r   Aÿq"j :   Arj - :    Arj - :    Arj - :     Aj"6Äø\r Aj! Aj"Aÿq\r   A6Àø\r  A 6Àø\r Aq@    - ¡"6¼ø\r     j-  \n: Ìø\r    (¸ø\rAr6¼ø\r@  ("  - Ìø\r"H\r  AA  - £A q jK\r   A6Àø\rAðÀ ( E@    - ¥A r: ¥  A6¸ø\r    - ¡Aj: ¡    - ¡"AjAüq Aj AqAF": ¡ AÿqAK\r  A6Àø\r Aq@    - ¡"6¼ø\r     j-  \n: Ìø\r  A6¼ø\r    - ¡Aj": ¡    (¸ø\rAj"6¸ø\r AG\r  A6Àø\r  A 6¸ø\r   A|q" Aj Aq: ¡ Aq@    - ¡"6¼ø\r     j-  \n: Ìø\r    (¸ø\rAr6¼ø\r    - ¡AüqAj: ¡ AÀM@ AF@  A6¼ø\r  A : ¡    (Èø\r6¨ç\r    (Äø\rAt6¬ç\r  A¸ø\rj    (¸ø\r"Ar6¼ø\r Aq\r  A¸ø\rj Aj6   A6¼ø\r     AÚè j6´ø\rÈ# Ak"$   AÙjAA  Ú  A \njAA Ú  A¢jAA  Ú  , £ Ö  , ¤ Ö  , ¥ Ö  , ¡ Ö  , ¼ Ö  , ¦ Ö   (¬; AjAA Ú   (°; AjAA Ú  , ¢ç\r Ö  , ¢ Ö   (  - ØAtr;\n A\njAA Ú   (; AjAA Ú  , § Ö  ,  ç\r Ö  , ¡ç\r ÖAA¸=( " AF  AF Ö Aj$ A´"Â# Ak"$   AÙjAA  Ø  A \njAA Ø  A¢jAA  Ø A :  AjAA Ø   - : £ A :  AjAA Ø   - : ¤ A :  AjAA Ø   - : ¥ A :  AjAA Ø   - : ¡ A :  AjAA Ø   - : ¼ A :  AjAA Ø   - : ¦ A ; AjAA Ø   /6¬ A ; AjAA Ø   /6° A :  AjAA Ø   - : ¢ç\r A :  AjAA Ø   - : ¢ A ; AjAA Ø   /"Av: Ø   Aÿq6 A ; AjAA Ø   /6 A :  AjAA Ø   - : §A´"! AèL@ AjAA ØA¶"! A :  AjAA Ø   - :  ç\r A :  AjAA Ø   - : ¡ç\r A :  AjAA Ø - !  A ;¨    - ¤"Aàq"At"6ç\r@A¸=( "AG@ AG\rAèÀ ( E\r Aq AtAq AÀ qrr!AÐÀ ( !  ApA Aq6ç\r  A   6ç\r AÿqAM@A¸= AjAÿq6 A¸«Â ( " @  Aà«Â ( " @    ( (  Aj$      AqA  Aqj- ¢Ì  (Ð@  A   - ØAj" AÿqAF": ØAA !  ( !Aä( AüÀ ( "A	Aµ-  Aq A´-  H@    (     (   ( !Aä( AüÀ ( "A	Aµ-  Aq A´-  H@  A (   A (    - ¢¾  A: ¦    - ¥" Aq  ("   ("AF"Aÿ q": ¥  - ¢Aq" r!@A-  AK\r A¸=( AF\r AÔÀ ( \r    (G\r  AJ\r   (AtA°«Â j( A : ¸   r !   : ¢  A : àø\r AÿqN@AìÀ ( @  - ¢!    (¼ø\r  - ¡  - ¨jA \nj-  !  A : àø\r   : ¢ w  A : àø\r  A: ¡ç\r    (¬"Aþ qAþ F@  - ¢A@q!   Aqj- ¢! A0q r  - ¤Aq\r  r  - ¢ç\r": ¢ Aÿq=    Aq"At"(ÔAuj!  (Ð!   AF  (  j(   Ï  (!@@ AqE\r   , £A H\r A!  , ¥A N\r  AF@  (E\r  (AtA°«Â j( A: ¸ !@   (G\r   (AJ\r   (AtA°«Â j( A : ¸   : £    (°Aÿçq A\ntAqr"6°AøÀ ( @    (¸ s6°ª   : ¤@  (AF@   AqA G: ¨  A: ª   At"AÀq"6ç\r@A¸=( "AG@ AG\rAèÀ ( E\r AtAq Aq AÀ qrr!AÐÀ ( !  ApA Aq6ç\r  A   6ç\r\n    : ¡J  - ¡!  - ¨@   AüqAj: ¡   j Aãq  AqAF:  \n   Aj: ¡Ñ  (°!@  - ¦"@   Aq: ¼   Aàÿq AvAqr6°  A 6¸   At"Aàq" At"Aàqr Aq"r6°AøÀ ( E\r    A jAàq" r r6° \r     A jAàq"r"6° AÀG\r   A6¸   AÀs6°   E: ¦j  (°!@  - ¦"@   Aÿq AtAþ qr6°   Aþq r"6°  - ¨E@   6¬  A6´   E: ¦@@  (¬"Aþ qAþ G\r   - ¨\r   A¢j" Aq"j A?q":   AqE@  Asj :    (Ì"Aé G@A        ( (   A: ¡ç\r   :  ç\r  A : áø\r\\   : ¢  A : àø\r  - E@   AtA8q"(Auj! (!    AxrA~O (   j(    )  AuAtA¸«Â j( "  Aq  ( (4 +  AuAtA¸«Â j( "  Aq   ( (8 m  (¬"AàqAàF@@ Aàq"AàG@ Aÿq! A G\r   A s6¬   Aq6¬   A j6¬   A j6¬"     (¬A A  - £AqjAÿÿq6¬&# Ak"\n$  A J@  A¢j!\r  AÊj!  Aúj!  AÈj!  Aøj!  AÆj!  Aöj!  AÛø\rj!  A´ç\rj!  AÚø\rj!  A j!  Aj!  Aj!  AØø\rj!  A½j!@@  (°ç\r"E\r    Ak"6°ç\r \r     - ¥AÀ r: ¥    ("Aj"6@@@@@@ AF@  ("AïJ\r A Aü  AkAM@  (!  - ¨E\r AG\r    (°Aà÷q  (¬A~qr6¬ AÒF@  (AF@@  - §E\r   - ¨E\r   (ÔE\r   AÔ6Ðø\r  AÕ6Ðø\r  AÕ6Ðø\r  (!  (Ðø\r G@ !  A 6  A :    Aj"6AÁ A6 @ AîL@  A: © AðG\r   A ;¨  ( F@    - àø\rAj": àø\r AÿqAF@  A : ¢  A : àø\r    - ¥Ar: ¥  , £A N\r  (AtA°«Â j( A: ¸   (AkG\r   (AÁ ( F@  A6    - §EA-  AkAÿqAþIq: §  - ¤AqE\r  A: ¨ AG\r  ("AÅG@ AG\r  A : ¥    ( (@   - ¨E\r    ( (  @  ("AqE\r   - ¡ç\r"@  AvAqjA :   AG\r   (ç\r"A\nv"Atj( !  A :  ç\r  (At r AÿqA     (!   (ç\r"A\nv"At"j( "AF@  AvAqj  j(  Aÿqj-  :    (At r Aÿq   !   ("AvAqj :  @@@@@@@@@@@@@@@@@@@@@@ Õ 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	 	\r\r\r\r\r\r\r\r \n \n    (¬AÿqAÀ r6ç\r    - Øø\rAt  (¬Avr  - £AqAtr6Ôø\r    (¬"Aq AvA8qr AvAqrAÀÇ r6ç\r  j"  - Ùø\r  (¬"AvAq AqrvAqA l"6  6   j"  - Ùø\r  (¬"AvAq AqrvAqA l"6  6     (Ôø\r6ç\r  j" (  -  - ð"AqAt(ðr6   ( AvA<q(ðr6  j" (  -  - ð"AqAt(ðr6   ( AvA<q(ðr6\r    (Ôø\rAr6ç\r  j" (   - Ûø\r- ð"AqAt(°r6   ( AvA<q(°r6    (¬"As Aj AqAF6¬  (AÿG\r    ( (   j" (   - Ûø\r- ð"AqAt(°r6   ( AvA<q(°r6    (¬"As Aj AqAF6¬\n    (°Aq  (¬Aàwqr6¬    (¬AÿqAÀ r6ç\r    (¬AÿqAÀ r6ç\r  (¤ç\r AvAqj"- "At!  -  -  k!  - £"A q@    AtrAà?q AtAq AqrAA  , A Hsr6Ôø\r   A	tA q AqAA  , A Hsr r6Ôø\r    (Ôø\r6ç\r !  (¤ç\r"	 Av"Aq"j-  "AÀ qE@ -  Aðj!  AvA"lj" AqA l" -  "AvA<q(ðr6  AqAt(ð r6  AqAj"  (¬ç\r"N\r  - £"A q! A	tA q!  (!@  	j"- "At!  -  k!  @  AtrAà?q AtAq AqrAA  , "A Hsr AqAA  , "A Hs r r"AvAqj(  Aÿqj! AÀ qE@ -  Aðj!  AvA"lj" AqA l" -  "AvA<q(ðr6  AqAt(ð r6  Aj" H\r     (Ôø\rAr6ç\r !  (¤ç\r"	 Av"Aq"j"-  AÀ qE@ -  Aðj!  AvA"lj" (  -  "AqAt(°r6   ( AvA<q(°r6  -  :   - : 	 AqAj"  (¬ç\r"N\r  - £"A q! A	tA q!  (!@  	j"- "At!  -  k!  @  AtrAà?q AtAq AqrAA  , "A Hsr AqAA  , "A Hs r r"AvAqj(  A÷qjAj!  AvA"lj" (  AÀ q  -  Aðj-  "AqAt(°r6   ( AvA<q(°r6  - :   - : 	 Aj" H\r     (¬AÿqAÀ r6ç\r    (Ôø\r6ç\r  ("Aq\r   (ç\r  ( A  (äø\r   - ¡ç\r"AG\r  (ç\r"A\nv"  (Atr Aÿq Aÿq  Atj(    - ¡ç\r!@ Aÿq"E\r   (¬!@@ AI\r   - ¨\r  Aÿÿ q  (  (A   (äø\r @@ Ak   - ¨\r A\nvAq"  (Atr Aÿq  -  ç\r  Atj(    - áø\rAG\r  (At r  -  ç\r" Aqr    (ç\rAvAüÿÿqj(   \n  -  ç\r"6 \n  Aþ qr6 A·\r \nA¼(    A: ¡ç\r  - ¨\r   A\nvAq"At"j( "AF@    j(  Aÿqj-  : ¢ç\r    (At r Aÿq   : ¢ç\r    - ¡ç\rAk": ¡ç\r Aÿq\r   - ¨@Aÿ!  (AÿG@    ( (   (! AqAF AÿkAÀ Kq\r    (¬"As Aj AqAF6¬    ( ( @  - ¨\r   - ¡ç\r\r   (¬  (  (A   (äø\r @@  ("AÿJ\r   - ©E\r A   - ¤"AqE\r  AL@A AàÀ (  AqrE\r  - ¼  jj-  "	A Aá>-  !@ AqE\r  AqE ALq\r A !  (¬ç\r"A L\r @@   AvA"lj"- 	k"AK\r   j-  "AqE\r  	Aq!@ AÿF\r  \r   (¨ç\rE\r  E\r   A 6¨ç\r  A6°ç\rAâ>-  AG\r @ - A q\r Ar! Aj" H\r      ( (  !  - ¨\r  (¬"Aþ qAþ G\r \r Aqj-  !  (AñJ\r   - ¨! AÅF@A ! Aÿq   (¬"AqA  Aþ qAþ F \rj-  A0q!A ! Aÿq   (¬"AqA  Aþ qAþ F \rj-  !  (ç\r  (ç\r qr!@@@@  ("Aq@AÈ/ "AG@ AFAÑ-  AFqE\r  (A&m" AÆH"AljAëj-  A( Asq\rAÌ !  ("AäH\rAÈ/ "AG@ AFAÑ-  AFqE\rA AÀ m" AN"Aj-  A( AsqE@AÌ ! AtA j/ ! Al AtjAj/ ! Aï G\r  AÆH"- ¨A( AsqE@AÌ ! At/ª!  (!    (´ø\r"Aj6´ø\r  ; @ AG\r  AÓG\r   (Ðø\rAÔG\r    Aj6´ø\r  ;@  - ª"E\r    Ak": ª Aÿq\r     - ¤AqA G AðHq: ¨@  (´"E\r    Ak"6´ \r     (°6¬ Aj" G\r  \nAj$  A J@  A´ç\rj!  AÈj!  Aøj!  AÚø\rj!  AÆj!  Aöj!  AÛø\rj!\n  A j!  Aj!  Aj!  AØø\rj!  A½j!\r@@  (°ç\r"E\r    Ak"6°ç\r \r     - ¥AÀ r: ¥    ("Aj"6@@@@@@ AF@  ("AïJ\r \rA Aü  AkAM@  (!  - ¨E\r AG\r    (°Aà÷q  (¬A~qr6¬ AÒF@  (AF@@  - §E\r   - ¨E\r   (ÔE\r   AÔ6Ðø\r  AÕ6Ðø\r  AÕ6Ðø\r  (Ðø\r F@  A 6  A :     ("Aj"6AÁ A6  AîL@  A: © AðF@  A ;¨  ( F@    - ¥Ar: ¥  , £A N\r  (AtA°«Â j( A: ¸   (AkG\r  A6    - §EA-  AkAÿqAþIq: §  - ¤AqE\r  A: ¨  (! \r  AG\r   A : ¥ AG\r  (AÅG\r     ( (@   - ¨E\r    ( (  @  ("AqE\r   - ¡ç\r"@  AvAqjA :   AG\r   (ç\r"A\nv"Atj( !  A :  ç\r  (At r AÿqA     (!   (ç\r"A\nv"At"	j( "AF@  AvAqj 	 j(  Aÿqj-  :    (At r Aÿq   !   ("AvAqj :  @@@@@@@@@@@@@@@@@@@@ Õ                                	\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r      (¬AÿqAÀ r6ç\r    - Øø\rAt  (¬Avr  - £AqAtr6Ôø\r    (¬"Aq AvA8qr AvAqrAÀÇ r6ç\r    (Ôø\r6ç\r  (¨ç\rE\r  j" (  -  - ð"AqAt(ðr6   ( AvA<q(ðr6  (¨ç\rE\r\r  j" (  -  - ð"AqAt(ðr6   ( AvA<q(ðr6\r    (Ôø\rAr6ç\r  (¨ç\r@  j" (   - Ûø\r- ð"AqAt(°r6   ( AvA<q(°r6  (!    (¬"As Aj AqAF6¬ AÿG\r    ( (   (¨ç\r@  j" (  \n-  - ð"AqAt(°r6   ( AvA<q(°r6    (¬"As Aj AqAF6¬\n    (°Aq  (¬Aàwqr6¬    (¬AÿqAÀ r6ç\r    (¬AÿqAÀ r6ç\r  (¤ç\r AvAqj"- "At!  -  -  k!  - £"	A q@    AtrAà?q AtAq AqrAA  , A Hsr6Ôø\r   	A	tA q AqAA  , A Hsr r6Ôø\r    (Ôø\r6ç\r  (¨ç\rE\r !    (¤ç\r- AÀ q  -  Aðj-  "AvA<q(ð6¸ç\r   AqAt(ð6´ç\r    (Ôø\rAr6ç\r  (¨ç\rE\r \n!    (´ç\r  (¤ç\r"- AÀ q  -  Aðj-  "AqAt(°r6´ç\r    (¸ç\r AvA<q(°r6¸ç\r   - : ¼ç\r   - : ½ç\r    (¬AÿqAÀ r6ç\r    (Ôø\r6ç\r  ("Aq\r   (ç\r  ( A  (äø\r   - ¡ç\r"AG\r  (ç\r"A\nv"  (Atr Aÿq Aÿq  Atj(    - ¡ç\r!@ Aÿq"E\r   (¬!@@ AI\r   - ¨\r  Aÿÿ q  (  (A   (äø\r @@ Ak   - ¨\r A\nvAq"  (Atr Aÿq  -  ç\r  Atj(    - áø\rAF@  (ç\r"A\nv"  (Atr Aq  -  ç\r"r   Atj(    A : áø\r  A: ¡ç\r  - ¨\r   A\nvAq"At"j( "AF@    j(  Aÿqj-  : ¢ç\r    (At r Aÿq   : ¢ç\r    - ¡ç\rAk": ¡ç\r Aÿq\r   - ¨@Aÿ!  (AÿG@    ( (   (! AqAF AÿkAÀ Kq\r    (¬"As Aj AqAF6¬    ( ( @  - ¨\r   - ¡ç\r\r   (¬  (  (A   (äø\r @  (¨ç\rE\r   ("AþJ\r   - ©E\r   - ¤"AqAG\r @ AqAF\r  AJ\r AàÀ ( E\r   - ½ç\rk"AK\r   j-  AqE\r   - ¼  \rjj-  AqE\r   A 6¨ç\r  A6°ç\r    (´ø\r"Aj6´ø\r@  ("AG\r   (Ðø\rAÔG\r   (AÓG\r    Aj6´ø\r@  - ª"E\r    Ak": ª Aÿq\r     - ¤AqA G AðHq: ¨@  (´"E\r    Ak"6´ \r     (°6¬ Aj" G\r 4    - :   - "@  (  - F@   6  A : L   A 6<  B 7  A 6  A 6   B 7$  B 7,  A:    B74  BÀ 7    - :   - "@  (  - F@   6  A :     (8"Ak68@ \r     (AtAr68    - AkAq":   (,E\r     -   - AtAÀAàA¤À ( j j,  l6<ú@  (0@  A:   A 60    - :     - "Ak:  \r     - :   - "@   Ak:   AA   - :     AA  - j-  ":   A   ("AI\r A  - \r    - v jAqE"6(    (A G q"6,   AF  -   - AtAÀAàA¤À ( jj,   l 6<Ó    -  "Ak:  @ \r     - :    - E\r   - "E\r   ((E\r   (" v!  - !    - Aq@A  k  Aÿq AA  Aÿqs j6  (4@  A 64    - :  A   ("E\r A  - \r    Ak"6 A G!  ("AM@  B 7(  A 6<A!  - E@   - v jAqE!   6(    q"6,A !   AF  -   -   - AtAÀAàA¤À ( jj,  l 6<>   A 6(  A :   A 6  A ;  A 6  A :   B7   B 7    - :   - "@  (  - F@   6  A :     ($"Ak6$@ \r     ("6$  (E\r   - E\r     - AjAq":  AI\r    , °"A kA¤À ( 6(8   B 7  A :   B7  B 7  A 6   B7$  A;¦    - :   - "@  (  - F@   6  A :     ($Ak"6$@ \r     (,  (Atj( 6$    ("Av AA\r  - vsAq At"r6  (E\r     -  AsAvAql6(R   A 6   B 7  A:   A : 6  A6(  B 7   B78  A;@  A;4  B7,  B 7Ý|@@@@@@   Aq"  - G@AÐ«Â D      ð?  (D Atj( ¸£D333333Û?¢D«ªªªªªê?D      ð?AäÀ ( D      ð?A¸=( AF¢D-DTû!À¢Ï"9 AÈ«Â D      ð? ¡9    :    Av:    AvAq:  ÀA H\r  (AtA°«Â j( "   - ¹Aýq: ¹   Aÿ q"6<   :    :    : @@@@ E\r A¸À ( E\r   - \r  - \r  - \r  - \r  - \r E\r  (\r  A6  (AtAà«Â j( (Ð!    /@  - Atr6     - AtAr6  A Aqk6  A 6  (AtA°«Â j( "   - ¹Aýq: ¹Ó    (8Ak"68@ \r     (D  - Atj( 68  ((E@@    - "  - 4"AAAÀÀ ( "q@ AÿqAþ O\rA AÿqAI\rAþj":    Aÿq6<   At AþqAv : 4    - 5Ak": 5 Aÿq\r   A: 5  (,E@  B7(  A6    - 6: 4  A6(@  (,E\r   (0\r   ("E\r     (Ak"6 \r   A60  (AtA°«Â j( " - ºAr: º   Ak6Ç@  (ð"  ("( F@  A6ô ( F@  B 7ô ( F@  A6ô@ ( F@  , ìA H\r  A6ü  B 7ô  (G\r  B 7ôA~!   Aj6ð@  (ô"E\r    Ak"6ô \r   Ajº  AÄ jº@    (¤@  -   - "E@A ! Ak":   - E@  A 6¤    (A G AÿqA Gq6   (AO@    - , °"A kA¤À ( 6¬@  (Ð@  A: Ê  A 6Ð    - ¼: É    - É"Ak: É \r     - ¼: É  - Ê"@   Ak: Ê  AA   - ´: Ê    A¼AÊ  - ½j-  ": È  (¸E\r     (ÄAsAvAq l6Ø@  (ø"E\r    Ak"6ø \r   Aj»  AÄ j»@  ("E\r   - \r    Ak"6   A G  - A Gq6   (AO@    - , °"A kA¤À ( 6¬  (¸"E\r   - ´\r    Ak6¸  (ü"@  - ìE@  (äAtA°«Â j( " - ¹Ar: ¹   Ak6ü@  ("E\r    Ak"6 \r   , ìA H@  B7ô  A 6ðÉ  (è J@   j : @@@@@@@@@@@@@@@@@@@@@@@  	\n\r   Aq":    Aq":    A q: 	   AvAq": A !@ AkAK\r A¬À ( E\r    As":      - # ":  @  ("AI\r A!  - \r    - v jAqE!   6,A !    (A G q"60   AF  - ! AtAÀAàA¤À ( jj,   Aÿql 6@  A68   Aq":    Aq:    Aq:    AvAq: A !  A   ("AI\r A \r   Aqv jAqE"6,    (A G q"60   AF  -    - !  - AtAÀAàA¤À ( jj,  l 6@    (Aq Aÿqr"6A !  A  AI\r A  - \r    - v jAI"6,    (A G q"60   AF  -    - !  - AtAÀAàA¤À ( jj,  l 6@    -  AtAqr"6  ((@    (:    AÿqAv- : \nA-  AG@  A : !  A64A !  A  AI\r A  - \r    - v jAI"6,    (A G q"60   AF  -    - !  - AtAÀAàA¤À ( jj,  l 6@   Aq": U   Aq": T   A q: I   AvAq": VA !@ AkAK\r A¬À ( E\r    As": V     - c ": `@  (\\"AI\r A!  - X\r    - Yv jAqE!   6lA !    (LA G q"6p   AF  - a AtAÀAàA¤À ( jj,   Aÿql 6  A6x   Aq": X   Aq: Y   Aq: Z   AvAq: WA !  A   (\\"AI\r A \r   Aqv jAqE"6l    (LA G q"6p   AF  - `  - a  - VAtAÀAàA¤À ( jj,  l 6    (\\Aq Aÿqr"6\\A !  A  AI\r A  - X\r    - Yv jAI"6l    (LA G q"6p   AF  - `  - a  - VAtAÀAàA¤À ( jj,  l 6    - \\ AtAqr"6\\  (h@    (L: K   AÿqAv- : JA-  AG@  A : a  A6tA !  A  AI\r A  - X\r    - Yv jAI"6l    (LA G q"6p   AF  - `  - a  - VAtAÀAàA¤À ( jj,  l 6   Aÿ q:    AqAv:     (A G  - A Gq6   (AI\r\r    - , °"A kA¤À ( 6¬    (Aq Aÿqr"6    (A G  - A Gq6  AI\r    - , °"A kA¤À ( 6¬    -  AtAqr"6@  (E@  (!    (":    AÿqAv- :   A6¤   A G  - A Gq6  AI\r    - , °"A kA¤À ( 6¬   Aq": ½   Aq": ¼   A q: µ     - Ê ": È  (¸E\r\n    (ÄAsAvAq Aÿql6Ø   Aq6À  A  AqAÌÀ ( : ¾  (Ì@    (¸: ·   AvAq- : ¶  A6Ð  (à" A  Aÿq  ( ( A¼À ( \r  (à" A Aÿq  ( (   (à" A Aÿq  ( (   (à" A Aÿq  ( (   (äAtA°«Â j( "  : »    - ºAr: º   Aq"6( E@  A 6A !  A   ("AI\r A  - \r    - v jAqE"6,    (A G q"60   AF  -    - !  - AtAÀAàA¤À ( jj,  l 6@   Aq"Av6h E@  A 6L  A   (\\"AI\r A  - X\r    - Yv jAqE"6l    (LA G q"6p   AF  - `  - a  - VAtAÀAàA¤À ( jj,  l 6   Aq"Av6 @  (A G  A 6A !     - A Gq6   (AO@    - , °"A kA¤À ( 6¬   Aq"Av6Ì E@  A 6¸  (à" A Aq  ( ( A-  "AF@AÖ-  AkAÿqAK\r Aq!  (äE@Aø=( "    ( ( Aü=( "    ( ( A>( "    ( ( A>( "    ( (  AI\r Aÿq   AÀq: ì    (ÐAqAr6 AÀ qE\r   (äAtA°«Â j( "   - ¹Aþq: ¹¬	Aà( -  !@@@@ Ak  A q  (A GrAA   (LrAA   (rAA   (¸rAA   (à(r!AÀ !  (äAtA°«Â j( - ¹"AqE@AÀ A   (ü!  A6Ô  AtAqr r  (ä"AtA°«Â j( - Î! A-  AF@  Aq! AÖ-  AkAÿqAM@ E@Aø=( " ( ( !A-   Aqr  rA>( " ( ( !A-   Aqr  rA-  Að=( " ( ( AqrA>( " ( ( Aqr  rA-  A=F@AA Að=( "   ( ( ! Að=( " ( ( !Að=( " ( ( !Að=( " ( ( !Að=( " ( ( Að=( " ( ( Að=( " ( ( Að=( " ( (   AtAÀ q AtAqrA GAA  AtAq AqrrAð=( " ( ( Aq  A`qrA>( "   ( ( AqrA-  "rAÿq!A( " E\r  Aq\rA As:     (ä"AtA°«Â j( - ÎA`q! @A-  AG\r AÖ-  AkAÿqAK\r  E@Aü=( " ( ( Aq  rAÿqA>( " ( ( Aq  rAÿqA-  A=F@AA Að=( "   ( ( Að=( "   ( ( Að=( "   ( ( Að=( "   ( ( Að=( "   ( ( AtAqAð=( "   ( ( AtAqAð=( "   ( ( AqrAtrAð=( "   ( ( AtAqrAô=( " ( ( A>( " ( ( rAq  rAÿq! @@A-  "A$k    AtAÀ q  A¿qr A<G@  As   A7FA(   r!  @@@@A¸=( Ak   A°6Ü  (àAð6D  A°6  AÐ6Ü  (àA6D  AÐ6  A°6Ü  (àAð6D  A°6AéA A¼(  ö  B 7È  B 7À  B 7¸  B 7°  B 7¨  B 7   B 7  B 7  B 7ð  A : ì  B 7ø  A 6  Aj  ((    AÄ j  (D(    Aj  ((    A :   A ;   A°j  (°(    (à" ( (    (äAtA°«Â j( " - ¹Aüq: ¹  A 6Ðï  B 7È  B 7À  B 7¸  B 7°  B 7¨  B 7   B 7  B 7  B 7ð  B 7ø  A 6A À ( @  AÀ : ì  AÀ : §  A 6@  B 7  A 6  A 6   B 7(  B 70  A: $  A 6  B 7H  B78  BÀ 7  A : c  A ;`  A 6\\  A 6T  A 6 W  B 7h  B 7p  A 6x  A6|  A: d  A 6  A: b  A 6¬  A :   A ;  B7¤  A 6  A :   B 7  A 6À  A 6Ø  B 7Ì  A : Ê  A : È  B 7´  A 6 »  A6Ô  A6Ä  A: É  (à" ( (    (äAtA°«Â j( " - ¹Aüq: ¹  B 7ÐÂ# Ak"$   - ¥Aq Ö  ,  Ö   (; AjAA Ú  ,  Ö  , ! Ö  (8A GAA   (4r Ö  , " Ö  , # Ö  , $ Ö   (<; AjAA Ú  ,  Ö  ,  Ö   (\\; AjAA Ú  , L Ö  , a Ö  (xA GAA   (tr Ö  , b Ö  , c Ö  , d Ö   (|; AjAA Ú  ,  Ö   (; AjAA Ú  ,  Ö  ,  Ö  , ¤ Ö  ,  Ö  , ¨ Ö  ,  Ö  ,  Ö  , ¸ Ö   (Ä; AjAA Ú  , Ð Ö  , É Ö  , Ê Ö   (Ô; AjAA Ú  ,  Ö  ,   Ö  , ¡ Ö  , ¢ Ö  , £ Ö   (à( ; AjAA Ú   (à($; AjAA Ú  (à, 4 ÖA A  (à"((AA  (0r (,Er Ö  (à, 5 Ö  (à, 6 Ö   (à(8; AjAA Ú   (à(; AjAA Ú  , § Ö   (ð; AjAA Ú  (äAtA°«Â j( - ¹Aq Ö Aj$ A?# Ak"$  A :  AjAA Ø  AA -   ( (  A :  AjAA Ø  AA -   ( (  A ; AjAA Ø   /6 A :  AjAA Ø   - 6 A :  AjAA Ø   - : ! A :  AjAA Ø   - "Aq68   Aq64 A :  AjAA Ø   - : " A :  AjAA Ø   - : # A :  AjAA Ø   - : $ A ; AjAA Ø   /6< A :  AjAA Ø  AA  -   ( (  A :  AjAA Ø  AA -   ( (  A ; AjAA Ø   /6\\ A :  AjAA Ø   - 6L A :  AjAA Ø   - : a A :  AjAA Ø   - "Aq6x   Aq6t A :  AjAA Ø   - : b A :  AjAA Ø   - : c A :  AjAA Ø   - : d A ; AjAA Ø   /6| A :  AjAA Ø  AA -   ( (  A ; AjAA Ø   /6 A :  AjAA Ø   - 6 A :  AjAA Ø   - :  A :  AjAA Ø   - 6¤ A :  AjAA Ø   - :  A :  AjAA Ø   - 6¨ A :  AjAA Ø  AA -   ( (  A :  AjAA Ø  AA -   ( (  A :  AjAA Ø   - 6¸ A ; AjAA Ø   /6Ä A :  AjAA Ø   - 6Ð A :  AjAA Ø   - : É A :  AjAA Ø   - : Ê A ; AjAA Ø   /6Ô A :  AjAA Ø  AA -   ( (  A :  AjAA Ø  AA -   ( (  A :  AjAA Ø  AA -   ( (  A :  AjAA Ø  AA -   ( (  A :  AjAA Ø  AA -   ( (  A ; AjAA Ø  (à /6  A ; AjAA Ø  (à /6$ A :  AjAA Ø  (à - : 4 A :  AjAA Ø  (à" - "As"Aq6,  Aq60  AvAq6( A :  AjAA Ø  (à - : 5 A :  AjAA Ø  (à - : 6 A ; AjAA Ø  (à /68 A ; AjAA Ø  (à /6 A :  AjAA Ø  AA -   ( (  A ; AjAA Ø   /6ðA?! AèL@ AjAA ØAÀ ! A :  AjAA Ø  (äAtA°«Â j( "   - ¹ - r: ¹ Aj$  º|AÀ«Â ( @@@@  (ä"\r Að=( " ( (   (ä"\r Aô=( " ( (   (ä"\rA>( " ( ( @  (ä"\r A( "E\r A Ak"6  \r AA :  @@ \r A( "E\r A Ak"6  \rAA :   AF@A( "\r \r AG\rA( "\r AG\rA( "E\rA Ak"6  \r AA :  @  - ÐAq@A-  "AK\r AF@AÖ-  AkAÿqAI\r  - ¦  (ÔE\r   (äAtA°«Â j( " - ¹Aþq: ¹  A 6Ô@@A¸=( AG\r AäÀ ( E\r   (ÐAoE\r    ( (      - 	:   - \n"@  (  - F@   6  A : \n    (<"Ak6<@ \r     (AtAr6<    - !AkAq": !  (0E\r     - AtAÀAàA¤À ( j j,    -  l6@    - I: H  - J"@  (L  - KF@   6L  A : J    (|"Ak6|@ \r     (\\AtAr6|    - aAkAq": a  (pE\r     - VAtAÀAàA¤À ( j j,    - `l6    - :   - "@  (  - F@   6  A :     (¨"Ak6¨@ \r     ("6¨  (E\r   - E\r     - AjAq":  AI\r    , °"A kA¤À ( 6¬    - µ: ´  - ¶"@  (¸  - ·F@   6¸  A : ¶    (ÔAk"6Ô@ \r     (Ü  (ÀAtj( 6Ô    (Ä"AA\r  - ¾v AvsAq At"r6Ä  (¸E\r     - È AsAvAql6Ø  (à"  (Ð ( ( @A>( E\r A´-  AF@Aµ-  AqE\r  (äAÁ ( G@AØÀ ( AG\rA¤À ( !  (à" (<Aÿ q"6<  (!  (@!@ @  r@D¸ëQøW@D     À¿@  j·£D      Y@ £!  (Ø"  (¬" rrE\rDáz®Gùc@D      ð? ¸D    Ö@£ ·D    À@£ ·D    èÇ@£  £D      Y@ £!  -  At  - `Atj+ð  j·D      >@£D      Ð?¢D      à?¢¢D äGüÐ?¢!  (Ø"  (¬" rrE\r Dáz®Gùc@D      ð? ¸D    Ö@£ ·D    À@£ ·D    èÇ@£  £D      Y@ £!     9&  AuAtAà«Â j( "    ( ( (  AuAtAà«Â j( "     ( ( # Ak"  9   +¢µ|~|@  ÐAÿq"D      <Ð"kD      @Ð kI@ !  I@  D      ð? A !D      @Ð K\r D          ½"BxQ\rD      ðÐ M@  D      ð?  B S@D       ÎD       pÎ  A#+ ¢A #+ " " ¡"A°#+ ¢ A¨#+ ¢    "   ¢" ¢  AÐ#+ ¢AÈ#+  ¢   AÀ#+ ¢A¸#+  ¢ ½"§AtAðq"+$     !  )$ B-|! E@| BP@ B?}¿"  ¢  D       ¢ Bð?|¿"  ¢"  " D      ð?c|# Ak"B7# Ak +D       ¢9D          D      ð? "    ¡   D      ð? ¡   D      ð¿ "   D        a  D       ¢ ¿"  ¢  	   ½B4§?  (<!# Ak" $    Aÿq  Ajê!  )!  Aj$ B  ë# A k"$    ("6  (!  6  6   k"6  j!@@@  (< AjAr Aj  F""AA " Ajê@ !@  ("F\r A H@ ! AA   ("K"	j"  A  	k" ( j6  AA 	j" (  k6   k!  (< "  	k" AjêE\r  AG\r    (,"6   6     (0j6   A 6  B 7    ( A r6 A  AF\r   (k! A j$     (<êY    (H"Ak r6H  ( "Aq@   A r6 A  B 7    (,"6   6     (0j6A # Ak"$   : @@  ("   Ô\r  (  ("F\r   (P AÿqF\r    Aj6  :     AjA  ($ AG\r  -  Aj$ Ò@ (L"A N@ E\rAÀ¬Â (  AÿÿÿÿqG\r@  Aÿq" (PF\r  (" (F\r   Aj6   :    Õ AÌ j"" ( "Aÿÿÿÿ 6 @@  Aÿq" (PF\r  (" (F\r   Aj6   :    Õ (  A 6   @    ü\n    (H"Ak r6H  l! (" ("F      k"   I"×   j6   j!   k"@@@  (H"Ak r6H ( (G@ A A  ($  A 6 B 7 ( "Aq@  A r6 A  (, (0j"6  6 AtAuE@     (  "\r  k n   j!   k"\r Ã@ ("  Ô\r ( ("k I@     ($ @@ (PA H\r  E\r  !@   j"Ak-  A\nG@ Ak"\r     ($ " I\r  k! (!  !A !   ×  ( j6  j!      l"  Ù"  F@  n  +~AÀ­Â AÀ­Â ) B­þÕäÔý¨Ø ~B|" 7   B!§# Ak"$   6# A k"$     Aj " 6   A Gk6 A Aü  B7L A6$  Aj6T  Aj6,  A :     AAà! A j$  Aj$  l@  "Aq@@ -  E\r Aj"Aq\r @ "Aj!A ( "k rAxqAxF\r @ "Aj! -  \r    k~  ½"B4§Aÿq"AÿG| E@   D        aA   D      ðC¢ ß!  ( A@j6     Aþk6  BÿÿÿÿÿÿÿBð?¿  ¸# AÐk"$   6Ì A jA A(ü   (Ì6ÈA   AÈj AÐ j A j  áA HA    ( "A_q6 @@  (0E@  AÐ 60  A 6  B 7  (,!   6,  (\rA  Ô\r    AÈj AÐ j A j  á! A q! @  A A   ($   A 60   6,  A 6  (!  B 7 A !    ( " r6 A  A q!  AÐj$   À~# A@j"$   6< A)j! A\'j! A(j!@@@@@A !@  \rAÿÿÿÿsJ\r  \rj!\r (<"!@@@@ -  "@@@@ Aÿq"E@ !	 A%G\r !@ - A%G@ !	 Aj! - ! Aj"	! A%F\r   	6<  k" \rAÿÿÿÿs"J\r	  @    â \r 	Aj!A!@ 	, A0k"A	K\r  	- A$G\r  	Aj!A! !  6<A !@ ,  "A k"	AK@ ! !A 	t"	AÑqE\r @  Aj"6< 	 r! , "A k"	A O\r !A 	t"	AÑq\r @ A*F@@ , A0k"A	K\r  - A$G\r   E@  AtjA\n6 A   Atj( ! Aj!A \r Aj!  E@  6<A !A !  ( "Aj6  ( !A !  6< A N\rA  k! AÀ r! A<jã"A H\r\n (<!A !A!\nA  -  A.G\r  - A*F@@ , A0k"	A	K\r  - A$G\r  Aj!  E@  	AtjA\n6 A   	Atj(  \r Aj!A   E\r   ( "	Aj6  	( !\n  6< \nA N  Aj6< A<jã!\n (<!A!@ !	A! ",  "Aû kAFI\r Aj! 	A:l jAÏ3j-  "AkAÿqAI\r   6<@ AG@ E\r A N@  E@  Atj 6    Atj) 70  E\r A0j   ä A N\rA !  E\r  -  A q\r Aÿÿ{q"  AÀ q!A !AØ! !@@@@@@@@@@@@@@@ -  "À"ASq  AqAF  	"AØ k!	\n @ AÁ k  AÓ F\r )0!AØA !@@@@@@@ 	  (0 \r6  (0 \r6  (0 \r¬7  (0 \r;  (0 \r:   (0 \r6  (0 \r¬7 A \n \nAM!\n Ar!Aø ! !	 A q! )0""B R@@ 	Ak"	 §Aq- à7 r:   B"B R\r  	! P\r AqE\r AvAØj!A! ! )0""B R@@ Ak" §AqA0r:   B"B R\r  ! AqE\r \n  k"  \nH!\n )0"B S@ B  }"70A!AØ Aq@A!AÙAÚAØ Aq"!  å!  \nA Hq\r Aÿÿ{q  !@ B R\r  \n\r  !A !\n \n P  kj"  \nH!\n\r - 0!Aÿÿÿÿ \n \nAÿÿÿÿO""A G!	@@@ (0"AÅ ""AqE\r  E\r @ -  E\r Ak"A G!	 Aj"AqE\r \r  	E\r@ -  E\r  AI\r @A ( "	k 	rAxqAxG\r Aj! Ak"AK\r  E\r@  -  E\r Aj! Ak"\r A " k  " j! \nA N@ ! !\n ! !\n -  \r )0"B R\rA !	 \n@ (0A !  A  A  æ A 6  >  Aj60A!\n Aj!A !@@ ( "	E\r  Aj 	ë"	A H\r 	 \n kK\r  Aj!  	j" \nI\rA=! A H\r  A    æ E@A !A !	 (0!@ ( "E\r Aj ë" 	j"	 K\r   Aj â Aj!  	K\r   A    AÀ sæ    H!  \nA Hq\r	A=!   +0  \n   	 \r "A N\r\n - ! Aj!    \r	 E\rA!@  Atj( "@  Atj   äA!\r Aj"A\nG\r A\nO@A!\r\n@  Atj( \rA!\r Aj"A\nG\r 	A!  : \'A!\n ! ! \n  k" \n J"\n AÿÿÿÿsJ\rA=!  \n j"	 	 H" K\r  A   	 æ    â  A0  	 Asæ  A0 \n A æ    â  A   	 AÀ sæA !\rA=!Aè«Â  6 A!\r A@k$  \r   -  A qE@    Ùs  ( ",  A0k"A	K@A @A! AÌ³æ M@A  A\nl"j  AÿÿÿÿsK!   Aj"6  , ! ! ! A0k"A\nI\r  ¶ @@@@@@@@@@@@@@@@@@@ A	k 	\n\r  ( "Aj6    ( 6   ( "Aj6    4 7   ( "Aj6    5 7   ( "Aj6    4 7   ( "Aj6    5 7   ( AjAxq"Aj6    ) 7   ( "Aj6    2 7   ( "Aj6    3 7   ( "Aj6    0  7   ( "Aj6    1  7   ( AjAxq"Aj6    ) 7   ( "Aj6    5 7   ( AjAxq"Aj6    ) 7   ( AjAxq"Aj6    ) 7   ( "Aj6    4 7   ( "Aj6    5 7   ( AjAxq"Aj6    + 9      ~  BZ@@ Ak"  "  B\n" B\n~}§A0r:   BÿÿÿÿV\r   §!  B\nZ@@ Ak" " A\nn"A\nlkA0r:   Aã K\r  @ Ak" A0r:   t# Ak"$ @  L\r  AÀq\r   k"A AI""@   ü  E@@   Aâ Ak"AÿK\r     â Aj$ ü|~# A°k"$  A 6¬@ ½"B S@ "½!A!Aâ! Aq@A!Aå!AèAã Aq"! E!@ Bøÿ Bøÿ Q@  A   Aj" Aÿÿ{qæ    â  AÍAÖ\r A q"A³\rAù\r   bAâ  A    AÀ sæ    J!\n Aj!@@  A¬jß"  "D        b@  (¬"Ak6¬ A r"Aá G\r A r"Aá F\r (¬!A  A H  Ak"6¬ D      °A¢!A  A H! AèA  A Nj"!@  ü"6  Aj!  ¸¡D    eÍÍA¢"D        b\r @ A L@ ! !	 ! !	 !@A  AO!@ Ak" 	I\r  ­!B !@  5   |" BëÜ"BëÜ~}>  Ak" 	O\r  BëÜT\r  	Ak"	 > @ 	 "I@ Ak"( E\r  (¬ k"6¬ ! A J\r  A H@ AjA	nAj! Aæ F!@A	A  k" A	O!\n@  	M@A A 	( !AëÜ \nv!\rA \ntAs!A ! 	!@  ( " \nv j6   q \rl! Aj" I\r A A 	( ! E\r   6  Aj!  (¬ \nj"6¬   	j"	 " Atj   kAu J! A H\r A !@  	M\r   	kAuA	l!A\n! 	( "A\nI\r @ Aj!  A\nl"O\r   A  Aæ Gk Aç F A Gqk"  kAuA	lA	kH@ A`Aìc A Hj AÈ j"A	m"\rAtj!\nA\n!  \rA	lk"AL@@ A\nl! Aj"AG\r @ \n( "  n" lk"\rE \nAj" Fq\r @ AqE@D      @C! AëÜG\r 	 \nO\r \nAk-  AqE\rD     @C!D      à?D      ð?D      ø?  FD      ø? \r Av"F \r I!@ \r  -  A-G\r  ! ! \n  \rk"6     a\r  \n  j"6  AëÜO@@ \nA 6  	 \nAk"\nK@ 	Ak"	A 6  \n \n( Aj"6  AÿëÜK\r   	kAuA	l!A\n! 	( "A\nI\r @ Aj!  A\nl"O\r  \nAj"   K!@ " 	M"E@ Ak"( E\r@ Aç G@ Aq!\r AsA A " J A{Jq"\n j!AA~ \n j! Aq"\r\r Aw!@ \r  Ak( "\nE\r A\n!A ! \nA\np\r @ "\rAj! \n A\nl"pE\r  \rAs!  kAuA	l! A_qAÆ F@A !\r   jA	k"A  A J"  J!A !\r   j jA	k"A  A J"  J!A!\n AýÿÿÿAþÿÿÿ  \rr"J\r  A GjAj!@ A_q"AÆ F@  AÿÿÿÿsJ\r A  A J!   Au"s k­ å"kAL@@ Ak"A0:    kAH\r  Ak" :   AkA-A+ A H:    k" AÿÿÿÿsJ\r  j" AÿÿÿÿsJ\r  A    j" æ    â  A0   Asæ@@@ AÆ F@ AjA	r!  	 	 K"!	@ 	5  å!@  	G@  AjM\r@ Ak"A0:    AjK\r   G\r  Ak"A0:       kâ 	Aj"	 M\r  @  AÃAâ  	M\r A L\r@ 	5  å" AjK@@ Ak"A0:    AjK\r    A	  A	Nâ A	k! 	Aj"	 O\r A	J! ! \r @ A H\r   	Aj  	K!\n AjA	r! 	!@  5  å"F@ Ak"A0:  @  	G@  AjM\r@ Ak"A0:    AjK\r    Aâ Aj!  \rrE\r   AÃAâ     k"   Hâ  k! Aj" \nO\r A N\r   A0 AjAA æ     kâ !  A0 A	jA	A æ  A    AÀ sæ    J!\n  AtAuA	qj!@ AK\r D      ð?!@A4 Atk"AN@D      à! AÿI@ Aÿk!D      ð!Aý  AýOAþk! AxJ\r D      `! A¸pK@ AÉj!D        !Aðh  AðhMAj!  Aÿj­B4¿¢! -  A-F@   ¡ !    ¡!  (¬" Au"s k­ å"F@ Ak"A0:   (¬! Ar! A q!	 Ak"\r Aj:   AkA-A+ A H:   AqE A Lq! Aj!@ " ü"Aà7j-   	r:    ·¡D      0@¢!@ Aj" AjkAG\r  D        a q\r  A.:  Aj! D        b\r A!\n Aûÿÿÿ   \rk"	jkJ\r   A   Aj  Ajk" Ak H  " 	 jj" æ    â  A0   Asæ   Aj â  A0  kA A æ   \r 	â  A    AÀ sæ    J!\n A°j$  \n¹~  ( AjAxq"Aj6    ) ! )!# A k"$  Bÿÿÿÿÿÿ?!~ B0Bÿÿ"§" Aø kAýM@ B B<!  Aø k­!@ Bÿÿÿÿÿÿÿÿ"BZ@ B|! BR\r  B |!B   BÿÿÿÿÿÿÿV" !  ­ |@  P\r  BÿÿR\r  B B<B!Bÿ  AþK@B !BÿAø Aø  P"\n"  k"	Að J@B !B   BÀ  \n!A !\n   G@ Aj!  ! !@A 	k"AÀ q@  A@j­!B ! E\r   ­" AÀ  k­!  !   7    7 ) )B R!\n@ 	AÀ q@  	A@j­!B ! 	E\r  AÀ  	k­  	­"!  !  7   7 )B ) "B<!@ \n­ Bÿÿÿÿÿÿÿÿ"BZ@ B|! BR\r  B |! B  BÿÿÿÿÿÿÿV" !  ­! A j$  B B4 ¿9 ¨  (T"( ! ("  (  ("k"  I"@   ×  (  j"6   ( k"6    K"@   ×  (  j"6   ( k6 A :      (,"6   6    E@A Aè«Â   6 A£   E@A @   Aÿ M\r@Aø?( ( E@ AqA¿F\rAè«Â A6  AÿM@   A?qAr:    AvAÀr:  A A@qAÀG A°OqE@   A?qAr:    AvAàr:     AvA?qAr: A AkAÿÿ?M@   A?qAr:    AvAðr:     AvA?qAr:    AvA?qAr: AAè«Â A6 AA   :  Aå)# Ak"\n$ @@@@@@@@@@@@  AôM@AÐ­Â ( "A  AjAøq  AI"Av"v" Aq@@  AsAq j"At"Aø­Â j"  (®B"("F@AÐ­Â  A~ wq6    6   6 Aj!   Ar6  j" (Ar6\r AØ­Â ( "M\r  @@   tA t" A   krqh"At"Aø­Â j" (®B" ("F@AÐ­Â  A~ wq"6   6  6   Ar6   j"  k"Ar6   j 6  @ AxqAø­Â j!Aä­Â ( ! A Avt"qE@AÐ­Â   r6   (!  6  6  6  6  Aj! Aä­Â  6 AØ­Â  6 \rAÔ­Â ( "E\r hAt(°B"(Axq k! !@@ (" E@ (" E\r  (Axq k"   K"!    !  ! (!	  (" G@ ("  6   6 (" Aj ("E\r Aj!@ ! " Aj!  ("\r   Aj!  ("\r  A 6 A!  A¿K\r   Aj"Axq!AÔ­Â ( "	E\r A!  AôÿÿM@ A& Avg" kvAq  AtkA>j!A  k!@@@ At(°B"E@A ! A !  A AvkA  AGt!@@ (Axq k" O\r  ! "\r A ! !    ("   AvAqj("F   !  At! "\r    rE@A !A t" A   kr 	q" E\r  hAt(°B!   E\r@  (Axq k" I!   !    !  ("   (" \r  E\r  AØ­Â (  kO\r  (!  (" G@ ("  6   6\n (" Aj ("E\r Aj!@ ! " Aj!  ("\r   Aj!  ("\r  A 6 	 AØ­Â ( " M@Aä­Â ( !@   k"AO@  j" Ar6   j 6   Ar6   Ar6   j"   (Ar6A !A !AØ­Â  6 Aä­Â  6  Aj!  AÜ­Â ( "I@AÜ­Â   k"6 Aè­Â Aè­Â ( "  j"6   Ar6   Ar6  Aj! A !  A/j"A¨±Â ( @A°±Â ( A´±Â B7 A¬±Â B 7 A¨±Â  \nAjApqAØªÕªs6 A¼±Â A 6 A±Â A 6 A "j"A  k"q" M\r\nA±Â ( "@A±Â ( " j"	 M\r  	I\rA±Â -  Aq\r@@Aè­Â ( "@A±Â ! @  ( " M@    (jI\r  (" \r A î"AF\r !A¬±Â ( " Ak" q@  k  jA   kqj!  O\rA±Â ( " @A±Â ( " j" M\r   I\r î"  G\r  k q"î"  (   (jF\r ! @  AF\r   A0jO\r A°±Â ( "  kjA  kq"îAF\r  j!  !  !  AG\rA ! A !  AG\rA±Â A±Â ( Ar6  î!A î!  AF\r  AF\r   M\r   k" A(jM\rA±Â A±Â (  j" 6 A±Â (   I@A±Â   6 @@@Aè­Â ( "@A±Â ! @   ( "  ("jF\r  (" \r Aà­Â ( " A    ME@Aà­Â  6 A ! A±Â  6 A±Â  6 Að­Â A6 Aô­Â A¨±Â ( 6 A±Â A 6 @  At" Aø­Â j"6®B  6®B  Aj" A G\r AÜ­Â  A(k" A  kAq"k"6 Aè­Â   j"6   Ar6   jA(6Aì­Â A¸±Â ( 6   O\r   I\r   (Aq\r     j6Aè­Â  A  kAq" j"6 AÜ­Â AÜ­Â (  j"  k" 6    Ar6  jA(6Aì­Â A¸±Â ( 6 Aà­Â (  K@Aà­Â  6   j!A±Â ! @@   ( "G@  (" \r  - AqE\rA±Â ! @@  ( " M@    (j"I\r  (! AÜ­Â  A(k" A  kAq"k"6 Aè­Â   j"6   Ar6   jA(6Aì­Â A¸±Â ( 6   A\' kAqjA/k"    AjI"A6 A±Â ) 7 A±Â ) 7A±Â  6 A±Â  Aj6 A±Â  6 A±Â A 6  Aj! @  A6  Aj!  Aj!   I\r   F\r   (A~q6   k"Ar6  6  AÿM@ AøqAø­Â j! AÐ­Â ( "A Avt"qE@AÐ­Â   r6     (!   6  6A!AA!  AÿÿÿM@ A& Avg" kvAq  AtrA>s!    6 B 7  AtA°Â j!@@AÔ­Â ( "A  t"qE@AÔ­Â   r6   6   6 A  AvkA   AGt!  ( !@ "(Axq F\r  Av!  At!   Aqj"("\r   6  6A! ! ! A ("  6  6   6A ! A!A j 6   j  6 AÜ­Â ( "  M\r AÜ­Â    k"6 Aè­Â Aè­Â ( "  j"6   Ar6   Ar6  Aj! Aè«Â A06 A !    6     ( j6 A  kAqj"	 Ar6 A  kAqj"  	j"k!@Aè­Â (  F@Aè­Â  6 AÜ­Â AÜ­Â (  j"6   Ar6Aä­Â (  F@Aä­Â  6 AØ­Â AØ­Â (  j"6   Ar6  j 6  ("AqAF@ Axq! (!@ AÿM@ ("  F@AÐ­Â AÐ­Â ( A~ Avwq6    6   6 (!@  G@ (" 6  6@ (" Aj ("E\r Aj! @  ! "Aj!  ("\r  Aj!  ("\r  A 6 A ! E\r @ (" At"(°B F@ A°Â j 6  \rAÔ­Â AÔ­Â ( A~  wq6 @  (F@  6  6 E\r  6 ("@  6  6 ("E\r   6  6  j"(!  j!  A~q6  Ar6  j 6  AÿM@ AøqAø­Â j!AÐ­Â ( "A Avt"qE@AÐ­Â   r6   (!  6  6  6  6A! AÿÿÿM@ A& Avg"kvAq AtrA>s!  6 B 7 AtA°Â j!@@AÔ­Â ( " A t"qE@AÔ­Â    r6   6   6 A AvkA  AGt! ( ! @  "(Axq F\r Av!  At!   Aqj"(" \r   6  6  6  6 (" 6  6 A 6  6  6 	Aj! @ E\r @ ("At"(°B F@ A°Â j  6   \rAÔ­Â  	A~ wq"	6 @  (F@   6   6  E\r   6 ("@   6   6 ("E\r    6   6@ AM@   j" Ar6   j"   (Ar6  Ar6  j" Ar6  j 6  AÿM@ AøqAø­Â j! AÐ­Â ( "A Avt"qE@AÐ­Â   r6     (!   6  6   6  6A!  AÿÿÿM@ A& Avg" kvAq  AtrA>s!    6 B 7  AtA°Â j!@@ 	A  t"qE@AÔ­Â   	r6   6   6 A  AvkA   AGt!  ( !@ "(Axq F\r  Av!  At!   Aqj"("\r   6  6  6  6 ("  6  6 A 6  6   6 Aj! @ 	E\r @ ("At"(°B F@ A°Â j  6   \rAÔ­Â  A~ wq6 @  	(F@ 	  6 	  6  E\r   	6 ("@   6   6 ("E\r    6   6@ AM@   j" Ar6   j"   (Ar6  Ar6  j" Ar6  j 6  @ AxqAø­Â j!Aä­Â ( ! A Avt" qE@AÐ­Â   r6   (!   6   6   6   6Aä­Â  6 AØ­Â  6  Aj!  \nAj$   ¥@  E\r   Ak"  Ak( "Axq" j!@ Aq\r  AqE\r  ( "k"Aà­Â ( I\r   j! @@@Aä­Â (  G@ (! AÿM@  ("G\rAÐ­Â AÐ­Â ( A~ Avwq6  (!  G@ (" 6  6 (" Aj ("E\r Aj!@ ! "Aj! ("\r  Aj! ("\r  A 6  ("AqAG\rAØ­Â   6   A~q6   Ar6   6   6  6A ! E\r @ ("At"(°B F@ A°Â j 6  \rAÔ­Â AÔ­Â ( A~ wq6 @  (F@  6  6 E\r  6 ("@  6  6 ("E\r   6  6  O\r  ("AqE\r @@@@ AqE@Aè­Â (  F@Aè­Â  6 AÜ­Â AÜ­Â (   j" 6    Ar6 Aä­Â ( G\rAØ­Â A 6 Aä­Â A 6 Aä­Â ( " F@Aä­Â  6 AØ­Â AØ­Â (   j" 6    Ar6   j  6  Axq  j!  (! AÿM@ (" F@AÐ­Â AÐ­Â ( A~ Avwq6   6  6 (!  G@ (" 6  6 (" Aj ("E\r Aj!@ ! "Aj! ("\r  Aj! ("\r  A 6   A~q6   Ar6   j  6 A ! E\r @ ("At"(°B F@ A°Â j 6  \rAÔ­Â AÔ­Â ( A~ wq6 @  (F@  6  6 E\r  6 ("@  6  6 ("E\r   6  6   Ar6   j  6   G\r AØ­Â   6   AÿM@  AøqAø­Â j!AÐ­Â ( "A  Avt" qE@AÐ­Â    r6   (!   6   6  6   6A!  AÿÿÿM@  A&  Avg"kvAq AtrA>s!  6 B 7 AtA°Â j!@AÔ­Â ( "A t"qE@AÔ­Â   r6   6 A!A  A AvkA  AGt! ( !@ "(Axq  F\r Av! At!  Aqj"("\r   6A! !A!  !  (" 6  6A! A!A !  j 6   6   j 6 Að­Â Að­Â ( Ak"A 6 V~@  ­B|BøÿÿÿAü?( " ­|"BÿÿÿÿX@ §"? AtM\r \rAè«Â A06 AAü? 6   AA    AM!@@ ì"\r AÀ±Â ( " E\r     " E@ð    Û # Ak"$  A÷ÿÿÿI@@ A\nM@   :  AxqAj"ï! Aj" Axr6  6  6    (6   )7   ( !  Aj$   ð      Þó®   (AÿÿÿÿqAkA\n  , "A H""  (  "kK@     j k  A   ô   @  (    A H! @  j  ü\n    j!@  , A H@   6   Aÿ q:   jA :    Ü# A k"$   !	  j"A÷ÿÿÿO@ð Aöÿÿÿ A\n 	(AÿÿÿÿqAk 	, A N"	At"  I 	AóÿÿÿKAxqAj"\nï!  (     , A H!	@ E\r  E\r   	 ü\n  @ E\r  E\r   j  ü\n     j"k!@  F\r  E\r   j j  	j j ü\n     j j"jA :    6  6  \nAxr"6  6  )7 Aj!  , A H@  (  ( í   (6   ) 7  A j$ ï "Þ!  (  , " A H"!   (AÿÿÿÿqAkA\n " kK@     j k A A   ô   @  (    A H! @ ! @  j  ü\n    A    jIA   Oj! @   ü\n    j!@  , A H@   6   Aÿ q:   jA :        ñ!  Aj"@    ü\n  @ Þ"  (AÿÿÿÿqAkA\n  , "A H""M@  (    ! @   ü\n  @  , A H@   6   Aÿ q:   jA :       k  (  "A    ô# A k"$ # Ak"$  Aj!@ Aj" A j"F\r  A N\r  A-:  A  k! Aj!    ú Aj" (6   (6 Aj$    Aj (ù A j$ .    kñ!  k" @    ü\n     jA :  ¼    k"A	L@A= A  ArgkAÑ	lAv"  At(ð7IkAjH\r A¿=M@ AÎ M@ Aã M@ A	M@  A0r:   Aj  At/ 8;   Aj AçM@  AÿÿqAä n"A0r:     Aä lkAÿÿqAt/ 8;  Aj  û AM@  AÎ n"A0j:   Aj  AÎ lkû  ü AÿÁ×/M@ Aÿ¬âM@  AÀ=n"A0j:   Aj  AÀ=lkü  ý AÿëÜM@  AÂ×/n"A0j:   Aj  AÂ×/lký  AÂ×/n"At/ 8;   Aj  AÂ×/lký!A 6   6 2   Aä n"At/ 8;      Aä lkAt/ 8;   Aj+   AÎ n"At/ 8;    Aj  AÎ lkû+   AÀ=n"At/ 8;    Aj  AÀ=lkü   AÐ jìAÐ jt E@  ( (F   F@A ("-  !@  ("-  " E\r    G\r @ - ! - " E\r Aj! Aj!   F\r    F×# AÐ k"$ @A  ( (F\r # A@j"$   ( "Ak( "j!@ Ak( "(A:( F@A   !  "L@ B 7 A 6 A:6  6  6 B 7 B 7$ B 7, A 6< B74  Aj  AA  ( (\n  (\r B 7 A 6 Aè96  6 A:6 B 7 B 7$ B 7, B 7 3 A 6< A: ;  Aj AA  ( (	 A !@@ ((  (A  ($AFA  ( AFA  (,AF! (AG@ (,\r ( AG\r ($AG\r (! A@k$ A  "E\r  ( "E\r AjA A8ü  A: K A6    6  6 A6D  Aj A ( (  (,"AF@  ($6  AF! AÐ j$   A6 Aæ6 A6 Û v  ($"E@   6   6  A6$    (86@@  (  (8G\r   ( G\r   (AG\r   6  A: 6  A6   Aj6$   ( ((F@   5   ( ((F@     ("      ( (    A: 5@   (G\r   A: 4@  ("E@  A6$   6   6 AG\r  (0AF\r  F@  ("AF@   6 !  (0AG\r AF\r    ($Aj6$  A: 6 @   ( ÿ@  (G\r (AF\r  6   (  ÿ@@ ( G@  (G\r AG\r A6   6 @ (,AF\r  A ;4  ("    A   ( (\n  - 5AF@ A6, - 4E\r A6,  6  ((Aj6( ($AG\r (AG\r A: 6  ("       ( (	 ¦ @   ( ÿ@  (G\r (AF\r  6   (  ÿE\r @ ( G@  (G\r AG\r A6   6  6   ((Aj6(@ ($AG\r  (AG\r  A: 6 A6,9    ( ÿ@      ("        ( (\n     ( ÿ@     A\r7  AÄ<6   ("Ak" ( Ak"6  A H@ Akí  \r     í   (   $  #   kApq" $    # " AÄ±Â ( E@AÈ±Â  6 AÄ±Â   6 Â5 AÓ(	  C   D   E   F   G   H       h	  I   J   K   L   M   N   O   æªæ¡å¤ªç­ æªè¼å¥ ï¼trainer é¡  é¢ï¼ ï¼ç´å ï¼æ©«å ï¼ç´æ ¼å¼ data block è¶åºæªæ¡ç¯å æµåå°åå£« headerï¼åä¿åå£«ç£ç¢ï¼ï¼ å·²è¼å¥ %zu é¢ã%zu åæªæ¡ï¼mode %d%s%sï¼ åä¿èªå¾åç£ç¢æ ¼å¼ï¼æµåå° disk info blockï¼ å¢å mapperï¼ æªæç£ç¢æªæ¡ ï¼æªæ¯æ´ç´æ¥è¼å¥ï¼è«ç¨è½æå¥½åç£ç¢æªæ¡ ç£ç¢å¥é¢åæªæ¡ åä¿ iNES æªæ¡ -+   0X0x -0X+0X 0X-0x+0x 0x %s:%d: %s Doctor vector /emsdk/emscripten/system/lib/libcxxabi/src/private_typeinfo.cpp nan æµåå° file amount block file header ä¹å¾æµåå° data block bad_array_new_length latch reg inf Stray write: %04X %02X VRAM_NT NAN CPU_RAM WRAM CHRRAM PRGRAM OAM INF PALETTE GD_TRACE FRAMEBUFFER_RGBA catching a class without an object? . (null) Invalid PPU region selected! Invalid APU region selected! ç¬¬  å·²è¼å¥ .nesï¼mapper  TRACE %s %04X=%02X pc=%04X mode=%d prgMC=%d,%d,%d,%d chrTGD=%d,%d,%d,%d,%d,%d,%d,%d chrMode=%d prgTGD=%d mirror=%d\n gdconv memory dump\nframe=%u pc=%04X A=%02X X=%02X Y=%02X SP=%02X P=%02X cycles=%llu\nPPU ctrl=%02X mask=%02X status=%02X VRAMAddr=%04X\nDoctor mode=%d mirror=%d chrMode=%d prgTGD=%d latch=%02X chrGD=%d\nprgMC=%d,%d,%d,%d chrTGD=%d,%d,%d,%d,%d,%d,%d,%d\n \n== %s %zu bytes ==\n  x  4	  H	  N11Controllers3PadE P  P	  N11Controllers7StdPortE x  t	  	  N11Controllers7NullExpE P  	  N11Controllers7ExpPortE     |||  ü  ¼D(¼ ¨  ¨  P0  x  h  X  @X Aà\'¼¼¼ xø XøhDüØ Ìä Xø8 ä\\¬|  ¸  ¨  ¨D  AÖøøø<¼ühüxøøxøøXøxXü Dø¸ ¸øXØTXø èØxxx      üüü¤äü¸¸øØ¸øø¸øø¤ÀðÐ°üà¨øØxØøx¸ø¸¸øØ üüøØø      R   S   T   U   V   W   X   Y       Ì\n  \\   ]   ^   _   `   a   b   c   d   e   f   g   h   P  Ô\n  N3CPU10CPU_RP2A03E AñÐ@À  `àPÐ0°pðHÈ(¨hèXØ8¸xøDÄ$¤däTÔ4´tôLÌ,¬lì\\Ü<¼|üBÂ"¢bâRÒ2²rò\nJÊ*ªjêZÚ:ºzúFÆ&¦fæVÖ6¶vöNÎ.®nî^Þ>¾~þAÁ!¡aáQÑ1±qñ	IÉ)©iéYÙ9¹yùEÅ%¥eåUÕ5µuõ\rMÍ-­mí]Ý=½}ýCÃ#£cãSÓ3³sóKË+«kë[Û;»{ûGÇ\'§gçW×7·w÷OÏ/¯oï_ß?¿ÿ                                                                    P\r  k   l   m   n   o   p   q   r   s   t   u   v   w   x   y   z   {    	*& AÐí|       |       }       |       ~       |       |                                                                    P  X\r  N3PPU10PPU_RP2C02E   @         &ÿ&s5ð&&ÿ& &ð&s5ÿ&&ð&s5 &@ð&s5ÿ&&ð&&      ð      AÇÚ            ÿÿÿÿÿÿÿþþþþþþüüüüúú\nþ(P <\n0`ÀH     @        \r\n	  	\n\r    `            $                  |                           A°             @   `          Ê   þ   |  ü  ú  ø  ò  ä  ¬  |  T  @    þ   â   Ö   ¾             j   T   H   6      @:  bW  t    AÐ            <   X   v      ¼   ì   b  Ø  Ä  °  b  Â    b  <  *    ì   Ò   Æ   °         v   b   N   B   2   x   ò@  ja  ä  X¢ Aöð?¤ü¤Ú§£õ?_EF$aõ?\'Û2 õ?vQôÀÇàô?Â£#Ö¢ô?léÑTOfô?ìi¿&+ô?Ð`SçQñó?kCÅ¸ó?Û1uWvó?	¦YKó?ÞÊeó?Ô,Ðîâò?¥ØÑ8Ô¯ò?ÖMò#~ò?!v¦ÐyMò?,»`pÍò? nïñ? yrMÁñ?{?mñ?Wèelhñ?wøk²F=ñ?ÛÚÂóñ?P©eoéð?vN³Àð?i4¹ð?r¾Ø{qð?ç8·	÷Jð?Ä\n·|$%ð?      ð?        x  ü    N3APU7CSquareE  P    N3APU7ChannelE  x  0    N3APU5CDPCME    x  L    N3APU9CTriangleE    x  l    N3APU6CNoiseE   P    N3APU10APU_RP2A03E  þ+eGg@      8C  úþB.v¿:;¼÷½½ýÿÿÿÿß?<TUUUUÅ?+ÏUU¥?Ð¤g?      ÈBï9úþB.æ?$Äÿ½¿Î?µô×k¬?ÌPFÒ«²?:Nà×U? A$»ð?n¿O;<53û©=öï?]ÜØ`q¼aw>ìï?Ñfz^¼nèãï?ög5RÒ<tÓ°Ùï?úù#Î¼ÞöÝ)kÐï?aÈæaN÷`<ÈuEÇï?Ó3[ä£<óÆÊ>¾ï?m{]¦<ùlXµï?üïýµ<÷Gr+¬ï?Ñ/p=¾><¢ÑÓ2ì£ï?n4j¼Óþ¯fï?½/*RV¼Q[Ðï?UêNïP¼Ì1lÀ½ï?ôÕ¹#É¼à-©®ï?¯U\\éãÓ<Q¥Èzï?H¥ê¼{Q}<¸rï?=2ÞUð¼ê8ùjï?¿S?<uËoë[cï?&ëvÙ¼Ô\\à[ï?`/:>÷ì<ª¹h1Tï?8Ëç¼Ùü"PMï?Ã¦DAo<Öb;Fï?}ä°z<Ü}I?ï?¨¨ãý<8bunz8ï?}Htò^<?¦²OÎ1ï?òç+G<Ý|âeE+ï?^q?{¸¼cõáß$ï?1«	má÷<áÞõï?ú¿o!=¼ÙÚÐï?´\nr7<ä¦ï?ËÎn<V/>©¯ï?¶«°MuM<·1\nþï?Lt¬âB<1ØLüpï?JøÓ]9Ý<ÿd²üî?[;£¼ñ_Åöî?hPKÌíJ¼Ë©:7§ñî?-Qø¼fØm®ìî?Ò6>èÑq¼÷å4Ûçî?Î³¼å¨Ã-ãî?mL*§H<"4L¦Þî?i(z`¼¬EÚî?[H§X¼*.÷!\nÖî?Ig,|¼¨PÙõÑî?¬Â`ícC<-a`Îî?ïd;	f<W íAÊî?y¡ÚáÌn<Ð<Áµ¢Æî?0?ÿ<ÞÓ×ð*Ãî?°¯z»Îv<\'*6ÕÚ¿î?wàTë½<\rÝý²¼î?£q 4¼§,v²¹î?I£ÜÌÞ¼BfÏ¢Ú¶î?_8½ÆÞx¼OV+´î?ö\\{ìF¼]Ê¤±î?×ý5<Ú\'µ6G¯î?/·{<ýÇÔ­î?	Tâác<)THÝ«î?êÆPÇ4<·FY&©î?5Àd+æ2<H!­o§î?vaJä¼	Üv¹á¥î?¨Mï;Å3¼U:°~¤î?®é+xS¼ ÃÌ4F£î?XXVxÝÎ¼%"U8¢î?d~ªW<s©LÔU¡î?("^¿ï³¼Í;f î?¹4­j¼¿Úu î?î©m¸ïgc¼/e<²î?QàT=Ü¼Qù}î?Ï>Z~dx¼t_ìèuî?°}ÀJî¼t¥Hî?æU2¼ÉgBVëî?ÓÔ	^Ë<?]ÞOi î?¥M¹Ü2{¼ës¡î?kÀgTýì<2Á0í¡î?UlÖ«áëe<bNÏ6ó¢î?BÏ³/Å¡¼>T\'¤î?47;ñ¶i¼ÎL¥î?ÿ:^¼­Ç#F§î?nWrØPÔ¼íDÙ¨î? [g­<fÙÇªî?´êðÁ/·<Û *Bå¬î?ÿçÅ`¶e¼Dµ2¯î?D_óYö{<6w®±î?=§	¼Æÿ[´î?)l¸©]¼åÅÍ°7·î?Y¹|ù#l¼RÈËDºî?ªùô"CC¼PNÞ½î?Kf×lÊ¼ºÊpñÀî?\'Î+ü¯q<ð£Äî?»s\ná5Òm<##ãcÈî?c"b"Å¼eå]{fÌî?Õ1âã<3-JìÐî?»¼ÓÑ»¼]%>²Õî?Ò1î1Ì<X³0Ùî?³Zsni<¿ýyUkÞî?´Íß¼zóÓ¿kãî?3Ëw<­ÓZèî?úÙÑJ{¼f¶)îî?º®ÜVÙÃU¼ûO¸¢óî?@ö¦=¤¼:Yårùî?4­8ôÖh¼G^ûòvÿî?5Xkâî¼J¡0°ï?ÍÝ_\n×ÿt<ÒÁKï?¬úû½¼	×[Âï?³¯0®ns<RÝï?ý\\2ã<zÐÿ_« ï?¬Y	Ñà<KÑW.ñ\'ï?gN8¯Íc<µçm/ï?hl,kg<iïÜ 7ï?ÒµÌ¼úÃ]U?ï?oúÿ?]­¼|J-Gï?I©u8®\r¼ò\rOï?§=¦£t<¤ûÜXï?"@ ¼Éã`ï?¬ÁÕPZ<2Ûæiï?Kk¬Y:<`´ó!sï?>´!Õ¼_{3|ï?É\rG;¹*¼)¡õFï?Ó:`¶t<ö?ç.ï?qrQìÅ<LÇûQï?ðÓ÷¼Ú¤¢¯¤ï?}t#â®¼ñg-H¯ï? ªA¼Ã<\'Zaîºï?2ë©Ã+<ºk7+Åï?îÑ1©d<@En[vÐï?íã;äº7¼¾­ýÛï?ÍM;w<ØÁçï?Ì`AÁS<ñq+Âóï?h                  	             \n\n\n  	  	       Aá4!         \r \r   	   	    A5 A§5        	        AÕ5 Aá5       	        A6 A6        	             AÒ6         	 A7 A7        	        A½7 AÉ7ë        	         0123456789ABCDEF    \n   d   è  \'    @B   áõ Ê;        00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899x  ô     N10__cxxabiv116__shim_type_infoE    x  $  è  N10__cxxabiv117__class_type_infoE                   ¡   ¢   £   ¤   ¥            ¦       ¡   ¢   §   ¨   ©   x  ¤    N10__cxxabiv120__si_class_type_infoE          8   ª   «   P  è  St9exception    x    à  St9bad_alloc    x     ø  St20bad_array_new_length        P  7   ¬   ­   x  \\  à  St11logic_error       7   ®   ­   x    P  St12length_error    P  ¨  St9type_info A¸=y                                       (  ¼  Ä  Ì  Ô  Ü  ä  ì     ÿÿÿÿÿÿÿÿ\r       ÿ   AÀ>P   Q AÔ>\r   ÿÿÿÿ      Aô> A?      Ð A¤? A´?ÿÿÿÿÿÿÿÿ Aø? Ð')}function getBinarySync(file){return file}async function getWasmBinary(binaryFile){return getBinarySync(binaryFile)}async function instantiateArrayBuffer(binaryFile,imports){try{var binary=await getWasmBinary(binaryFile);var instance=await WebAssembly.instantiate(binary,imports);return instance}catch(reason){err(`failed to asynchronously prepare wasm: ${reason}`);abort(reason)}}async function instantiateAsync(binary,binaryFile,imports){return instantiateArrayBuffer(binaryFile,imports)}function getWasmImports(){var imports={env:wasmImports,wasi_snapshot_preview1:wasmImports};return imports}var HEAP8;var callRuntimeCallbacks=callbacks=>{while(callbacks.length>0)callbacks.shift()(Module)};var onPostRuns=[];var onPreRuns=[];var HEAPU32;class ExceptionInfo{constructor(excPtr){this.excPtr=excPtr;this.ptr=excPtr-24}set_type(type){HEAPU32[this.ptr+4>>2]=type}get_type(){return HEAPU32[this.ptr+4>>2]}set_destructor(destructor){HEAPU32[this.ptr+8>>2]=destructor}get_destructor(){return HEAPU32[this.ptr+8>>2]}set_caught(caught){caught=caught?1:0;HEAP8[this.ptr+12]=caught}get_caught(){return HEAP8[this.ptr+12]!=0}set_rethrown(rethrown){rethrown=rethrown?1:0;HEAP8[this.ptr+13]=rethrown}get_rethrown(){return HEAP8[this.ptr+13]!=0}init(type,destructor){this.set_adjusted_ptr(0);this.set_type(type);this.set_destructor(destructor)}set_adjusted_ptr(adjustedPtr){HEAPU32[this.ptr+16>>2]=adjustedPtr}get_adjusted_ptr(){return HEAPU32[this.ptr+16>>2]}}var uncaughtExceptionCount=0;var __Unwind_RaiseException=()=>{abort()};var HEAPU8;var alignMemory=(size,alignment)=>Math.ceil(size/alignment)*alignment;var getHeapMax=()=>2147483648;var growMemory=size=>{var oldHeapSize=wasmMemory.buffer.byteLength;var pages=(size-oldHeapSize+65535)/65536|0;try{wasmMemory.grow(pages);updateMemoryViews();return 1}catch(e){}};var ENV={};var getExecutableName=()=>thisProgram;var getEnvStrings=()=>{if(!getEnvStrings.strings){var lang=(globalThis.navigator?.language??"C").replace("-","_")+".UTF-8";var env={USER:"web_user",LOGNAME:"web_user",PATH:"/",PWD:"/",HOME:"/home/web_user",LANG:lang,_:getExecutableName()};for(var x in ENV)if(ENV[x]===void 0)delete env[x];else env[x]=ENV[x];var strings=[];for(var x in env)strings.push(`${x}=${env[x]}`);getEnvStrings.strings=strings}return getEnvStrings.strings};var stringToUTF8Array=(str,heap,outIdx,maxBytesToWrite)=>{if(!(maxBytesToWrite>0))return 0;var startIdx=outIdx;var endIdx=outIdx+maxBytesToWrite-1;for(var i=0;i<str.length;++i){var u=str.codePointAt(i);if(u<=127){if(outIdx>=endIdx)break;heap[outIdx++]=u}else if(u<=2047){if(outIdx+1>=endIdx)break;heap[outIdx++]=192|u>>6;heap[outIdx++]=128|u&63}else if(u<=65535){if(outIdx+2>=endIdx)break;heap[outIdx++]=224|u>>12;heap[outIdx++]=128|u>>6&63;heap[outIdx++]=128|u&63}else{if(outIdx+3>=endIdx)break;heap[outIdx++]=240|u>>18;heap[outIdx++]=128|u>>12&63;heap[outIdx++]=128|u>>6&63;heap[outIdx++]=128|u&63;i++}}heap[outIdx]=0;return outIdx-startIdx};var stringToUTF8=(str,outPtr,maxBytesToWrite)=>stringToUTF8Array(str,HEAPU8,outPtr,maxBytesToWrite);var lengthBytesUTF8=str=>{var len=0;for(var i=0;i<str.length;++i){var u=str.codePointAt(i);if(u<=127)len++;else if(u<=2047)len+=2;else if(u<=65535)len+=3;else{len+=4;i++}}return len};var bigintToI53Checked=num=>num<-9007199254740992||num>9007199254740992?NaN:Number(num);var UTF8Decoder=globalThis.TextDecoder&&new TextDecoder;var findStringEnd=(heapOrArray,idx,maxBytesToRead,ignoreNul)=>{var maxIdx=idx+maxBytesToRead;if(ignoreNul)return maxIdx;while(heapOrArray[idx]&&!(idx>=maxIdx))++idx;return idx};var UTF8ArrayToString=(heapOrArray,idx=0,maxBytesToRead,ignoreNul)=>{var endPtr=findStringEnd(heapOrArray,idx,maxBytesToRead,ignoreNul);if(endPtr-idx>16&&heapOrArray.buffer&&UTF8Decoder)return UTF8Decoder.decode(heapOrArray.subarray(idx,endPtr));var str="";while(idx<endPtr){var u0=heapOrArray[idx++];if(!(u0&128)){str+=String.fromCharCode(u0);continue}var u1=heapOrArray[idx++]&63;if((u0&224)==192){str+=String.fromCharCode((u0&31)<<6|u1);continue}var u2=heapOrArray[idx++]&63;if((u0&240)==224)u0=(u0&15)<<12|u1<<6|u2;else u0=(u0&7)<<18|u1<<12|u2<<6|heapOrArray[idx++]&63;if(u0<65536)str+=String.fromCharCode(u0);else{var ch=u0-65536;str+=String.fromCharCode(55296|ch>>10,56320|ch&1023)}}return str};var printCharBuffers=[null,[],[]];var printChar=(stream,curr)=>{var buffer=printCharBuffers[stream];if(!curr||curr===10){(stream===1?out:err)(UTF8ArrayToString(buffer));buffer.length=0}else buffer.push(curr)};var UTF8ToString_cache={};if(Module["noExitRuntime"])Module["noExitRuntime"];if(Module["print"])out=Module["print"];if(Module["printErr"])err=Module["printErr"];if(Module["arguments"])Module["arguments"];if(Module["thisProgram"])thisProgram=Module["thisProgram"];var preInit=Module["preInit"];if(preInit){if(typeof preInit==="function")Module["preInit"]=preInit=[preInit];while(preInit.length>0)preInit.shift()()}Module["UTF8ToString"]=(ptr,maxBytesToRead,ignoreNul)=>{var useCache=maxBytesToRead==null&&ptr>=1024&&ptr<7861;if(useCache){var rtn=UTF8ToString_cache[ptr];if(rtn!=null)return rtn}rtn=ptr?UTF8ArrayToString(HEAPU8,ptr,maxBytesToRead,ignoreNul):"";if(useCache)UTF8ToString_cache[ptr]=rtn;return rtn};var wasmMemory;function assignWasmExports(wasmExports){Module["_gd_init"]=wasmExports["gd_init"];Module["_gd_clear_sides"]=wasmExports["gd_clear_sides"];Module["_gd_add_side"]=wasmExports["gd_add_side"];Module["_gd_load_sides"]=wasmExports["gd_load_sides"];Module["_gd_load_nes"]=wasmExports["gd_load_nes"];Module["_gd_reset"]=wasmExports["gd_reset"];Module["_gd_hard_reset"]=wasmExports["gd_hard_reset"];Module["_gd_loaded"]=wasmExports["gd_loaded"];Module["_gd_status"]=wasmExports["gd_status"];Module["_gd_error"]=wasmExports["gd_error"];Module["_gd_set_buttons"]=wasmExports["gd_set_buttons"];Module["_gd_run_frame"]=wasmExports["gd_run_frame"];Module["_gd_framebuffer"]=wasmExports["gd_framebuffer"];Module["_gd_audio_data"]=wasmExports["gd_audio_data"];Module["_gd_audio_length"]=wasmExports["gd_audio_length"];Module["_gd_audio_clear"]=wasmExports["gd_audio_clear"];Module["_gd_pc"]=wasmExports["gd_pc"];Module["_gd_frame_count"]=wasmExports["gd_frame_count"];Module["_gd_mode"]=wasmExports["gd_mode"];Module["_gd_dump_build"]=wasmExports["gd_dump_build"];Module["_gd_dump_data"]=wasmExports["gd_dump_data"];Module["_malloc"]=wasmExports["malloc"];Module["_free"]=wasmExports["free"];wasmExports["setThrew"];wasmExports["_emscripten_stack_restore"];wasmExports["_emscripten_stack_alloc"];wasmExports["emscripten_stack_get_current"];wasmMemory=wasmExports["memory"];wasmExports["__indirect_function_table"]}var wasmImports={__cxa_throw:(ptr,type,destructor)=>{var info=new ExceptionInfo(ptr);info.init(type,destructor);uncaughtExceptionCount++;__Unwind_RaiseException()},_abort_js:()=>abort(""),emscripten_resize_heap:requestedSize=>{var oldSize=HEAPU8.length;requestedSize>>>=0;var maxHeapSize=getHeapMax();if(requestedSize>maxHeapSize)return false;for(var cutDown=1;cutDown<=4;cutDown*=2){var overGrownHeapSize=oldSize*(1+.2/cutDown);overGrownHeapSize=Math.min(overGrownHeapSize,requestedSize+100663296);var newSize=Math.min(maxHeapSize,alignMemory(Math.max(requestedSize,overGrownHeapSize),65536));var replacement=growMemory(newSize);if(replacement)return true}return false},environ_get:(__environ,environ_buf)=>{var bufSize=0;var envp=0;for(var string of getEnvStrings()){var ptr=environ_buf+bufSize;HEAPU32[__environ+envp>>2]=ptr;bufSize+=stringToUTF8(string,ptr,1/0)+1;envp+=4}return 0},environ_sizes_get:(penviron_count,penviron_buf_size)=>{var strings=getEnvStrings();HEAPU32[penviron_count>>2]=strings.length;var bufSize=0;for(var string of strings)bufSize+=lengthBytesUTF8(string)+1;HEAPU32[penviron_buf_size>>2]=bufSize;return 0},fd_close:()=>52,fd_seek:function(fd,offset){offset=bigintToI53Checked(offset);return 70},fd_write:(fd,iov,iovcnt,pnum)=>{var num=0;for(var i=0;i<iovcnt;i++){var ptr=HEAPU32[iov>>2];var len=HEAPU32[iov+4>>2];iov+=8;for(var j=0;j<len;j++)printChar(fd,HEAPU8[ptr+j]);num+=len}HEAPU32[pnum>>2]=num;return 0}};var wasmExports;wasmExports=await async function(){function receiveInstance(instance){wasmExports=instance.exports;assignWasmExports(wasmExports);updateMemoryViews();return wasmExports}var info=getWasmImports();var instantiateWasm=Module["instantiateWasm"];if(instantiateWasm)return new Promise(resolve=>{instantiateWasm(info,(inst,mod)=>{0;resolve(receiveInstance(inst))})});wasmBinaryFile??=findWasmBinary();var result=await instantiateAsync(0,wasmBinaryFile,info);result.module;return receiveInstance(result.instance)}();await async function(){preRun();var setStatus=Module["setStatus"];if(setStatus){setStatus("Running...");await new Promise(resolve=>setTimeout(resolve,1));setTimeout(setStatus,1,"")}if(ABORT)return;initRuntime();Module["onRuntimeInitialized"]?.();postRun()}();
+;return Module}})();if(typeof exports==="object"&&typeof module==="object"){module.exports=createGD;module.exports.default=createGD}else if(typeof define==="function"&&define["amd"])define([],()=>createGD);
+
+</script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id);};
+function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
+function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
+/* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */
+function convertOneSide(bytes){
+  var rom;
+  try{rom=GD.parseRom(bytes);}catch(e){return {ok:false,reason:(e&&e.code==="truncated")?"檔案唔完整，轉唔到。":"呢個唔係 .nes 檔案，轉唔到。"};}
+  if([0,3,87].indexOf(rom.mapper)<0){
+    return {ok:false,reason:"呢隻唔係一面碟，或者呢個公測版未支援，轉唔到。",mapper:rom.mapper};
+  }
+  var cands;
+  try{cands=GD.planCandidates(rom);}catch(e){return {ok:false,reason:"轉換出錯，轉唔到。",detail:String(e&&e.message||e)};}
+  var cand=cands&&cands[0];
+  if(!cand||(cand.confidence!=="known"&&cand.confidence!=="protect")){
+    return {ok:false,reason:"呢隻唔係一面碟，或者呢個公測版未支援，轉唔到。",mapper:rom.mapper};
+  }
+  var out;
+  try{out=GD.convert(rom,cand,{});}catch(e){return {ok:false,reason:"轉換出錯，轉唔到。",detail:String(e&&e.code||e&&e.message||e)};}
+  if(!out.sides||out.sides.length!==1){
+    return {ok:false,reason:"呢隻要多過一面碟，呢個公測版轉唔到。",mapper:rom.mapper,sides:out.sides?out.sides.length:0};
+  }
+  return {ok:true,mapper:rom.mapper,side:out.sides[0],mode:out.mode};
+}
+function checkFileCount(n){
+  if(n===1)return {ok:true};
+  return {ok:false,reason:n===0?"未揀檔案。":"一次只可以放一個檔案，請重新拖過。"};
+}
+if(typeof window!=="undefined")window.OneSide={convertOneSide:convertOneSide,checkFileCount:checkFileCount};
+
+var core=null,corePromise=null,running=false,lastUrl=null;
+var ctx=$("screen").getContext("2d");
+var image=ctx.createImageData(256,240);
+function ensureCore(){
+  if(core)return Promise.resolve(core);
+  if(corePromise)return corePromise;
+  corePromise=Promise.resolve().then(function(){
+    if(typeof createGD!=="function")throw new Error("preview core missing");
+    return createGD();
+  }).then(function(m){
+    core=m;core._gd_init();log("preview core ready");
+    requestAnimationFrame(loop);return m;
+  }).catch(function(e){
+    corePromise=null;log("preview failed: "+String(e&&e.message||e));throw e;
+  });
+  return corePromise;
+}
+function showPreview(sideBytes){
+  return ensureCore().then(function(m){
+    m._gd_clear_sides();
+    var p=m._malloc(sideBytes.length);
+    try{m.HEAPU8.set(sideBytes,p);m._gd_add_side(p,sideBytes.length);}
+    finally{m._free(p);}
+    var ok=m._gd_load_sides();
+    if(!ok)throw new Error(m.UTF8ToString(m._gd_error())||"preview load failed");
+    running=true;log("preview loaded (muted, no input)");
+    return true;
+  });
+}
+var lastT=0,acc=0;
+function loop(now){
+  requestAnimationFrame(loop);
+  if(!core||!running){lastT=now;return;}
+  if(!lastT)lastT=now;
+  acc+=Math.min(now-lastT,100);lastT=now;
+  var n=0;
+  try{
+    while(acc>=1000/60&&n<4){
+      core._gd_set_buttons(0,0); /* preview: no user input, ever */
+      core._gd_run_frame();
+      acc-=1000/60;n++;
+    }
+    if(n===4)acc=0;
+    if(n){
+      var fb=core._gd_framebuffer();
+      image.data.set(core.HEAPU8.subarray(fb,fb+256*240*4));
+      ctx.putImageData(image,0,0);
+    }
+    /* Preview audio is never started: muted. */
+  }catch(e){
+    running=false;log("preview stopped: "+String(e&&e.message||e));
+    $("caption").textContent="預覽出錯，但碟檔已經出咗。";
+  }
+}
+function setStatus(html){$("status").innerHTML=html;}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function download(name,bytes){
+  if(lastUrl)URL.revokeObjectURL(lastUrl);
+  var blob=new Blob([bytes],{type:"application/octet-stream"});
+  lastUrl=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  a.href=lastUrl;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  return lastUrl;
+}
+function resetFeedback(){
+  $("worksBtn").setAttribute("aria-pressed","false");
+  $("failsBtn").setAttribute("aria-pressed","false");
+  $("thanks").textContent="";
+}
+function handleFiles(files){
+  var check=checkFileCount(files?files.length:0);
+  if(!check.ok){setStatus('<span class="err">'+esc(check.reason)+"</span>");log("rejected: "+check.reason);return;}
+  var file=files[0];
+  setStatus("轉緊 "+esc(file.name)+" …");
+  file.arrayBuffer().then(function(buf){
+    var result=convertOneSide(new Uint8Array(buf));
+    if(!result.ok){
+      running=false;$("previewWrap").hidden=true;
+      setStatus('<span class="err">'+esc(result.reason)+"</span>");
+      log("refused "+file.name+(result.detail?" ("+result.detail+")":""));
+      return;
+    }
+    var outName=baseNameOf(file.name)+"."+result.side.letter;
+    var url=download(outName,result.side.bytes);
+    resetFeedback();
+    $("previewWrap").hidden=false;
+    $("caption").textContent=outName+"（預覽冇聲，唔使撳掣）";
+    setStatus('<span class="ok">轉好咗：'+esc(outName)+'</span><br>如果冇自動下載，<a href="'+url+'" download="'+esc(outName)+'">撳呢度下載</a>。');
+    log("converted "+file.name+" -> "+outName+" ("+result.side.bytes.length+" bytes, 1 side)");
+    return showPreview(result.side.bytes).catch(function(){
+      $("caption").textContent="預覽載入唔到，但碟檔已經出咗。";
+    });
+  }).catch(function(e){
+    setStatus('<span class="err">讀唔到個檔案，請再試。</span>');
+    log("read failed: "+String(e&&e.message||e));
+  });
+}
+var drop=$("drop"),input=$("file");
+drop.addEventListener("click",function(){input.click();});
+drop.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();input.click();}});
+["dragenter","dragover"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("drag");});});
+["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("drag");});});
+drop.addEventListener("drop",function(e){handleFiles(e.dataTransfer&&e.dataTransfer.files);});
+document.addEventListener("dragover",function(e){e.preventDefault();});
+document.addEventListener("drop",function(e){e.preventDefault();});
+input.addEventListener("change",function(){handleFiles(input.files);input.value="";});
+/* Local-only feedback: no data is sent anywhere. */
+function feedback(which){
+  $("worksBtn").setAttribute("aria-pressed",which==="works"?"true":"false");
+  $("failsBtn").setAttribute("aria-pressed",which==="fails"?"true":"false");
+  $("thanks").textContent="多謝你嘅回覆。";
+  log("feedback (local only): "+which);
+}
+$("worksBtn").addEventListener("click",function(){feedback("works");});
+$("failsBtn").addEventListener("click",function(){feedback("fails");});
+$("agree").addEventListener("click",function(){$("disclaimer").hidden=true;drop.focus();});
+log("1side ready");
+})();
+</script>
+</body>
+</html>
