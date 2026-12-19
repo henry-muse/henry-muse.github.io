@@ -96,17 +96,17 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <main>
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
-<p class="version">版本 202612200024</p>
-<p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。檔案只會喺你部機處理，唔會上傳。</p>
+<p class="version">版本 202612200030</p>
+<p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。已經有 .A 碟檔嘅，可以直接拖入嚟試玩同反映意見。檔案只會喺你部機處理，唔會上傳。</p>
 <nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
 <button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
 <button type="button" id="listTab" role="tab" aria-selected="false">支援清單</button>
 </nav>
-<div id="drop" role="button" tabindex="0" aria-label="拖放一個 .nes 檔案，或者撳呢度揀檔案">
-<p class="big">拖一個 .nes 檔案到呢度</p>
+<div id="drop" role="button" tabindex="0" aria-label="拖放一個 .nes 或 .A 檔案，或者撳呢度揀檔案">
+<p class="big">拖一個 .nes 或 .A 檔案到呢度</p>
 <p class="small">或撳呢度揀檔案（一次只可以一個）</p>
 </div>
-<input id="file" type="file" accept=".nes" hidden>
+<input id="file" type="file" accept=".nes,.a,.A" hidden>
 <p id="status" aria-live="polite"></p>
 <section id="previewWrap" hidden>
 <p id="keyHint" hidden>⌨ 桌面鍵盤：方向鍵／WASD 移動 · Z／J ＝ B · X／K ＝ A · Shift ＝ Select · Enter ＝ Start</p>
@@ -141,7 +141,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p>出現咩問題？（可以多選）</p>
 <label><input type="checkbox" value="黑mon/灰畫面">黑mon／灰畫面</label>
 <label><input type="checkbox" value="爛圖/爛字">爛圖／爛字</label>
-<label><input type="checkbox" value="爛聲">爛聲</label>
+<label><input type="checkbox" value="爛聲">爛聲（網頁模擬器存在聲音問題 無需報告）</label>
 <label><input type="checkbox" value="hang機">hang機</label>
 </div>
 <div id="testEnv">
@@ -178,7 +178,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
 </section>
 <footer>
-© 2026 VintageGadgetHK。版本 202612200024。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+© 2026 VintageGadgetHK。版本 202612200030。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
 轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
 </footer>
 </main>
@@ -985,7 +985,7 @@ var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;retur
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
-var PAGE_VERSION="202612200024";
+var PAGE_VERSION="202612200030";
 function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
 function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
 /* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */
@@ -1012,10 +1012,12 @@ function checkFileCount(n){
   if(n===1)return {ok:true};
   return {ok:false,reason:n===0?"未揀檔案。":"一次只可以放一個檔案，請重新拖過。"};
 }
-if(typeof window!=="undefined")window.OneSide={convertOneSide:convertOneSide,checkFileCount:checkFileCount,version:PAGE_VERSION};
+function isSideFile(name){return /\.a$/i.test(String(name||""));}
+if(typeof window!=="undefined")window.OneSide={convertOneSide:convertOneSide,checkFileCount:checkFileCount,isSideFile:isSideFile,version:PAGE_VERSION};
 
 var core=null,corePromise=null,running=false,lastUrl=null,lastBase="",lastSideName="",bugUrl=null;
-var buttons=0,audioCtx=null,audioGain=null,nextAudioTime=0;
+var buttons=0,audioCtx=null,audioGain=null,audioHP=null,nextAudioTime=0;
+var audioPending=[],audioPendingLen=0,dcPrev=0,dcOut=0,audioUnderruns=0;
 var lastMeta=null,feedbackChoice="";
 var ctx=$("screen").getContext("2d");
 var image=ctx.createImageData(256,240);
@@ -1039,11 +1041,42 @@ function ensureAudio(){
     var AC=window.AudioContext||window.webkitAudioContext;
     if(!AC)return;
     audioCtx=new AC({sampleRate:48000});
+    audioHP=audioCtx.createBiquadFilter();audioHP.type="highpass";audioHP.frequency.value=40;
     audioGain=audioCtx.createGain();audioGain.gain.value=0.5;
-    audioGain.connect(audioCtx.destination);
-    nextAudioTime=audioCtx.currentTime+0.05;
+    audioHP.connect(audioGain);audioGain.connect(audioCtx.destination);
+    nextAudioTime=0;audioPending=[];audioPendingLen=0;dcPrev=0;dcOut=0;
     log("audio on");
   }catch(e){audioCtx=null;log("audio failed: "+String(e&&e.message||e));}
+}
+function flushAudio(force){
+  /* Schedule accumulated samples in ~43ms chunks back-to-back with a
+     ~90ms lead, so frame jitter does not starve the output (the old
+     per-frame tiny buffers with 20ms lead stuttered). */
+  var CHUNK=2048,LEAD=0.09;
+  while(audioPendingLen>=CHUNK||(force&&audioPendingLen>0)){
+    var n=force?audioPendingLen:CHUNK;
+    var data=new Float32Array(n),pos=0;
+    while(pos<n){
+      var head=audioPending[0],take=Math.min(head.length,n-pos);
+      data.set(head.subarray(0,take),pos);pos+=take;
+      if(take===head.length)audioPending.shift();
+      else audioPending[0]=head.subarray(take);
+    }
+    audioPendingLen-=n;
+    var buf=audioCtx.createBuffer(1,n,48000);
+    buf.copyToChannel(data,0);
+    var src=audioCtx.createBufferSource();
+    src.buffer=buf;src.connect(audioHP||audioGain);
+    var now=audioCtx.currentTime;
+    if(nextAudioTime<now+0.01){ /* underrun / first chunk: re-prime lead */
+      if(nextAudioTime>0)audioUnderruns++;
+      nextAudioTime=now+LEAD;
+    }
+    if(nextAudioTime>now+0.4)nextAudioTime=now+LEAD; /* catch-up burst: resync, keep samples */
+    src.start(nextAudioTime);
+    nextAudioTime+=n/48000;
+    if(force)break;
+  }
 }
 function pumpAudio(){
   if(!audioCtx||!core||!core._gd_audio_length)return;
@@ -1051,18 +1084,26 @@ function pumpAudio(){
     var len=core._gd_audio_length();
     if(!len)return;
     var ptr=core._gd_audio_data()>>2;
-    var samples=core.HEAPF32.slice(ptr,ptr+len);
+    var raw=core.HEAPF32.subarray(ptr,ptr+len);
+    /* APU output is unipolar: DC-block or every buffer edge clicks. */
+    var data=new Float32Array(len);
+    for(var i=0;i<len;i++){
+      var x=raw[i];dcOut=x-dcPrev+0.995*dcOut;dcPrev=x;
+      data[i]=Math.max(-1,Math.min(1,dcOut));
+    }
     core._gd_audio_clear();
-    var buf=audioCtx.createBuffer(1,len,48000);
-    buf.copyToChannel(samples,0);
-    var src=audioCtx.createBufferSource();
-    src.buffer=buf;src.connect(audioGain);
-    var now=audioCtx.currentTime;
-    if(nextAudioTime<now)nextAudioTime=now+0.02;
-    if(nextAudioTime>now+0.25)return;
-    src.start(nextAudioTime);
-    nextAudioTime+=len/48000;
+    audioPending.push(data);audioPendingLen+=len;
+    if(audioPendingLen>48000){ /* >1s queued (tab was hidden): drop oldest */
+      while(audioPendingLen>24000&&audioPending.length>1)
+        audioPendingLen-=audioPending.shift().length;
+      nextAudioTime=0;
+    }
+    flushAudio(false);
   }catch(e){log("audio pump failed: "+String(e&&e.message||e));}
+}
+function resetAudioQueue(){
+  audioPending=[];audioPendingLen=0;nextAudioTime=0;dcPrev=0;dcOut=0;
+  if(core&&core._gd_audio_clear)try{core._gd_audio_clear();}catch(e){}
 }
 function showPreview(sideBytes){
   ensureAudio();
@@ -1073,7 +1114,7 @@ function showPreview(sideBytes){
     finally{m._free(p);}
     var ok=m._gd_load_sides();
     if(!ok)throw new Error(m.UTF8ToString(m._gd_error())||"preview load failed");
-    running=true;buttons=0;log("preview loaded (playable, sound on)");
+    running=true;buttons=0;resetAudioQueue();log("preview loaded (playable, sound on)");
     return true;
   });
 }
@@ -1133,6 +1174,7 @@ function handleFiles(files){
   if(!check.ok){setStatus('<span class="err">'+esc(check.reason)+"</span>");log("rejected: "+check.reason);return;}
   var file=files[0];
   ensureAudio();
+  if(isSideFile(file.name)){handleSideFile(file);return;}
   setStatus("轉緊 "+esc(file.name)+" …");
   file.arrayBuffer().then(function(buf){
     var result=convertOneSide(new Uint8Array(buf));
@@ -1146,7 +1188,7 @@ function handleFiles(files){
     lastBase=baseNameOf(file.name);lastSideName=outName;
     lastMeta={fileName:file.name,romSize:buf.byteLength,mapper:result.mapper,
       mode:(result.mode===undefined?"":result.mode),sideName:outName,
-      sideSize:result.side.bytes.length,romSha256:"",sideSha256:"",
+      sideSize:result.side.bytes.length,romSha256:"",sideSha256:"",inputType:"nes_converted",
       convertedAt:new Date().toISOString()};
     (function(meta,romBytes,sideBytes){
       sha256Hex(romBytes).then(function(h){meta.romSha256=h;});
@@ -1164,6 +1206,35 @@ function handleFiles(files){
   }).catch(function(e){
     setStatus('<span class="err">讀唔到個檔案，請再試。</span>');
     log("read failed: "+String(e&&e.message||e));
+  });
+}
+function handleSideFile(file){
+  /* .A disk side dragged in directly: no conversion, no download.
+     Run it in the emulator and open the feedback panel straight away. */
+  setStatus("載入緊 "+esc(file.name)+" …");
+  file.arrayBuffer().then(function(buf){
+    var bytes=new Uint8Array(buf);
+    lastBase=baseNameOf(file.name);lastSideName=file.name;
+    lastMeta={fileName:file.name,romSize:"",mapper:"",mode:"",
+      sideName:file.name,sideSize:bytes.length,romSha256:"",sideSha256:"",
+      inputType:"a_disk_direct",convertedAt:new Date().toISOString()};
+    (function(meta,sideBytes){
+      sha256Hex(sideBytes).then(function(h){meta.sideSha256=h;meta.romSha256=h;});
+    })(lastMeta,bytes);
+    resetFeedback();
+    return showPreview(bytes).then(function(){
+      if(lastMeta&&core&&core._gd_mode)lastMeta.mode=core._gd_mode();
+      $("previewWrap").hidden=false;
+      $("caption").textContent=file.name+"（.A 碟檔直接載入，預覽可以玩，有聲）";
+      setStatus('<span class="ok">載入咗：'+esc(file.name)+'</span><br>試玩完，喺下面反映意見就得。');
+      $("feedbackPanel").hidden=false;
+      $("feedbackBtn").setAttribute("aria-expanded","true");
+      log("loaded .A directly "+file.name+" ("+bytes.length+" bytes), feedback open");
+    });
+  }).catch(function(e){
+    running=false;$("previewWrap").hidden=true;
+    setStatus('<span class="err">呢個 .A 檔案載入唔到，請確認係一面碟檔再試。</span>');
+    log(".A load failed "+file.name+": "+String(e&&e.message||e));
   });
 }
 var drop=$("drop"),input=$("file");
@@ -1284,11 +1355,11 @@ function buildFeedbackCsv(m){
     "game_file_name","rom_size_bytes","rom_sha256","converted_file_name",
     "side_size_bytes","side_sha256","mapper","doctor_mode","frame_count",
     "pc","preview_running","user_agent","language","screen",
-    "test_environment","remarks"];
+    "test_environment","remarks","input_type"];
   var row=[m.timestamp,m.timezone,m.pageVersion,m.result,(m.symptoms||[]).join(";"),
     m.fileName,m.romSize,m.romSha256,m.sideName,m.sideSize,m.sideSha256,
     m.mapper,m.mode,m.frameCount,m.pc,m.previewRunning,m.userAgent,m.language,m.screen,
-    (m.testEnvironments||[]).join(";"),m.remarks||""];
+    (m.testEnvironments||[]).join(";"),m.remarks||"",m.inputType||""];
   return cols.join(",")+"\r\n"+row.map(csvCell).join(",")+"\r\n";
 }
 function packFeedbackZip(m,dumpFiles,note){
@@ -1329,7 +1400,8 @@ function gatherFeedbackMeta(){
     userAgent:navigator.userAgent||"",language:navigator.language||"",
     screen:(window.screen?window.screen.width+"x"+window.screen.height:""),
     testEnvironments:testEnvironments,
-    remarks:$("remarks").value.trim()
+    remarks:$("remarks").value.trim(),
+    inputType:m.inputType||""
   };
 }
 function updateDownloadEnabled(){
