@@ -96,7 +96,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <main>
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
-<p class="version">版本 202612200030</p>
+<p class="version">版本 202612200033</p>
 <p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。已經有 .A 碟檔嘅，可以直接拖入嚟試玩同反映意見。檔案只會喺你部機處理，唔會上傳。</p>
 <nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
 <button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
@@ -141,7 +141,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p>出現咩問題？（可以多選）</p>
 <label><input type="checkbox" value="黑mon/灰畫面">黑mon／灰畫面</label>
 <label><input type="checkbox" value="爛圖/爛字">爛圖／爛字</label>
-<label><input type="checkbox" value="爛聲">爛聲（網頁模擬器存在聲音問題 無需報告）</label>
+<label><input type="checkbox" value="爛聲">爛聲</label>
 <label><input type="checkbox" value="hang機">hang機</label>
 </div>
 <div id="testEnv">
@@ -178,7 +178,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
 </section>
 <footer>
-© 2026 VintageGadgetHK。版本 202612200030。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+© 2026 VintageGadgetHK。版本 202612200033。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
 轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
 </footer>
 </main>
@@ -985,7 +985,7 @@ var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;retur
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
-var PAGE_VERSION="202612200030";
+var PAGE_VERSION="202612200033";
 function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
 function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
 /* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */
