@@ -35,6 +35,26 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 .sheet h2{margin:0 0 14px;text-align:center}
 .sheet .ban{font-size:20px;font-weight:800;color:#c00;text-align:center}
 .sheet button{width:100%;font:inherit;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:999px;background:#0071e3;color:#fff;cursor:pointer;margin-top:10px}
+
+.tabs{display:flex;gap:8px;justify-content:center;margin:0 auto 24px;max-width:560px}
+.tabs button{flex:1;font:inherit;font-size:17px;font-weight:700;padding:12px 8px;border-radius:999px;border:2px solid #999;background:#fff;cursor:pointer}
+.tabs button[aria-selected="true"]{background:#0071e3;border-color:#0071e3;color:#fff}
+#listWrap{text-align:left;max-width:640px;margin:0 auto}
+#listWrap[hidden]{display:none}
+#listWrap .note{color:#555;line-height:1.7;margin:0 0 14px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.chips button{font:inherit;font-size:15px;font-weight:700;padding:8px 16px;border-radius:999px;border:2px solid #999;background:#fff;cursor:pointer}
+.chips button.on{background:#0071e3;border-color:#0071e3;color:#fff}
+#listSearch{width:100%;font:inherit;font-size:16px;padding:11px 14px;border:1px solid #bbb;border-radius:12px;margin:0 0 12px}
+#listCount{color:#555;margin:0 0 8px}
+#gameList{width:100%;border-collapse:collapse;font-size:15px}
+#gameList th,#gameList td{padding:9px 8px;border-bottom:1px solid #e3e3e3;vertical-align:top;text-align:left}
+#gameList th{color:#555;font-size:13px}
+.badge{display:inline-block;font-weight:700;font-size:13px;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.badge.ok{background:#e2f2e8;color:#177245}
+.badge.bad{background:#fbe7e5;color:#b3261e}
+.sub2{color:#777;font-size:13px}
+.reason{color:#b3261e;font-size:13px}
 </style>
 </head>
 <body>
@@ -42,6 +62,10 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
 <p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽。檔案只會喺你部機處理，唔會上傳。</p>
+<nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
+<button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
+<button type="button" id="listTab" role="tab" aria-selected="false">支援清單</button>
+</nav>
 <div id="drop" role="button" tabindex="0" aria-label="拖放一個 .nes 檔案，或者撳呢度揀檔案">
 <p class="big">拖一個 .nes 檔案到呢度</p>
 <p class="small">或撳呢度揀檔案（一次只可以一個）</p>
@@ -58,6 +82,18 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p id="thanks" aria-live="polite"></p>
 </section>
 <div id="log" aria-label="狀態記錄"></div>
+<section id="listWrap" hidden aria-label="一面碟支援清單">
+<p class="note">按 gdconv v3.17 已知清單，淨係列<strong>一面碟</strong>嘅 game：共 293 隻，<strong>支援 279 隻</strong>、<strong>唔支援 14 隻</strong>。要多過一面碟嘅唔喺呢度，呢個公測版都轉唔到。<br>「已驗證」＝試過真係行到；「可行/測試」＝理論上轉到，未逐隻試。</p>
+<div class="chips" id="listChips">
+<button type="button" data-f="all" class="on">全部 293</button>
+<button type="button" data-f="ok">支援 279</button>
+<button type="button" data-f="bad">唔支援 14</button>
+</div>
+<input id="listSearch" type="search" placeholder="搜尋遊戲名…" autocomplete="off" aria-label="搜尋遊戲名">
+<p id="listCount" aria-live="polite"></p>
+<table id="gameList"><thead><tr><th>遊戲</th><th>狀態</th></tr></thead><tbody id="gameRows"></tbody></table>
+<p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
+</section>
 <footer>
 © 2026 VintageGadgetHK。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
 轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
@@ -999,6 +1035,54 @@ $("worksBtn").addEventListener("click",function(){feedback("works");});
 $("failsBtn").addEventListener("click",function(){feedback("fails");});
 $("agree").addEventListener("click",function(){$("disclaimer").hidden=true;drop.focus();});
 log("1side ready");
+})();
+</script>
+<script>
+(function(){
+"use strict";
+var GAMES=[["10-Yard Fight","JP",0,16,8,1,""],["10-Yard Fight","US",0,32,8,1,""],["1942","JP",0,32,8,1,""],["4人打ち麻雀","JP",0,16,8,1,""],["A.S.O. - Armored Scrum Object","JP",3,32,32,1,""],["Adventures of Dino Riki","US",3,32,32,1,""],["Alpha Mission","US",3,32,32,1,""],["Antarctic Adventure","JP",0,16,8,1,""],["Argus","JP",87,32,16,1,""],["Arkanoid","JP",3,32,16,1,""],["Arkanoid","US",3,32,16,1,""],["Arkista's Ring","US",3,32,32,1,""],["Astro Robo Sasa","JP",0,32,8,1,""],["Athletic World","US",3,32,32,1,""],["B-Wings","JP",185,32,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["Back to the Future","US",3,32,32,1,""],["Balloon Fight","JP",0,16,8,1,""],["Balloon Fight","US",0,16,8,1,""],["Baltron","JP",0,32,8,1,""],["Banana","JP",3,32,16,1,""],["Bandai Golf꞉ Challenge Pebble Beach","US",3,32,32,1,""],["Baseball","JP",0,16,8,1,""],["Baseball","US",0,16,8,1,""],["Battle City","JP",0,16,8,1,""],["Battleship","US",3,32,32,1,""],["Binary Land","JP",0,16,8,1,""],["Bird Week","JP",185,16,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["Block Set","JP",0,32,8,1,""],["Bokosuka Wars","JP",0,32,8,1,""],["Bomberman","JP",0,16,8,1,""],["Bomberman","US",0,16,8,1,""],["Buggy Popper","JP",3,32,32,1,""],["Bump 'n' Jump","US",3,32,32,1,""],["BurgerTime","JP",0,16,8,1,""],["BurgerTime","US",0,16,8,1,""],["Cadillac","JP",3,32,32,1,""],["Castle Excellent","JP",3,32,32,1,""],["Castlequest","US",3,32,32,1,""],["Chack 'n Pop","JP",0,16,8,1,""],["Challenger","JP",0,32,8,1,""],["Championship Bowling","JP",3,32,32,1,""],["Championship Bowling","US",3,32,32,1,""],["Championship Lode Runner","JP",0,16,8,1,""],["Choplifter!","JP",87,32,16,1,""],["Chubby Cherub","US",0,32,8,1,""],["Circus Charlie","JP",0,16,8,1,""],["City Connection","JP",87,16,16,2,"Mapper 87 只支援 PRG 32K/CHR 16-32K"],["City Connection","US",3,32,32,1,""],["Clu Clu Land","JP",0,16,8,1,""],["Cosmo Genesis","JP",3,32,32,1,""],["Cybernoid꞉ The Fighting Machine","US",3,32,32,1,""],["Dash Galaxy in the Alien Asylum","US",3,32,32,1,""],["Deblock","JP",3,32,32,1,""],["Defender II","US",0,16,8,1,""],["Destination Earthstar","US",3,32,32,1,""],["Devil World","JP",0,16,8,1,""],["Dig Dug","JP",0,16,8,1,""],["Dig Dug II","JP",0,32,8,1,""],["Dig Dug II꞉ Trouble in Paradise","US",0,32,8,1,""],["Donkey Kong","JP",0,16,8,1,""],["Donkey Kong 3","JP",0,16,8,1,""],["Donkey Kong Classics","US",3,32,16,1,""],["Donkey Kong Jr.","JP",0,16,8,1,""],["Donkey Kong Jr. Math","US",0,16,8,1,""],["Donkey Kong Jr. の算数遊び","JP",0,16,8,1,""],["Donkey Kong Jr.+Jr. Lesson","JP",0,16,8,1,""],["Door Door","JP",0,16,8,1,""],["Dough Boy","JP",0,32,8,1,""],["Dragon Quest","JP",3,32,32,1,""],["Duck Hunt","JP",0,16,8,1,""],["Dynamite Bowl","JP",3,32,32,1,""],["Egypt","JP",3,32,32,1,""],["Elevator Action","JP",0,32,8,1,""],["Elevator Action","US",0,32,8,1,""],["Excitebike","JP",0,16,8,1,""],["Exed Exes","JP",0,32,8,1,""],["Exerion","JP",0,16,8,1,""],["F-1 Race","JP",0,16,8,1,""],["Family BASIC (v1.0)","JP",0,32,8,1,""],["Family BASIC (v2.0)","JP",0,32,8,1,""],["Family BASIC (v2.1)","JP",0,32,8,1,""],["Family BASIC (v3.0)","JP",0,32,8,1,""],["Family Computer Othello","JP",185,32,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["Family Trainer꞉ Aerobics Studio","JP",3,32,32,1,""],["Family Trainer꞉ Athletic World","JP",3,32,32,1,""],["Family Trainer꞉ Running Stadium","JP",3,32,32,1,""],["Family Trainer꞉ 大運動会","JP",3,32,32,1,""],["Family Trainer꞉ 来! 来! キョンシーズ - Baby キョンシーのあみだ大冒険","JP",3,32,32,1,""],["Family Trainer꞉ 突撃! 風雲たけし城","JP",3,32,32,1,""],["Field Combat","JP",0,16,8,1,""],["Fisher-Price꞉ Firehouse Rescue","US",3,32,32,1,""],["Fisher-Price꞉ I Can Remember","US",3,32,32,1,""],["Fisher-Price꞉ Perfect Fit","US",3,32,32,1,""],["Flappy","JP",0,32,8,1,""],["Fleet Commander","JP",3,32,32,1,""],["Flipull꞉ An Exciting Cube Game","JP",3,32,32,1,""],["Formation Z","JP",0,16,8,1,""],["Friday the 13th","US",3,32,32,1,""],["Front Line","JP",0,16,8,1,""],["Galaga","JP",0,16,8,1,""],["Galaga꞉ Demons of Death","US",0,32,8,1,""],["Galaxian","JP",0,8,8,2,"Mapper 0 呢個 PRG 8K/CHR 8K 組合超出已知形狀"],["Garry Kitchen's Battle Tank","US",3,32,32,1,""],["Geimos","JP",0,32,8,1,""],["Ghostbusters","JP",3,32,32,1,""],["Ghostbusters","US",3,32,32,1,""],["Golf","JP",0,16,8,1,""],["Golf","US",0,16,8,1,""],["Gorby no Pipeline 大作戦","JP",3,32,32,1,""],["Gotcha! The Sport!","US",3,32,32,1,""],["Gradius","JP",3,32,32,1,""],["Gradius","US",3,32,32,1,""],["Gradius (ArchiMENdes Hen)","JP",3,32,32,1,""],["Gyro Set","JP",0,32,8,1,""],["Gyrodine","JP",0,32,8,1,""],["Gyruss","US",3,32,32,1,""],["Hello Kittyのおはなばたけ","JP",3,32,32,1,""],["Hogan's Alley","JP",0,16,8,1,""],["Hottermanの地底探検","JP",3,32,32,1,""],["Hudson's Adventure Island","US",3,32,32,1,""],["Hydlide","US",0,32,8,1,""],["Hydlide Special","JP",0,32,8,1,""],["Hyper Olympic","JP",0,16,8,1,""],["Hyper Olympic (限定版!!)","JP",87,32,16,1,""],["Hyper Sports","JP",0,16,8,1,""],["Ice Climber","JP",0,16,8,1,""],["Ice Climber","US",0,16,8,1,""],["Ice Hockey","US",0,32,8,1,""],["Jaws","US",3,32,32,1,""],["John Elway's Quarterback","US",3,32,32,1,""],["Joust","JP",0,16,8,1,"Mapper 3 呢個 PRG 16K/CHR 16K 組合超出支援形狀"],["Joust","US",3,16,16,2,"Mapper 3 呢個 PRG 16K/CHR 16K 組合超出支援形狀"],["Karate Champ","US",3,32,32,1,""],["Karateka","JP",0,16,8,1,""],["Kero Kero Keroppiの大冒険","JP",3,32,32,1,""],["King's Knight","JP",3,32,32,1,""],["King's Knight","US",3,32,32,1,""],["Kings of the Beach","US",3,32,32,1,""],["Kung Fu","US",0,32,8,1,""],["Kung-Fu Heroes","US",3,32,32,1,""],["Lode Runner","JP",0,16,8,1,""],["Lode Runner","US",0,16,8,1,""],["Lot Lot","JP",0,32,8,1,""],["Lunar Ball","JP",0,16,8,1,""],["Lunar Pool","US",0,16,8,1,""],["Mach Rider","JP",0,32,8,1,""],["MagMax","JP",0,32,8,1,""],["MagMax","US",0,32,8,1,""],["Major League Baseball","US",3,32,32,1,""],["Mappy","JP",0,16,8,1,""],["Mario Bros.","JP",0,16,8,1,""],["Mickey Mousecapade","US",3,32,32,1,""],["Mickey Mouse꞉ 不思議の国の大冒険","JP",3,32,32,1,""],["Mighty Bomb Jack","JP",185,32,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["Mighty Bomb Jack","US",3,32,32,1,""],["Millipede","JP",0,16,8,1,""],["Millipede","US",0,16,8,1,""],["Milon's Secret Castle","US",3,32,32,1,""],["Moaiくん","JP",3,32,32,1,""],["Monster Truck Rally","US",3,32,32,1,""],["Ms. Pac-Man","US",0,32,8,1,""],["Mystery Quest","US",3,32,32,1,""],["Ninja Kid","US",3,32,32,1,""],["Nuts &amp; Milk","JP",0,16,8,1,""],["Othello","US",0,32,8,1,""],["Pac-Land","JP",0,32,8,1,""],["Pac-Man","JP",0,16,8,1,""],["Pac-Man (Namco)","US",0,16,8,1,""],["Pac-Man (Tengen)","US",0,16,8,1,""],["Pachi Com","JP",0,32,8,1,""],["Paperboy","JP",3,32,32,1,""],["Paperboy","US",3,32,32,1,""],["Peepar Time","JP",3,32,16,1,""],["Penguinくん Wars","JP",0,32,8,1,""],["Pinball","JP",0,16,8,1,""],["Pipe Dream","US",3,32,32,1,""],["Playbox BASIC","JP",0,32,8,1,""],["Pooyan","JP",0,16,8,1,""],["Popeye","JP",0,16,8,1,""],["Popeyeの英語遊び","JP",0,16,8,1,""],["Portopia 連続殺人事件","JP",0,32,8,1,""],["Power Soccer","JP",3,32,32,1,""],["Puzznic","JP",3,32,32,1,""],["Puzznic","US",3,32,32,1,""],["Quarth","JP",3,32,32,1,""],["Q＊bert","US",3,32,32,1,""],["Raid on Bungeling Bay","JP",0,16,8,1,""],["Raid on Bungeling Bay","US",0,16,8,1,""],["Road Fighter","JP",0,16,8,1,""],["Route 16 Turbo","JP",0,32,8,1,""],["Sanrio Carnival","JP",3,32,32,1,""],["Sanrio Carnival 2","JP",3,32,32,1,""],["Sanrio Cup꞉ ポンポンVolley","JP",3,32,32,1,""],["Seicross","JP",185,32,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["Seicross","US",0,32,8,1,""],["Shooting Range","US",3,32,32,1,""],["Sky Destroyer","JP",0,16,8,1,""],["Slalom","US",0,32,8,1,""],["Soccer","JP",0,32,8,1,""],["Solomon's Key","US",3,32,32,1,""],["Solomonの鍵","JP",3,32,32,1,""],["Son Son","JP",0,32,8,1,""],["Space Hunter","JP",3,32,32,1,""],["Space Invaders","JP",0,16,8,1,""],["Spartan X","JP",0,32,8,1,""],["Spelunker","JP",0,32,8,1,""],["Spelunker","US",0,32,8,1,""],["Spy Hunter","US",3,32,32,1,""],["Spy vs. Spy","JP",185,32,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["Spy vs. Spy","US",0,32,8,1,""],["Sqoon","JP",0,32,8,1,""],["Sqoon","US",0,32,8,1,""],["Stadium Events","US",3,32,32,1,""],["Star Force","JP",0,16,8,1,""],["Star Force","US",3,32,32,1,""],["Star Gate","JP",0,16,8,1,""],["Star Luster","JP",0,32,8,1,""],["Star Soldier","JP",3,32,32,1,""],["Star Soldier","US",3,32,32,1,""],["Star Voyager","US",3,32,32,1,""],["Super Arabian","JP",0,16,8,1,""],["Super Dyna'mix Badminton","JP",3,32,16,1,""],["Super Mario Bros.","JP",0,32,8,0,""],["Super Mogura たたき!! ぽっくん Mogura","JP",3,32,32,1,""],["Super Team Games","US",3,32,32,1,""],["T&amp;C Surf Designs꞉ Wood and Water Rage","US",3,32,32,1,""],["Tag Team Match꞉ M.U.S.C.L.E.","US",0,16,8,1,""],["Tag Team Pro-Wrestling","JP",0,32,8,1,""],["Tag Team Pro-Wrestling (Special Version)","JP",0,32,8,1,""],["Tag Team Wrestling","US",0,32,8,1,""],["Tennis","JP",0,16,8,1,""],["Tetris","JP",3,32,16,1,""],["The Goonies","JP",87,32,16,0,""],["The Karate Kid","US",3,32,32,1,""],["The Last Starfighter","US",3,32,32,1,""],["The Legend of Kage","US",3,32,16,1,""],["The Tower of Druaga","JP",0,32,8,1,""],["Thexder","JP",0,32,8,1,""],["Tiger-Heli","JP",3,32,32,1,""],["Tiger-Heli","US",3,32,32,1,""],["Track &amp; Field","US",3,32,32,1,""],["TwinBee","JP",87,32,16,1,""],["Urban Champion","JP",0,16,8,1,""],["Videomation","US",13,32,0,2,"Mapper 13 gdconv 未支援（要 protect/trainer 處理）"],["Volguard II","JP",0,32,8,1,""],["Volleyball","US",0,32,8,1,""],["Warpman","JP",0,16,8,1,""],["Wild Gunman","JP",0,16,8,1,""],["World Class Track Meet","US",3,32,32,1,""],["Wrecking Crew","JP",0,32,8,1,""],["Xevious","JP",0,32,8,1,""],["Xevious","US",0,32,8,1,""],["Yie Ar Kung-Fu (v1.2)","JP",0,16,8,1,""],["Yie Ar Kung-Fu (v1.4)","JP",0,16,8,1,""],["Zippy Race","JP",0,16,8,1,""],["いきなり Musician","JP",3,32,16,1,""],["いっき","JP",0,16,8,1,""],["うる星やつら꞉ LumのWedding Bell","JP",87,32,32,0,""],["おにゃんこ Town","JP",0,32,8,1,""],["じゃじゃ丸の大冒険","JP",87,32,32,1,""],["つっぱり大相撲","JP",3,32,32,1,""],["みんなのたあ坊のなかよし大作戦","JP",3,32,32,1,""],["オバケのＱ太郎꞉ ワンワン Panic","JP",0,32,8,1,""],["キン肉マン꞉ Muscle Tag Match","JP",0,16,8,1,""],["ゲゲゲの鬼太郎꞉ 妖怪大魔境","JP",3,32,32,1,""],["五目ならべ","JP",0,16,8,1,""],["元祖西遊記꞉ Super Monkey 大冒険","JP",3,32,32,1,""],["六三四の剣꞉ ただいま修行中","JP",3,32,32,1,""],["北斗の拳","JP",3,32,32,1,""],["囲碁名鑑","JP",0,32,8,1,""],["囲碁指南","JP",0,32,8,1,""],["影の伝説","JP",87,32,16,1,""],["忍者くん꞉ 魔城の冒険","JP",0,16,8,1,""],["忍者じゃじゃ丸くん","JP",87,16,16,2,"Mapper 87 只支援 PRG 32K/CHR 16-32K"],["忍者ハットリ君꞉ 忍者は修行でござるの巻","JP",0,32,8,1,""],["戦え! 超 Robot 生命体 Transformers꞉ Convoyの謎","JP",3,32,32,1,""],["所さんのまもるもせめるも","JP",3,32,32,1,""],["新人類꞉ The New Type","JP",3,32,32,1,""],["早打ち Super 囲碁","JP",3,32,32,1,""],["本将棋꞉ 内藤九段将棋秘伝","JP",0,16,8,1,""],["算数 1年 けいさん Game","JP",185,32,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["算数 2年 けいさん Game","JP",185,32,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["算数 3年 けいさん Game","JP",185,32,8,2,"Mapper 185 gdconv 未支援（要 protect/trainer 處理）"],["算数 4年 けいさん Game","JP",3,32,32,1,""],["算数 5,6年 けいさん Game","JP",3,32,32,1,""],["聖飢魔 II꞉ 悪魔の逆襲","JP",3,32,32,1,""],["超時空要塞 Macross","JP",0,16,8,1,""],["迷宮組曲꞉ Milonの大冒険","JP",3,32,32,1,""],["鉄道王꞉ Famicom Boardgame","JP",3,32,32,1,""],["長靴をはいた猫꞉ 世界一周 80日大冒険","JP",3,32,32,1,""],["頭脳戦艦 Galg","JP",0,32,8,1,""],["高橋名人の冒険島","JP",3,32,32,1,""],["麻雀","JP",0,16,8,1,""]];
+var filter="all",query="";
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function render(){
+  var html="",n=0;
+  for(var i=0;i<GAMES.length;i++){
+    var g=GAMES[i],ok=g[5]!==2;
+    if(filter==="ok"&&!ok)continue;
+    if(filter==="bad"&&ok)continue;
+    if(query&&g[0].toLowerCase().indexOf(query)<0)continue;
+    n++;
+    var badge=ok?'<span class="badge ok">支援</span><div class="sub2">'+(g[5]===0?"已驗證":"可行/測試")+"</div>"
+                :'<span class="badge bad">唔支援</span>'+(g[6]?'<div class="reason">'+esc(g[6])+"</div>":"");
+    html+="<tr><td>"+esc(g[0])+'<div class="sub2">'+(g[1]==="JP"?"日版":"美版")+" · Mapper "+g[2]+" · PRG "+g[3]+"K / CHR "+g[4]+"K</div></td><td>"+badge+"</td></tr>";
+  }
+  document.getElementById("gameRows").innerHTML=html;
+  document.getElementById("listCount").textContent="顯示 "+n+" 隻";
+  document.getElementById("listEmpty").hidden=n!==0;
+}
+function showTab(list){
+  document.getElementById("listWrap").hidden=!list;
+  ["drop","status","previewWrap","log"].forEach(function(id){
+    var el=document.getElementById(id);
+    if(list){el.dataset.wasHidden=el.hidden?"1":"";el.hidden=true;}
+    else if(id==="previewWrap"){el.hidden=el.dataset.wasHidden==="1";}
+    else{el.hidden=false;}
+  });
+  document.getElementById("convertTab").setAttribute("aria-selected",list?"false":"true");
+  document.getElementById("listTab").setAttribute("aria-selected",list?"true":"false");
+  if(list)render();
+}
+document.getElementById("convertTab").addEventListener("click",function(){showTab(false);});
+document.getElementById("listTab").addEventListener("click",function(){showTab(true);});
+document.getElementById("listChips").addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  filter=b.getAttribute("data-f");
+  var btns=this.querySelectorAll("button");
+  for(var i=0;i<btns.length;i++)btns[i].classList.toggle("on",btns[i]===b);
+  render();
+});
+document.getElementById("listSearch").addEventListener("input",function(){
+  query=this.value.trim().toLowerCase();render();
+});
 })();
 </script>
 </body>
