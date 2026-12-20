@@ -549,7 +549,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.20">· v3.20</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.20">· v3.21</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -6298,7 +6298,7 @@ if (typeof module !== "undefined" && module.exports) {
    */
   OPS["TSX "] = 0xBA;
   OPS["BVC r"] = 0x50; OPS["BVS r"] = 0x70; // fast selectA
-  OPS["STA ay"] = 0x99; // lean init shadow-clear loop
+  OPS["STA ay"] = 0x99; OPS["ADC ax"] = 0x7D; // lean init shadow-clear loop
   OPS["DEY "] = 0x88;
 
   /* Shadow variables. Base layout keeps them in the trainer page
@@ -6482,6 +6482,42 @@ if (typeof module !== "undefined" && module.exports) {
   }
   function extraEntrySourceV28(name, p) {
     if (name === "noop") return ["noop: RTS"];
+    if (name === "indDisp") return [
+      /* Indirect-store dispatch (v3.21): X = zp pointer cell,
+         Y = index, MODETMP = value. Mapper-range targets go to
+         the normal trainer entries; $4100/$4101 outer-bank
+         writes are ignored; anything else stores normally via
+         a self-modified STA (zp),Y operand (trainer is in WRAM).
+         Pointer+Y page crossing into the next mapper block is
+         not handled (Y is 0 in the proven pattern). */
+      "indDisp: LDA $0001,X", "BMI indMapper", "CMP #$41",
+      "BEQ indRet", "JMP indNormal",
+      "indMapper: CMP #$A0", "BCC indB0", "CMP #$C0",
+      "BCC indB1", "CMP #$E0", "BCC indB2",
+      "JSR indParity", "BEQ indEnable", "JMP irqdis",
+      "indEnable: JMP irqen",
+      "indB0: JSR indParity", "BEQ indData",
+      p.dynamic ? "JMP selectA" : "STA SEL",
+      ...(p.dynamic ? [] : ["RTS"]),
+      "indData: JMP data",
+      "indB1: JSR indParity", "BEQ indRet", "JMP mirrA",
+      "indB2: JSR indParity", "BEQ indRet", "JMP latchA",
+      "indNormal: TXA", "STA indStoreOp", "LDA MODETMP",
+      "indStore: .BYTE $91", "indStoreOp: .BYTE $00",
+      "indRet: RTS",
+      "indParity: TYA", "CLC", "ADC $0000,X", "AND #$01",
+      "TAX", "LDA MODETMP", "CPX #$01", "RTS"];
+    var indM = /^indRun((?:_[0-9A-F]{2})+)$/.exec(name);
+    if (indM) {
+      var zps = indM[1].slice(1).split("_")
+        .map(function (h) { return parseInt(h, 16); });
+      var lines = [name + ": PHP", "STA MODETMP", "TXA", "PHA"];
+      zps.forEach(function (zp) {
+        lines.push("LDX #$" + hex(zp, 2), "JSR indDisp");
+      });
+      lines.push("PLA", "TAX", "LDA MODETMP", "PLP", "RTS");
+      return lines;
+    }
     if (name === "mirrX") return ["mirrX: PHP", "PHA", "TXA",
                                   "JMP mirrcommon"];
     if (name === "mirrY") return ["mirrY: PHP", "PHA", "TYA",
@@ -6742,8 +6778,14 @@ if (typeof module !== "undefined" && module.exports) {
       p.irqTable = 0x7500;
       assembled = assemble(trainerSourceV28(p, extraNames,
                                             shadowBase), 0x7000);
-      if (assembled.code.length > 768) return null;
-      trainerLen = 768;
+      if (assembled.code.length > 768) {
+        /* v3.21: indirect-dispatch games may use a 1 KB trainer
+           file (code to $73FF, shadows $7400, IRQ table $7500);
+           these games were previously broken, hardware proof
+           pending like the 768 B lean trainer. */
+        if (!p.indRun || assembled.code.length > 1024) return null;
+        trainerLen = 1024;
+      } else trainerLen = 768;
     }
     var trainer = new Uint8Array(trainerLen);
     trainer.set(assembled.code);
@@ -7660,7 +7702,18 @@ if (typeof module !== "undefined" && module.exports) {
       /* vnext: speculative decode-range (non-canonical) sites are
          data-table false positives too often (Parasol Henbee);
          only canonical addresses are patched speculatively. */
-      if (opts.vnext && !canonicalAddr[site.addr]) return false;
+      if (opts.vnext && !canonicalAddr[site.addr]) {
+        /* v3.21: non-canonical speculative writes to the
+           mirroring/protect/latch/reload/disable/enable blocks
+           with strong local code context are real mapper writes
+           (Garou Densetsu Special STA $A123 protect, ignored
+           before -> Doctor latch remapped the $A000 window and
+           the game crashed). Select/data non-canonical stays
+           unpatched (data-table false positives). */
+        return ["mirroring","protect","latch","reload","disable",
+                "enable"].indexOf(site.cls) >= 0 &&
+               strongContext(site.off) && localCodeStrict(site.off);
+      }
       return true;
     }
     var siteSet = {};
@@ -7681,6 +7734,24 @@ if (typeof module !== "undefined" && module.exports) {
       var isIndexed = (op2 === 0x9D || op2 === 0x99) &&
         (addr2 === 0x8000 || addr2 === 0xA000 || addr2 === 0xC000 || addr2 === 0xE000);
       var isWram = op2 === 0x8D && addr2 >= 0x7000 && addr2 <= (opts.dynamic ? 0x76FF : 0x73FF);
+      /* v3.21: scattered non-canonical mirroring/protect/reload/
+         disable/enable writes with strong local code context
+         (Garou STA $A123) are patched, not ignored. */
+      if (opts.scattered && (op2 === 0x8D || op2 === 0x8E || op2 === 0x8C) &&
+          addr2 >= 0xA000 && !canonical[addr2] &&
+          strongContext(i) && localCodeStrict(i)) {
+        var nBlock = (addr2 >> 13) - 4, nParity = addr2 & 1;
+        var nCls = [["select","data"],["mirroring","protect"],
+                    ["latch","reload"],["disable","enable"]][nBlock][nParity];
+        if (["mirroring","protect","reload","disable","enable"]
+              .indexOf(nCls) >= 0) {
+          scatteredSites.push({ off: i, cls: nCls,
+            reg: op2 === 0x8D ? "A" : op2 === 0x8E ? "X" : "Y",
+            addr: addr2, firm: false, scattered: true });
+          siteSet[i] = true;
+          continue;
+        }
+      }
       if ((isCanonical || isIndexed || isWram) &&
           (strongContext(i) ||
            (opts.scattered && isCanonical && localCode(i)))) {
@@ -7741,8 +7812,56 @@ if (typeof module !== "undefined" && module.exports) {
         if (ls >= 0) site.localSel = ls;
       }
     });
+    /* v3.21: indirect-store runs through ZP pointers that may
+       hit the mapper (Garou Densetsu Special RAM routine:
+       LDA #$00 / STA ($05),Y / STA ($07),Y / ... with pointers
+       $4100/$C002/$C003/$E002/$E003 copied from a ROM table;
+       unpatched, the $C002/$E002 writes hit the Doctor latch
+       and remap the fixed windows -> black screen). A run of
+       >=3 STA (zp),Y with zp stepping by 2, preceded by LDA #imm
+       and followed by LDA $2002 (PPU upload routine shape), is
+       patched to a trainer dispatch entry. */
+    var indRuns = [];
+    for (i = 2; i + 6 < prg.length; i++) {
+      if (prg[i] !== 0x91 || prg[i - 2] !== 0xA9) continue;
+      var zps = [], zp0 = prg[i + 1];
+      var j2 = i;
+      while (j2 + 1 < prg.length && prg[j2] === 0x91 &&
+             prg[j2 + 1] === zp0 + zps.length * 2 &&
+             (j2 & ~0x1FFF) === (i & ~0x1FFF)) {
+        zps.push(prg[j2 + 1]); j2 += 2;
+      }
+      if (zps.length < 3) continue;
+      if (!(prg[j2] === 0xAD && prg[j2 + 1] === 0x02 && prg[j2 + 2] === 0x20))
+        continue;
+      /* Evidence: a ROM table copied to these zp cells
+         (LDA table,X / STA zp,X loop) whose entries for the
+         run's pointers are mapper/outer-bank addresses. */
+      var ev = 0;
+      for (var t = 0; t + 5 < prg.length && ev < 2; t++) {
+        if (prg[t] !== 0xBD || prg[t + 3] !== 0x95) continue;
+        var zpBase = prg[t + 4];
+        if (zpBase > zp0 || zpBase + 32 < zp0 + zps.length * 2) continue;
+        var tableCpu = prg[t + 1] | (prg[t + 2] << 8);
+        if (tableCpu < 0x8000) continue;
+        var tableOff = (t & ~0x1FFF) + (tableCpu & 0x1FFF);
+        var cnt = 0;
+        zps.forEach(function (zp) {
+          var eOff = tableOff + (zp - zpBase);
+          if (eOff + 1 >= prg.length) return;
+          var hi = prg[eOff + 1];
+          if (hi >= 0x80 || hi === 0x41) cnt++;
+        });
+        if (cnt > ev) ev = cnt;
+      }
+      if (ev < 2) continue;
+      indRuns.push({ off: i, zps: zps });
+      i = j2;
+    }
+    result.warnings.indRuns = indRuns.length;
     return { ok: true, sites: siteList, warnings: result.warnings,
              evidence: evSummary, assumedMode: assumedMode,
+             indRuns: indRuns,
              states: result.states };
   }
   /* ===== Raster subroutine clone (Astro Fang HUD fix, 2026-12-17) =====
@@ -8275,7 +8394,8 @@ if (typeof module !== "undefined" && module.exports) {
        evidence keeps the lean dynamic select entry. */
     var ev2 = analysis.evidence || {};
     var dynamicNeeded = !!(alwaysRemap || ev2.unknown > 0 ||
-      (ev2.mode0 > 0 && ev2.mode1 > 0));
+      (ev2.mode0 > 0 && ev2.mode1 > 0) ||
+      (analysis.indRuns && analysis.indRuns.length));
     /* Data A sites: proven SEL (reg+inversion+mode bits all known)
        gets an unconditional specialised entry; unproven SEL gets
        the runtime SEL=0/1 fast-check entry (raster handlers).
@@ -8344,6 +8464,15 @@ if (typeof module !== "undefined" && module.exports) {
       else if (s.cls === "idx30X") extra.irqenX = true;
       else if (/^idx/.test(s.cls)) extra[s.cls] = true;
     });
+    if (analysis.indRuns && analysis.indRuns.length) {
+      extra.indDisp = true;
+      analysis.indRuns.forEach(function (r) {
+        r.entry = "indRun" + r.zps.map(function (zp) {
+          return "_" + hex(zp, 2);
+        }).join("");
+        extra[r.entry] = true;
+      });
+    }
     if (dynamicNeeded) {
       extra.selectA = true;
       analysis.sites.forEach(function (s) {
@@ -8357,6 +8486,7 @@ if (typeof module !== "undefined" && module.exports) {
       fixedC: ((nb - 2) << 2) & 0xFF, fixedE: ((nb - 1) << 2) & 0xFF,
       prgMask: ((nb - 1) << 2) & 0xFF,
       chrRam: chrRam, dynamic: dynamicNeeded,
+      indRun: !!(analysis.indRuns && analysis.indRuns.length),
       chrMask: chrRam ? 0x07 : (chr.length / 1024 - 1),
       assumedMode: assumedMode, alwaysRemap: alwaysRemap,
       specSet: {}
@@ -8598,6 +8728,12 @@ if (typeof module !== "undefined" && module.exports) {
       else if (/^idx/.test(s.cls)) bytes = jsr(trainer.entry[s.cls]);
       if (bytes) patched.set(bytes, s.off);
     });
+    (analysis.indRuns || []).forEach(function (r) {
+      patched.set(jsr(trainer.entry[r.entry]), r.off);
+      for (var q = r.off + 3; q < r.off + r.zps.length * 2; q++)
+        patched[q] = 0xEA;
+      counts.indRun = (counts.indRun || 0) + 1;
+    });
     /* Clone: patch handler call sites to the WRAM clone and
        append the clone bytes to the trainer file at $7300. */
     if (clonePlan) {
@@ -8675,7 +8811,8 @@ if (typeof module !== "undefined" && module.exports) {
         patchBytes: patchBytes, nmiTarget: nmiTarget,
         irq: { inc: IRQ_INC, off: IRQ_OFF + (clonePlan ? -228 : 0), k: IRQ_K },
         warnings: analysis.warnings, analysisStates: analysis.states,
-        chrRam: chrRam, dynamic: dynamicNeeded, lean: true,
+        chrRam: chrRam, dynamic: dynamicNeeded,
+      indRun: !!(analysis.indRuns && analysis.indRuns.length), lean: true,
         assumedMode: assumedMode, alwaysRemap: alwaysRemap,
         evidence: analysis.evidence || null,
         clone: clonePlan ? { region: clonePlan.region,
@@ -11589,7 +11726,7 @@ var GD = (function () {
     });
     return Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.20",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.21",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
@@ -11631,7 +11768,7 @@ var GD = (function () {
      (collection feedback_1side shared with 1side, distinguished by the
      site field). Loaded lazily on click; failure falls back to
      download zip + email (subject gdconvbugreport). Never uploads ROM. */
-  var FB_SITE = "gdconv", FB_VERSION = "v3.20";
+  var FB_SITE = "gdconv", FB_VERSION = "v3.21";
   var fbChoice = "", fbSubmitted = false, fbBusy = false, fbBugUrl = null;
   function sha256HexFb(bytes) {
     if (!(window.crypto && crypto.subtle && crypto.subtle.digest)) return Promise.resolve("");
