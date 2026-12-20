@@ -549,7 +549,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.19">· v3.19</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.20">· v3.20</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -9903,6 +9903,180 @@ var GD = (function () {
   }
 
 
+  /* ---------- Mapper 79/113 protect (trainer patch) conversion ----------
+     AVE NINA-03/06 register at $4100-$5FFF (decode
+     (addr & $E100) == $4100), where the Doctor latch cannot see
+     writes. Value low bits select the 8 KB CHR bank; Doctor
+     mode 5 latch low two bits select the 8 KB CHR slot, so
+     redirecting each proven register write to a bus-conflict-
+     safe $8000-$FFFF address and laying CHR banks in slot
+     order reproduces the switching. Scope: PRG 32 KB, CHR
+     8/16/32 KB. Anything the recogniser cannot prove is
+     refused, never pure-wrapped (the old pure-format guess
+     left CHR stuck on bank 0 and garbled, e.g. 16 Mahjang).
+     Emulator-proven per game; Benny hardware proof pending.
+     Indexed APU writes ($4000-$401F base) are not register
+     writes; indexed forms above that page are ambiguous. */
+  function analyzeMapper79113(rom) {
+    if (rom.prgKB !== 32 || (rom.chrKB !== 8 && rom.chrKB !== 16 &&
+        rom.chrKB !== 32)) {
+      return { ok: false, reason: "size" };
+    }
+    var prg = rom.prg;
+    function byteAt(cpu) { return prg[cpu - 0x8000]; }
+    function isReg(addr) { return (addr & 0xE100) === 0x4100; }
+    var seen = {}, sites = [], ambiguous = false;
+    var branches = { 0x10:1, 0x30:1, 0x50:1, 0x70:1, 0x90:1, 0xB0:1, 0xD0:1, 0xF0:1 };
+    function traverse(stack) {
+      while (stack.length) {
+        var pc = stack.pop();
+        while (pc >= 0x8000 && pc <= 0xFFFD && !seen[pc]) {
+          seen[pc] = true;
+          var op = byteAt(pc), len = OP_LEN[op];
+          if (!len) break;
+          var addr = len === 3 ? (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) : 0;
+          if ((op === 0x8D || op === 0x8E || op === 0x8C) && isReg(addr)) {
+            sites.push(pc - 0x8000);
+          }
+          if (((op === 0x9D || op === 0x99) && addr >= 0x4020 && addr <= 0x5FFF) ||
+              ((op === 0x0E || op === 0x2E || op === 0x4E || op === 0x6E ||
+                op === 0xCE || op === 0xEE) && isReg(addr))) {
+            ambiguous = true;
+          }
+          if (branches[op]) {
+            var off = byteAt(pc + 1);
+            if (off >= 128) off -= 256;
+            stack.push(pc + 2 + off);
+            pc += 2;
+            continue;
+          }
+          if (op === 0x20) { stack.push(addr); pc += 3; continue; }
+          if (op === 0x4C) { pc = addr; continue; }
+          if (op === 0x6C || op === 0x60 || op === 0x40 || op === 0x00) break;
+          pc += len;
+        }
+      }
+    }
+    traverse([0xFFFA, 0xFFFC, 0xFFFE].map(function (v) {
+      return byteAt(v) | (byteAt(v + 1) << 8);
+    }));
+    function entryDecodes(entry) {
+      var pc = entry, count = 0;
+      while (count < 16) {
+        if (pc < 0x8000 || pc > 0xFFFD) return false;
+        var op = byteAt(pc), len = OP_LEN[op];
+        if (!len || op === 0x00) return false;
+        if (len === 3 && (op === 0x20 || op === 0x4C) &&
+            (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) < 0x8000) return false;
+        pc += len;
+        count++;
+        if (op === 0x60 || op === 0x40 || op === 0x4C || op === 0x6C) return true;
+      }
+      return true;
+    }
+    var seededTables = {};
+    for (var round = 0; round < 8; round++) {
+      var seeds = [];
+      Object.keys(seen).forEach(function (key) {
+        var pc = +key;
+        if (pc + 8 > 0x10000) return;
+        if (byteAt(pc) !== 0xA9 || byteAt(pc + 2) !== 0x85 ||
+            byteAt(pc + 4) !== 0xA9 || byteAt(pc + 6) !== 0x85) return;
+        if (byteAt(pc + 7) !== byteAt(pc + 3) + 1) return;
+        if (!seen[pc + 2] || !seen[pc + 4] || !seen[pc + 6]) return;
+        var table = byteAt(pc + 1) | (byteAt(pc + 5) << 8);
+        if (table < 0x8000 || table > 0xFFF0 || seededTables[table]) return;
+        var q = pc + 8, dispatch = false;
+        while (q < pc + 24 && seen[q]) {
+          if (byteAt(q) === 0x6C) { dispatch = true; break; }
+          var qlen = OP_LEN[byteAt(q)];
+          if (!qlen) break;
+          q += qlen;
+        }
+        if (!dispatch) return;
+        var entries = [];
+        for (var i = 0; i < 32; i++) {
+          var off = table - 0x8000 + 2 * i;
+          if (off + 1 >= prg.length) break;
+          var entry = prg[off] | (prg[off + 1] << 8);
+          if (entry < 0x8000 || entry > 0xFFFD) break;
+          if (entry < table - 0x400 || entry > table + 0x800) break;
+          if (!entryDecodes(entry)) break;
+          entries.push(entry);
+        }
+        if (entries.length >= 2) {
+          seededTables[table] = true;
+          seeds = seeds.concat(entries);
+        }
+      });
+      if (!seeds.length) break;
+      traverse(seeds);
+    }
+    if (ambiguous || sites.length > 32) {
+      return { ok: false, reason: "sites" };
+    }
+    /* Plausible register write in unreachable bytes: refuse. */
+    var siteSet = {};
+    sites.forEach(function (o) { siteSet[o] = true; });
+    for (var i = 2; i + 2 < prg.length; i++) {
+      if (siteSet[i]) continue;
+      if (prg[i] !== 0x8D && prg[i] !== 0x8E && prg[i] !== 0x8C) continue;
+      var a2 = prg[i + 1] | (prg[i + 2] << 8);
+      if (a2 !== 0x4100 && a2 !== 0x4120) continue;
+      var prevLoad = prg[i - 2] === 0xA9 || prg[i - 2] === 0xA5 ||
+        prg[i - 2] === 0xA2 || prg[i - 2] === 0xA0 ||
+        prg[i - 2] === 0xA6 || prg[i - 2] === 0xA4 ||
+        prg[i - 2] === 0x29 || prg[i - 2] === 0x09;
+      if (prevLoad) return { ok: false, reason: "sites" };
+    }
+    /* No write sites: CHR bank is whatever power-on left.
+       Only the emulator-proven 16 Mahjang (CHR 16 KB, relies
+       on power-on bank 1) is converted, by swapping the CHR
+       halves; any other no-write game is refused rather
+       than guessing its initial bank. CHR 8 KB has a single
+       bank, so no switching is needed either way. */
+    var swap = false;
+    if (!sites.length && rom.chrKB !== 8) {
+      var both = new Uint8Array(rom.prg.length + rom.chr.length);
+      both.set(rom.prg); both.set(rom.chr, rom.prg.length);
+      if (rom.chrKB === 16 && crc32(both) === 0xCC868D4E) swap = true;
+      else return { ok: false, reason: "sites" };
+    }
+    var limit = prg.length - 6, target = -1;
+    var runStart = -1, runLen = 0, bestStart = -1, bestLen = 0;
+    for (i = 0; i < limit; i++) {
+      if (prg[i] === 0xFF) {
+        if (!runLen) runStart = i;
+        runLen++;
+        if (runLen > bestLen) { bestLen = runLen; bestStart = runStart; }
+      } else runLen = 0;
+    }
+    if (bestLen >= 8) target = bestStart;
+    if (target < 0) {
+      for (i = limit - 1; i >= 0; i--) if (prg[i] === 0xFF) { target = i; break; }
+    }
+    if (target < 0) {
+      for (i = limit - 1; i >= 0; i--) {
+        if ((prg[i] & 3) === 3) { target = i; break; }
+      }
+    }
+    if (target < 0) return { ok: false, reason: "target" };
+    return {
+      ok: true, sites: sites, target: 0x8000 + target, swap: swap
+    };
+  }
+
+  function mapper79113Candidate(rom) {
+    var a = analyzeMapper79113(rom);
+    if (!a.ok) return null;
+    return {
+      id: "V1", confidence: "protect", modeBase: 0xA0,
+      prgKB: 32, chrKB: 32, hidden: false, chrOwnSide: false,
+      chrOnLastSide: false, layout: "patch79113",
+      mirrorFlip: false, pad: "duplicate", patch: a
+    };
+  }
+
   /* ---------- Protect-class mappers 23/25/16/1/4 ----------
      Each converter above was generalized from a prototype proven
      in a desktop emulator. Recognisers are conservative: every
@@ -9957,6 +10131,13 @@ var GD = (function () {
          Anything else is refused, never pure-wrapped. */
       var c87 = mapper87Candidate(rom);
       return c87 ? [c87] : [];
+    }
+    if (rom.mapper === 79 || rom.mapper === 113) {
+      /* Protect class: only the static patch conversion, and
+         only when the write-site recogniser proves it safe.
+         Anything else is refused, never pure-wrapped. */
+      var c79113 = mapper79113Candidate(rom);
+      return c79113 ? [c79113] : [];
     }
     if (rom.mapper === 70 || rom.mapper === 152) {
       /* The device mode that resembles Mapper 70/152 has its latch
@@ -10163,6 +10344,22 @@ var GD = (function () {
         chr.set(bank(1), 16384); chr.set(bank(1), 24576);
       }
     }
+    if (cand.layout === "patch79113") {
+      var a79113 = analyzeMapper79113(rom);
+      if (!a79113.ok) throw { code: "unsupported79113" };
+      prg = new Uint8Array(rom.prg);
+      a79113.sites.forEach(function (off) {
+        prg[off + 1] = a79113.target & 0xFF;
+        prg[off + 2] = (a79113.target >> 8) & 0xFF;
+      });
+      chr = new Uint8Array(32768);
+      var banks = rom.chrKB / 8;
+      for (var slot = 0; slot < 4; slot++) {
+        var bk = a79113.swap ? (slot % 2 === 0 ? 1 : 0)
+                             : Math.min(slot, banks - 1);
+        chr.set(rom.chr.subarray(bk * 8192, (bk + 1) * 8192), slot * 8192);
+      }
+    }
     if (cand.layout === "permuted70") {
       prg = permuted70Prg(rom.prg);
     } else if (cand.layout === "reverse180" && prg.length >= 256 * 1024) {
@@ -10344,7 +10541,7 @@ var GD = (function () {
   return {
     CATALOGUE: CATALOGUE, FAMILIES: FAMILIES, hex2: hex2,
     parseRom: parseRom, planCandidates: planCandidates,
-    analyzeMapper87: analyzeMapper87, protectConvert: protectConvert,
+    analyzeMapper87: analyzeMapper87, analyzeMapper79113: analyzeMapper79113, protectConvert: protectConvert,
     convert: convert, parseSide: parseSide, familyGuess: familyGuess,
     zipStore: zipStore
   };
@@ -10365,7 +10562,7 @@ var GD = (function () {
       infoTitle: "檔案資料",
       infoLede: "拖入檔案之後，呢度會顯示佢嘅 mapper、mirroring 同轉換計劃。呢啲資料寫低喺度，等之後嘅人可以跟住做落去。",
       candTitle: "轉換方式",
-      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍嘅唔會畀下載。Mapper 87、23、25、16、159、1、4、7 係有 protect 嗰類，會用自動 patch／trainer 嘅方法轉；證明唔到安全嘅會拒絕，唔亂估。",
+      candLede: "有對應設定嘅會排第一。冇對應但仲喺純格式範圍入面嘅，呢度會列出幾個估計畀你逐個撞；超出範圍嘅唔會畀下載。Mapper 87、79、113、23、25、16、159、1、4、7 係有 protect 嗰類，會用自動 patch／trainer 嘅方法轉；證明唔到安全嘅會拒絕，唔亂估。",
       ovMirror: "Mirroring（打橫打直）",
       ovHidden: "隱藏檔案",
       ovMode: "Mode byte（十六進制，可留空）",
@@ -10440,12 +10637,20 @@ var GD = (function () {
       mapper152: "注意：Mapper 152 嘅 mirroring 由 register 控制，有啲遊戲中途會轉。轉換會跟檔頭固定一個設定，中途轉 mirroring 嗰啲遊戲畫面可能唔啱。",
       mapper70: "注意：Mapper 70 / 152 之前嗰種轉法證實咗唔得（開機黑畫面），而家只提供未證實嘅實驗擺法。",
       mapper87: "注意：Mapper 87 有 protect，轉換會改 code 入面寫 register 嗰啲位，同埋重新排 CHR bank 次序。",
+      mapper79113: "注意：Mapper 79／113 有 protect，轉換會改 code 入面寫 register 嗰啲位，等博士收到換 CHR bank 嘅指令。",
       unsupportedProtect: function (rom) { var r = GD.protectConvert(rom); return "呢隻 Mapper " + rom.mapper + " 遊戲轉唔到：PRG " + rom.prgKB + " KB · CHR " + rom.chrKB + " KB。佢係有 protect 嗰類，但寫 register 嘅方法唔夠規律／超出而家支援範圍（" + (r && r.refuse ? r.refuse : "?") + "），自動 patch 唔能夠保證安全，所以唔會亂估一個版本畀你下載。"; },
       unsupported87: function (rom, reason) {
         var why = reason === "size" ? "呢個頁面而家只支援 PRG 32 KB、CHR 16／32 KB 嘅 Mapper 87 遊戲" :
           reason === "target" ? "搵唔到安全嘅 patch 目標地址" :
           "佢寫 register 嘅方法唔夠規律，自動 patch 唔能夠保證安全";
         return "呢隻 Mapper 87 遊戲轉唔到：PRG " + rom.prgKB + " KB · CHR " + rom.chrKB +
+          " KB。" + why + "，所以唔會亂估一個版本畀你下載。";
+      },
+      unsupported79113: function (rom, reason) {
+        var why = reason === "size" ? "呢個頁面而家只支援 PRG 32 KB、CHR 8／16／32 KB 嘅 Mapper 79／113 遊戲" :
+          reason === "target" ? "搵唔到安全嘅 patch 目標地址" :
+          "佢寫 register 嘅方法唔夠規律，自動 patch 唔能夠保證安全";
+        return "呢隻 Mapper " + rom.mapper + " 遊戲轉唔到：PRG " + rom.prgKB + " KB · CHR " + rom.chrKB +
           " KB。" + why + "，所以唔會亂估一個版本畀你下載。";
       },
       doneConvert: "完成，已下載。zip 入面有磁碟檔同一份 CSV 記錄。",
@@ -10470,7 +10675,7 @@ var GD = (function () {
         if (c.hidden) s += " · 有隱藏檔案";
         if (c.pad === "zero") s += " · 補零而唔係複製";
         if (c.layout === "permuted70") s += " · 實驗擺位，512K 級裝置限定，未證實";
-        if (c.layout === "patch87" || (c.layout && c.layout.indexOf("protect") === 0)) s += " · 有 protect，自動 patch code";
+        if (c.layout === "patch87" || c.layout === "patch79113" || (c.layout && c.layout.indexOf("protect") === 0)) s += " · 有 protect，自動 patch code";
         return s;
       },
       reportSummary: function (name, info) {
@@ -10495,7 +10700,7 @@ var GD = (function () {
       infoTitle: "File info",
       infoLede: "Once a file is loaded, its mapper, mirroring and conversion plan appear here — written down so whoever comes next can carry on.",
       candTitle: "Conversion options",
-      candLede: "A known configuration comes first. When none matches but the game is still within pure-format reach, these are educated guesses to try one by one; games beyond that reach get no download here. Mappers 87, 23, 25, 16, 1, 4 and 7 have protect and are converted by automatic patching / trainer code; games that cannot be proven safe are refused, never guessed.",
+      candLede: "A known configuration comes first. When none matches but the game is still within pure-format reach, these are educated guesses to try one by one; games beyond that reach get no download here. Mappers 87, 79, 113, 23, 25, 16, 159, 1, 4 and 7 have protect and are converted by automatic patching / trainer code; games that cannot be proven safe are refused, never guessed.",
       ovMirror: "Mirroring",
       ovHidden: "Hidden file",
       ovMode: "Mode byte (hex, optional)",
@@ -10572,12 +10777,21 @@ var GD = (function () {
       mapper152: "Note: Mapper 152 mirroring is register-controlled and some games switch it mid-game. Conversion fixes the header setting, so games that switch mirroring may show a wrong picture.",
       mapper70: "Note: the earlier Mapper 70 / 152 conversion was shown not to work (black screen); only an unproven experimental layout is offered now.",
       mapper87: "Note: Mapper 87 has protect; conversion patches the register-write instructions in the code and reorders the CHR banks.",
+      mapper79113: "Note: Mapper 79/113 has protect; conversion patches the register-write instructions so the Doctor receives the CHR bank switches.",
       unsupportedProtect: function (rom) { var r = GD.protectConvert(rom); return "This Mapper " + rom.mapper + " game cannot be converted here: PRG " + rom.prgKB + " KB · CHR " + rom.chrKB + " KB. It has protect, but its register writes are not regular enough, or it is outside the currently supported scope (" + (r && r.refuse ? r.refuse : "?") + "), so automatic patching cannot be proven safe and no guess download is offered."; },
       unsupported87: function (rom, reason) {
         var why = reason === "size" ? "This page currently supports only Mapper 87 games with 32 KB PRG and 16/32 KB CHR" :
           reason === "target" ? "No safe patch target address could be found" :
           "Its register writes are not regular enough for automatic patching to be proven safe";
         return "This Mapper 87 game cannot be converted here: PRG " + rom.prgKB +
+          " KB · CHR " + rom.chrKB + " KB. " + why +
+          ", so this page will not guess a download for it.";
+      },
+      unsupported79113: function (rom, reason) {
+        var why = reason === "size" ? "This page currently supports only Mapper 79/113 games with 32 KB PRG and 8/16/32 KB CHR" :
+          reason === "target" ? "No safe patch target address could be found" :
+          "Its register writes are not regular enough for automatic patching to be proven safe";
+        return "This Mapper " + rom.mapper + " game cannot be converted here: PRG " + rom.prgKB +
           " KB · CHR " + rom.chrKB + " KB. " + why +
           ", so this page will not guess a download for it.";
       },
@@ -10603,7 +10817,7 @@ var GD = (function () {
         if (c.hidden) s += " · hidden file included";
         if (c.pad === "zero") s += " · zero-padded instead of duplicated";
         if (c.layout === "permuted70") s += " · experimental layout, 512K-class devices only, unproven";
-        if (c.layout === "patch87" || (c.layout && c.layout.indexOf("protect") === 0)) s += " · protect, code patched automatically";
+        if (c.layout === "patch87" || c.layout === "patch79113" || (c.layout && c.layout.indexOf("protect") === 0)) s += " · protect, code patched automatically";
         return s;
       },
       reportSummary: function (name, info) {
@@ -10656,6 +10870,7 @@ var GD = (function () {
     '<tr><td>70 / 152（實驗版）</td><td>128 KB</td><td>32 KB</td><td class="mono">20（橫向 30）</td><td>八面，CHR 放第八面，未證實</td></tr>' +
     '<tr><td>180</td><td>128 / 256 KB</td><td>—</td><td class="mono">60（橫向 70）</td><td>四面</td></tr>' +
     '<tr><td>87（有 protect）</td><td>32 KB</td><td>16 / 32 KB</td><td class="mono">A0（橫向 B0）</td><td>一面，自動 patch</td></tr>' +
+    '<tr><td>79 / 113（有 protect）</td><td>32 KB</td><td>8 / 16 / 32 KB</td><td class="mono">A0（橫向 B0）</td><td>一面，自動 patch</td></tr>' +
     '<tr><td>23（有 protect）</td><td>64 / 128 KB</td><td>32–256 KB</td><td class="mono">20</td><td>視乎大細，自動 patch</td></tr>' +
     '<tr><td>25（有 protect）</td><td>128 KB</td><td>32–128 KB</td><td class="mono">20</td><td>視乎大細，自動 patch 連 IRQ</td></tr>' +
     '<tr><td>16（有 protect）</td><td>32–256 KB</td><td>8–256 KB</td><td class="mono">20</td><td>視乎大細，trainer</td></tr>' +
@@ -10664,6 +10879,7 @@ var GD = (function () {
     '<p><b>Mapper 180：</b>純包裝，冇 trainer、唔改 code。PRG 補齊到 256 KB 切四面，bank 0 固定放喺博士嗰邊嘅固定位置（之前版本擺錯咗做最後一個 bank，v1.3 已修正）。</p>' +
     '<p><b>Mapper 70 / 152（實驗版，未證實）：</b>博士入面最似呢個 mapper 嘅 mode，bank 選擇嘅 bit 排法同卡帶 register 對唔上，照直轉會喺第一次換 bank 嗰陣炒，之前版本就係咁黑畫面。而家只提供一個實驗擺法：128 KB PRG 嘅八個 bank 分散放喺八面碟嘅特定位置，CHR 放第八面，淨係啱 512K 級裝置，仲未有人喺真機證實得。其他大細嘅 Mapper 70 / 152 唔提供轉換。Mapper 152 嘅 mirroring 本身由 register 控制，有啲遊戲中途會轉，博士嗰邊只能固定跟檔頭設定，呢類遊戲畫面可能唔啱，頁面拖檔嗰陣會出聲提示。</p>' +
     '<p><b>Mapper 87（有 protect）：</b>呢個 mapper 換 CHR bank 嗰陣寫去博士聽唔到嘅地址範圍，純包裝轉出嚟會文字亂、場景正常。所以轉換嗰陣會自動 patch：掃晒 code 入面寫 register 嗰啲位，將寫入地址改去博士聽到、又唔會撞 bus 嘅位置，再將 CHR bank 按 bit 調換重新排位，砌返一面碟。寫法唔夠規律、證明唔到安全嘅遊戲會直接拒絕，唔會亂估。呢個方法已經喺桌面模擬器驗證過，真機仲未確認。</p>' +
+    '<p><b>Mapper 79 / 113（有 protect）：</b>register 喺博士聽唔到嘅地址範圍，純包裝會爛圖。轉換會自動 patch 寫 register 嗰啲位去博士聽到嘅位置，CHR bank 按次序排位，一面碟。寫法唔夠規律嘅遊戲會拒絕。模擬器逐隻驗證過，真機仲未確認。</p>' +
     '<p><b>Mapper 23、25、16、159、1、4（有 protect）：</b>呢啲 mapper 要 trainer／patch 先轉到。轉換會先掃晒 code，逐個寫 register 嘅位分類，證明到安全先自動 patch（CHR 原封不動），IRQ 分割畫面嗰啲會換算做博士嘅 cycle counter。寫法唔規律、超出支援範圍（例如某啲 CHR RAM、電池存檔、未證實嘅 mode）會直接拒絕並講明原因，唔亂估。每個 mapper 都有一隻代表作喺桌面模擬器驗證過，真機仲未確認；存檔只會保留到熄機為止，同部機本身一樣。</p>' +
     '<p><b>轉唔到嘅遊戲：</b>超出上面支援範圍、或者 protect 掃描證明唔到安全嘅遊戲，呢個頁面唔會亂估一個版本畀你下載，會直接講明轉唔到同原因。</p>' +
     '<p><b>分碟規則：</b>PRG 切做 32 KB 一嚿，每面放兩嚿；博士檔案淨係喺第一面；CHR 如果唔係同 PRG 同一面，就自己佔一面。細過設定大細嘅 ROM 會複製 bank 補齊（好似細晶片啲地址線冇接嗰陣嘅 mirror 咁），令博士見到嘅嘢同插住隻真細 ROM 一樣。</p>' +
@@ -10807,6 +11023,8 @@ var GD = (function () {
     if (!state.candidates.length) {
       var msg = state.rom.mapper === 87
         ? t().unsupported87(state.rom, GD.analyzeMapper87(state.rom).reason)
+        : (state.rom.mapper === 79 || state.rom.mapper === 113)
+        ? t().unsupported79113(state.rom, GD.analyzeMapper79113(state.rom).reason)
         : ([23,25,16,1,4].indexOf(state.rom.mapper) >= 0
           ? t().unsupportedProtect(state.rom) : t().unsupported(state.rom));
       box.innerHTML = '<div class="empty">' + esc(msg) + "</div>";
@@ -10899,6 +11117,8 @@ var GD = (function () {
       esc(rom.mirroring === "vertical" ? t().vertical : t().horizontal) + "</span><br>" +
       esc(!best ? (rom.mapper === 87
           ? t().unsupported87(rom, GD.analyzeMapper87(rom).reason)
+          : (rom.mapper === 79 || rom.mapper === 113)
+          ? t().unsupported79113(rom, GD.analyzeMapper79113(rom).reason)
           : ([23,25,16,1,4].indexOf(rom.mapper) >= 0
             ? t().unsupportedProtect(rom) : t().unsupported(rom))) :
         best.confidence === "known" ? t().readyKnown :
@@ -10908,6 +11128,7 @@ var GD = (function () {
      rom.trainer && t().trainer, rom.chrTruncated && t().chrTruncated,
      (rom.mapper === 70 || rom.mapper === 152) && best && t().mapper70,
      rom.mapper === 87 && best && t().mapper87,
+     (rom.mapper === 79 || rom.mapper === 113) && best && t().mapper79113,
      rom.mapper === 152 && t().mapper152]
       .forEach(function (w) { if (w) html += '<br><span class="warn">' + esc(w) + "</span>"; });
     setStatus(html);
@@ -11368,7 +11589,7 @@ var GD = (function () {
     });
     return Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.19",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.20",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
@@ -11410,7 +11631,7 @@ var GD = (function () {
      (collection feedback_1side shared with 1side, distinguished by the
      site field). Loaded lazily on click; failure falls back to
      download zip + email (subject gdconvbugreport). Never uploads ROM. */
-  var FB_SITE = "gdconv", FB_VERSION = "v3.19";
+  var FB_SITE = "gdconv", FB_VERSION = "v3.20";
   var fbChoice = "", fbSubmitted = false, fbBusy = false, fbBugUrl = null;
   function sha256HexFb(bytes) {
     if (!(window.crypto && crypto.subtle && crypto.subtle.digest)) return Promise.resolve("");

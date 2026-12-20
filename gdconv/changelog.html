@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.19</title>
+<title>gdconv 更新紀錄 v3.20</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,14 +29,14 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.19）。</p>
+  <p class="sub">只顯示最新一次更新（v3.20）。</p>
 
   <div class="card">
-    <h2>v3.19 更新內容</h2>
+    <h2>v3.20 更新內容</h2>
     <ul>
-      <li>加「反映意見」：轉換完成後可以揀完全正常／出現問題（黑mon・灰畫面／爛圖・爛字／爛聲／hang機，可多選）、用咩試（真機／PC版模擬器／網頁模擬器）、附加備註，同 1side 公測版一樣做法。撳「直接提交」會將意見同診斷 zip（出現問題先包 memory dump，唔包 ROM）直接傳畀我哋，唔使再 email；提交唔到可以下載 zip 再 email（標題 gdconvbugreport）。資料會標明係邊個網站提交（gdconv／1side）。</li>
-      <li>轉換核心冇改，轉換輸出同 v3.18 一樣，舊碟唔使重新轉。</li>
-      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531，同 v3.18 一樣（今次冇改轉換）。</li>
+      <li>新增 Mapper 79／113 protect 轉換（PRG 32 KB、CHR 8／16／32 KB）：呢類遊戲換 CHR bank 嗰陣寫去博士聽唔到嘅地址，之前純包裝轉出嚟會爛圖（例如 16 Mahjang）。而家會自動 patch code 入面寫 register 嗰啲位，等博士收到換 bank 指令。逐隻喺模擬器同原版對照證明過；寫法唔規律、證明唔到安全嘅遊戲（例如 Dudes With Attitude、Puzzle、Side Winder）會拒絕，唔亂估。真機待 Benny 測試。</li>
+      <li>其他 mapper 轉換冇改，舊碟唔使重新轉；之前用舊版轉嘅 Mapper 79／113 碟要重新轉。</li>
+      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531（授權清單冇 Mapper 79／113 遊戲，數字不變）。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>
