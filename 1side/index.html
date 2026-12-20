@@ -102,7 +102,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <main>
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
-<p class="version">版本 202612201154</p>
+<p class="version">版本 202612201221</p>
 <p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。已經有 .A 碟檔嘅，可以直接拖入嚟試玩同反映意見。遊戲檔案只會喺你部機處理，唔會上傳。只有你撳「直接提交」反映意見，先會上傳意見資料同診斷 zip（唔包 ROM）。</p>
 <nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
 <button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
@@ -175,7 +175,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 </section>
 <div id="log" aria-label="狀態記錄"></div>
 <section id="listWrap" hidden aria-label="一面碟支援清單">
-<p class="note">按 gdconv v3.17 已知清單，淨係列<strong>一面碟</strong>嘅 game：共 293 隻，<strong>支援 279 隻</strong>、<strong>唔支援 14 隻</strong>。要多過一面碟嘅唔喺呢度，呢個公測版都轉唔到。<br>「已驗證」＝試過真係行到；「可行/測試」＝理論上轉到，未逐隻試。</p>
+<p class="note">按 gdconv v3.20 已知清單，淨係列<strong>一面碟</strong>嘅 game：共 293 隻，<strong>支援 279 隻</strong>、<strong>唔支援 14 隻</strong>。要多過一面碟嘅唔喺呢度，呢個公測版都轉唔到。Mapper 79／113 一面碟遊戲（多數唔係授權清單入面）而家都轉到，證明唔到安全嘅會拒絕。<br>「已驗證」＝試過真係行到；「可行/測試」＝理論上轉到，未逐隻試。</p>
 <div class="chips" id="listChips">
 <button type="button" data-f="all" class="on">全部 293</button>
 <button type="button" data-f="ok">支援 279</button>
@@ -187,8 +187,8 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
 </section>
 <footer>
-© 2026 VintageGadgetHK。版本 202612201154。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
-轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
+© 2026 VintageGadgetHK。版本 202612201221。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+轉換核心來自 gdconv v3.20。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
 </footer>
 </main>
 <div id="emailPop" hidden role="dialog" aria-modal="true" aria-labelledby="emailPopTitle">
@@ -535,6 +535,180 @@ var GD = (function () {
     };
   }
 
+  /* ---------- Mapper 79/113 protect (trainer patch) conversion ----------
+     AVE NINA-03/06 register at $4100-$5FFF (decode
+     (addr & $E100) == $4100), where the Doctor latch cannot see
+     writes. Value low bits select the 8 KB CHR bank; Doctor
+     mode 5 latch low two bits select the 8 KB CHR slot, so
+     redirecting each proven register write to a bus-conflict-
+     safe $8000-$FFFF address and laying CHR banks in slot
+     order reproduces the switching. Scope: PRG 32 KB, CHR
+     8/16/32 KB. Anything the recogniser cannot prove is
+     refused, never pure-wrapped (the old pure-format guess
+     left CHR stuck on bank 0 and garbled, e.g. 16 Mahjang).
+     Emulator-proven per game; Benny hardware proof pending.
+     Indexed APU writes ($4000-$401F base) are not register
+     writes; indexed forms above that page are ambiguous. */
+  function analyzeMapper79113(rom) {
+    if (rom.prgKB !== 32 || (rom.chrKB !== 8 && rom.chrKB !== 16 &&
+        rom.chrKB !== 32)) {
+      return { ok: false, reason: "size" };
+    }
+    var prg = rom.prg;
+    function byteAt(cpu) { return prg[cpu - 0x8000]; }
+    function isReg(addr) { return (addr & 0xE100) === 0x4100; }
+    var seen = {}, sites = [], ambiguous = false;
+    var branches = { 0x10:1, 0x30:1, 0x50:1, 0x70:1, 0x90:1, 0xB0:1, 0xD0:1, 0xF0:1 };
+    function traverse(stack) {
+      while (stack.length) {
+        var pc = stack.pop();
+        while (pc >= 0x8000 && pc <= 0xFFFD && !seen[pc]) {
+          seen[pc] = true;
+          var op = byteAt(pc), len = OP_LEN[op];
+          if (!len) break;
+          var addr = len === 3 ? (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) : 0;
+          if ((op === 0x8D || op === 0x8E || op === 0x8C) && isReg(addr)) {
+            sites.push(pc - 0x8000);
+          }
+          if (((op === 0x9D || op === 0x99) && addr >= 0x4020 && addr <= 0x5FFF) ||
+              ((op === 0x0E || op === 0x2E || op === 0x4E || op === 0x6E ||
+                op === 0xCE || op === 0xEE) && isReg(addr))) {
+            ambiguous = true;
+          }
+          if (branches[op]) {
+            var off = byteAt(pc + 1);
+            if (off >= 128) off -= 256;
+            stack.push(pc + 2 + off);
+            pc += 2;
+            continue;
+          }
+          if (op === 0x20) { stack.push(addr); pc += 3; continue; }
+          if (op === 0x4C) { pc = addr; continue; }
+          if (op === 0x6C || op === 0x60 || op === 0x40 || op === 0x00) break;
+          pc += len;
+        }
+      }
+    }
+    traverse([0xFFFA, 0xFFFC, 0xFFFE].map(function (v) {
+      return byteAt(v) | (byteAt(v + 1) << 8);
+    }));
+    function entryDecodes(entry) {
+      var pc = entry, count = 0;
+      while (count < 16) {
+        if (pc < 0x8000 || pc > 0xFFFD) return false;
+        var op = byteAt(pc), len = OP_LEN[op];
+        if (!len || op === 0x00) return false;
+        if (len === 3 && (op === 0x20 || op === 0x4C) &&
+            (byteAt(pc + 1) | (byteAt(pc + 2) << 8)) < 0x8000) return false;
+        pc += len;
+        count++;
+        if (op === 0x60 || op === 0x40 || op === 0x4C || op === 0x6C) return true;
+      }
+      return true;
+    }
+    var seededTables = {};
+    for (var round = 0; round < 8; round++) {
+      var seeds = [];
+      Object.keys(seen).forEach(function (key) {
+        var pc = +key;
+        if (pc + 8 > 0x10000) return;
+        if (byteAt(pc) !== 0xA9 || byteAt(pc + 2) !== 0x85 ||
+            byteAt(pc + 4) !== 0xA9 || byteAt(pc + 6) !== 0x85) return;
+        if (byteAt(pc + 7) !== byteAt(pc + 3) + 1) return;
+        if (!seen[pc + 2] || !seen[pc + 4] || !seen[pc + 6]) return;
+        var table = byteAt(pc + 1) | (byteAt(pc + 5) << 8);
+        if (table < 0x8000 || table > 0xFFF0 || seededTables[table]) return;
+        var q = pc + 8, dispatch = false;
+        while (q < pc + 24 && seen[q]) {
+          if (byteAt(q) === 0x6C) { dispatch = true; break; }
+          var qlen = OP_LEN[byteAt(q)];
+          if (!qlen) break;
+          q += qlen;
+        }
+        if (!dispatch) return;
+        var entries = [];
+        for (var i = 0; i < 32; i++) {
+          var off = table - 0x8000 + 2 * i;
+          if (off + 1 >= prg.length) break;
+          var entry = prg[off] | (prg[off + 1] << 8);
+          if (entry < 0x8000 || entry > 0xFFFD) break;
+          if (entry < table - 0x400 || entry > table + 0x800) break;
+          if (!entryDecodes(entry)) break;
+          entries.push(entry);
+        }
+        if (entries.length >= 2) {
+          seededTables[table] = true;
+          seeds = seeds.concat(entries);
+        }
+      });
+      if (!seeds.length) break;
+      traverse(seeds);
+    }
+    if (ambiguous || sites.length > 32) {
+      return { ok: false, reason: "sites" };
+    }
+    /* Plausible register write in unreachable bytes: refuse. */
+    var siteSet = {};
+    sites.forEach(function (o) { siteSet[o] = true; });
+    for (var i = 2; i + 2 < prg.length; i++) {
+      if (siteSet[i]) continue;
+      if (prg[i] !== 0x8D && prg[i] !== 0x8E && prg[i] !== 0x8C) continue;
+      var a2 = prg[i + 1] | (prg[i + 2] << 8);
+      if (a2 !== 0x4100 && a2 !== 0x4120) continue;
+      var prevLoad = prg[i - 2] === 0xA9 || prg[i - 2] === 0xA5 ||
+        prg[i - 2] === 0xA2 || prg[i - 2] === 0xA0 ||
+        prg[i - 2] === 0xA6 || prg[i - 2] === 0xA4 ||
+        prg[i - 2] === 0x29 || prg[i - 2] === 0x09;
+      if (prevLoad) return { ok: false, reason: "sites" };
+    }
+    /* No write sites: CHR bank is whatever power-on left.
+       Only the emulator-proven 16 Mahjang (CHR 16 KB, relies
+       on power-on bank 1) is converted, by swapping the CHR
+       halves; any other no-write game is refused rather
+       than guessing its initial bank. CHR 8 KB has a single
+       bank, so no switching is needed either way. */
+    var swap = false;
+    if (!sites.length && rom.chrKB !== 8) {
+      var both = new Uint8Array(rom.prg.length + rom.chr.length);
+      both.set(rom.prg); both.set(rom.chr, rom.prg.length);
+      if (rom.chrKB === 16 && crc32(both) === 0xCC868D4E) swap = true;
+      else return { ok: false, reason: "sites" };
+    }
+    var limit = prg.length - 6, target = -1;
+    var runStart = -1, runLen = 0, bestStart = -1, bestLen = 0;
+    for (i = 0; i < limit; i++) {
+      if (prg[i] === 0xFF) {
+        if (!runLen) runStart = i;
+        runLen++;
+        if (runLen > bestLen) { bestLen = runLen; bestStart = runStart; }
+      } else runLen = 0;
+    }
+    if (bestLen >= 8) target = bestStart;
+    if (target < 0) {
+      for (i = limit - 1; i >= 0; i--) if (prg[i] === 0xFF) { target = i; break; }
+    }
+    if (target < 0) {
+      for (i = limit - 1; i >= 0; i--) {
+        if ((prg[i] & 3) === 3) { target = i; break; }
+      }
+    }
+    if (target < 0) return { ok: false, reason: "target" };
+    return {
+      ok: true, sites: sites, target: 0x8000 + target, swap: swap
+    };
+  }
+
+  function mapper79113Candidate(rom) {
+    var a = analyzeMapper79113(rom);
+    if (!a.ok) return null;
+    return {
+      id: "V1", confidence: "protect", modeBase: 0xA0,
+      prgKB: 32, chrKB: 32, hidden: false, chrOwnSide: false,
+      chrOnLastSide: false, layout: "patch79113",
+      mirrorFlip: false, pad: "duplicate", patch: a
+    };
+  }
+
 
   /* ---------- Protect-class mappers 23/25/16/1/4 ----------
      Each converter above was generalized from a prototype proven
@@ -590,6 +764,10 @@ var GD = (function () {
          Anything else is refused, never pure-wrapped. */
       var c87 = mapper87Candidate(rom);
       return c87 ? [c87] : [];
+    }
+    if (rom.mapper === 79 || rom.mapper === 113) {
+      var c79113 = mapper79113Candidate(rom);
+      return c79113 ? [c79113] : [];
     }
     if (rom.mapper === 70 || rom.mapper === 152) {
       /* The device mode that resembles Mapper 70/152 has its latch
@@ -796,6 +974,22 @@ var GD = (function () {
         chr.set(bank(1), 16384); chr.set(bank(1), 24576);
       }
     }
+    if (cand.layout === "patch79113") {
+      var a79113 = analyzeMapper79113(rom);
+      if (!a79113.ok) throw { code: "unsupported79113" };
+      prg = new Uint8Array(rom.prg);
+      a79113.sites.forEach(function (off) {
+        prg[off + 1] = a79113.target & 0xFF;
+        prg[off + 2] = (a79113.target >> 8) & 0xFF;
+      });
+      chr = new Uint8Array(32768);
+      var banks = rom.chrKB / 8;
+      for (var slot = 0; slot < 4; slot++) {
+        var bk = a79113.swap ? (slot % 2 === 0 ? 1 : 0)
+                             : Math.min(slot, banks - 1);
+        chr.set(rom.chr.subarray(bk * 8192, (bk + 1) * 8192), slot * 8192);
+      }
+    }
     if (cand.layout === "permuted70") {
       prg = permuted70Prg(rom.prg);
     } else if (cand.layout === "reverse180" && prg.length >= 256 * 1024) {
@@ -977,7 +1171,7 @@ var GD = (function () {
   return {
     CATALOGUE: CATALOGUE, FAMILIES: FAMILIES, hex2: hex2,
     parseRom: parseRom, planCandidates: planCandidates,
-    analyzeMapper87: analyzeMapper87, protectConvert: protectConvert,
+    analyzeMapper87: analyzeMapper87, analyzeMapper79113: analyzeMapper79113, protectConvert: protectConvert,
     convert: convert, parseSide: parseSide, familyGuess: familyGuess,
     zipStore: zipStore
   };
@@ -994,14 +1188,14 @@ var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;retur
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
-var PAGE_VERSION="202612201154";
+var PAGE_VERSION="202612201221";
 function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
 function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
 /* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */
 function convertOneSide(bytes){
   var rom;
   try{rom=GD.parseRom(bytes);}catch(e){return {ok:false,reason:(e&&e.code==="truncated")?"檔案唔完整，轉唔到。":"呢個唔係 .nes 檔案，轉唔到。"};}
-  if([0,3,87].indexOf(rom.mapper)<0){
+  if([0,3,87,79,113].indexOf(rom.mapper)<0){
     return {ok:false,reason:"呢隻唔係一面碟，或者呢個公測版未支援，轉唔到。",mapper:rom.mapper};
   }
   var cands;
