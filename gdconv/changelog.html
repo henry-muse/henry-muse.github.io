@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.18</title>
+<title>gdconv 更新紀錄 v3.19</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,13 +29,14 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.18）。</p>
+  <p class="sub">只顯示最新一次更新（v3.19）。</p>
 
   <div class="card">
-    <h2>v3.18 更新內容</h2>
+    <h2>v3.19 更新內容</h2>
     <ul>
-      <li>測試器聲音修復：之前每幀出一個細 buffer，幀時間一抖就窒聲。而家跟 1side 公測版一樣，樣本累積成約 43ms chunk、約 90ms lead 背靠背排程，加 DC-block 同 40Hz highpass 去 click；暫停／Reset／換碟／靜音會清走排隊同已排程嘅聲，唔會殘聲。轉換核心冇改，轉換輸出同 v3.17 一樣，舊碟唔使重新轉。</li>
-      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531，同 v3.17 一樣（今次冇改轉換）。</li>
+      <li>加「反映意見」：轉換完成後可以揀完全正常／出現問題（黑mon・灰畫面／爛圖・爛字／爛聲／hang機，可多選）、用咩試（真機／PC版模擬器／網頁模擬器）、附加備註，同 1side 公測版一樣做法。撳「直接提交」會將意見同診斷 zip（出現問題先包 memory dump，唔包 ROM）直接傳畀我哋，唔使再 email；提交唔到可以下載 zip 再 email（標題 gdconvbugreport）。資料會標明係邊個網站提交（gdconv／1side）。</li>
+      <li>轉換核心冇改，轉換輸出同 v3.18 一樣，舊碟唔使重新轉。</li>
+      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531，同 v3.18 一樣（今次冇改轉換）。</li>
     </ul>
     <p class="note">真機待 Benny 測試；寫法唔規律嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>

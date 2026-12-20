@@ -184,6 +184,31 @@
     border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:vertical;
   }
   .comment-status{color:var(--sub);font-size:14px;margin-top:10px;min-height:20px}
+
+  .feedback-wrap{margin-top:28px;text-align:center}
+  .feedback-wrap .btn{font-size:18px;padding:12px 34px}
+  .feedback-wrap .btn[aria-pressed="true"]{background:var(--blue);color:#fff}
+  #feedbackPanel{margin:16px auto 0;max-width:560px;text-align:left;background:var(--card);border-radius:24px;padding:22px 24px;line-height:1.7}
+  #feedbackPanel p{margin:0 0 10px}
+  .fbQ{font-weight:700;font-size:18px}
+  .fbChoices{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+  .fbChoices button{flex:1;font:inherit;font-size:17px;font-weight:700;padding:12px;border-radius:999px;border:2px solid var(--line);background:var(--card2);color:var(--ink);cursor:pointer}
+  .fbChoices button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+  #fbSymptoms,#fbTestEnv{margin:0 0 12px}
+  #fbSymptoms label,#fbTestEnv label{display:block;font-size:17px;padding:8px 4px;cursor:pointer}
+  #fbSymptoms input,#fbTestEnv input{width:20px;height:20px;vertical-align:-3px;margin-right:8px;accent-color:var(--blue)}
+  #fbRemarks{width:100%;font:inherit;font-size:16px;line-height:1.6;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card2);color:var(--ink);resize:vertical}
+  #fbSubmit{width:100%;font:inherit;font-size:18px;font-weight:700;padding:14px;border:0;border-radius:999px;background:var(--blue);color:#fff;cursor:pointer;margin:6px 0 8px}
+  #fbSubmit:disabled{opacity:.35;cursor:default}
+  #fbSubmitMsg{font-weight:700;min-height:24px;margin:0 0 8px}
+  .fbProgress{height:14px;border-radius:999px;background:var(--line);overflow:hidden;margin:0 0 10px}
+  .fbProgressBar{height:100%;width:0%;background:var(--blue);border-radius:999px;transition:width .25s}
+  #fbDownload{width:100%;font:inherit;font-size:16px;font-weight:700;padding:12px;border:2px solid var(--blue);border-radius:999px;background:transparent;color:var(--blue);cursor:pointer;margin:6px 0 12px}
+  #fbDownload:disabled{opacity:.35;cursor:default}
+  .fbNote{color:var(--sub)}
+  .copyRow{display:flex;gap:10px;align-items:center;margin:0 0 12px;flex-wrap:wrap}
+  .copyRow code{font-family:ui-monospace,Menlo,monospace;background:var(--card2);padding:8px 12px;border-radius:10px}
+  .copyRow button{font:inherit;font-weight:600;padding:8px 18px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--blue);cursor:pointer}
   .tester-screen{position:relative;background:#000;border-radius:20px;overflow:hidden;aspect-ratio:256/240;max-height:72vh;margin:0 auto}
   .tester-screen canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
   .tester-drop{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(0,0,0,.55);color:#eee;font-size:16px;line-height:1.6}
@@ -344,6 +369,43 @@
     <button type="button" class="btn secondary" id="testBtn" hidden data-i18n="testConvert"></button>
   </div>
 
+
+  <div class="feedback-wrap" id="feedbackWrap" hidden>
+    <button type="button" class="btn secondary" id="feedbackBtn" aria-expanded="false">反映意見</button>
+    <section id="feedbackPanel" hidden aria-label="反映意見">
+      <p class="fbQ">轉換後的遊戲：</p>
+      <div class="fbChoices">
+        <button type="button" id="fbNormalBtn" aria-pressed="false">完全正常</button>
+        <button type="button" id="fbProblemBtn" aria-pressed="false">出現問題</button>
+      </div>
+      <div id="fbSymptoms" hidden>
+        <p>出現咩問題？（可以多選）</p>
+        <label><input type="checkbox" value="黑mon/灰畫面">黑mon／灰畫面</label>
+        <label><input type="checkbox" value="爛圖/爛字">爛圖／爛字</label>
+        <label><input type="checkbox" value="爛聲">爛聲</label>
+        <label><input type="checkbox" value="hang機">hang機</label>
+      </div>
+      <div id="fbTestEnv">
+        <p>你用咩試？（可以多選）</p>
+        <label><input type="checkbox" value="真機">真機</label>
+        <label><input type="checkbox" value="PC版模擬器">PC版模擬器</label>
+        <label><input type="checkbox" value="網頁模擬器">網頁模擬器</label>
+      </div>
+      <p><label for="fbRemarks">附加備註（可選）：</label></p>
+      <textarea id="fbRemarks" rows="3" maxlength="2000" placeholder="有咩想補充，寫喺呢度…"></textarea>
+      <p id="fbThanks" aria-live="polite"></p>
+      <button type="button" id="fbSubmit" disabled>直接提交</button>
+      <p id="fbSubmitMsg" aria-live="polite"></p>
+      <div class="fbProgress" id="fbProgress" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="fbProgressBar" id="fbProgressBar"></div></div>
+      <button type="button" id="fbDownload" disabled>下載意見 zip（內有 CSV）</button>
+      <p class="fbNote">「直接提交」會將意見資料同診斷 zip（唔包 ROM）傳畀我哋，唔使再 email。如果提交唔到，先下載 zip，再 email 畀我哋，唔使附 ROM。如果冇自動下載，<a id="fbBugDownload" href="#" download>撳呢度下載</a>。</p>
+      <p>電郵地址：</p>
+      <div class="copyRow"><code>vghk-muse@muse.ai</code><button type="button" id="fbCopyEmail">複製</button></div>
+      <p>電郵標題（照抄，唔好改）：</p>
+      <div class="copyRow"><code>gdconvbugreport</code><button type="button" id="fbCopySubject">複製</button></div>
+      <p id="fbCopyMsg" aria-live="polite"></p>
+    </section>
+  </div>
   <div class="report-card" id="reportCard">
     <h2 data-i18n="reportTitle"></h2>
     <p id="reportSummary"></p>
@@ -487,7 +549,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.18">· v3.18</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.19">· v3.19</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -10564,7 +10626,7 @@ var GD = (function () {
   var state = {
     fileName: null, baseName: "game", rom: null, candidates: [],
     selected: 0, records: [], pendingReport: null, statusHtml: "",
-    comment: "", unlocked: false, lastSides: null, lastBaseName: ""
+    comment: "", unlocked: false, lastSides: null, lastBaseName: "", romBytes: null, romSha256: "", lastMode: null
   };
 
   function t() { return T[lang]; }
@@ -10820,6 +10882,9 @@ var GD = (function () {
       return;
     }
     state.fileName = name;
+    state.romBytes = bytes; state.romSha256 = "";
+    if (typeof sha256HexFb === "function") sha256HexFb(bytes).then(function (h) { state.romSha256 = h; });
+    if (typeof resetFeedback === "function") resetFeedback(true);
     state.baseName = baseNameOf(name);
     state.rom = rom;
     state.candidates = GD.planCandidates(rom);
@@ -10923,6 +10988,8 @@ var GD = (function () {
         return { name: state.baseName + "." + s.letter, bytes: s.bytes };
       });
       state.lastBaseName = state.baseName;
+      state.lastMode = chosenOut.mode;
+      if (typeof resetFeedback === "function") { resetFeedback(false); $("feedbackWrap").hidden = false; }
       $("testBtn").hidden = !state.unlocked;
     } else {
       state.lastSides = null;
@@ -11280,11 +11347,11 @@ var GD = (function () {
       }).join("");
     }).catch(function () { return ""; });
   }
-  function downloadMemDump() {
-    if (!testerCore || !testerCore._gd_dump_build) return;
+  function buildMemDumpFiles() {
+    if (!testerCore || !testerCore._gd_dump_build) return Promise.reject(new Error("preview core not ready"));
     var wasPaused = testerPaused; testerPaused = true;
     var len = testerCore._gd_dump_build();
-    if (!len) { testerPaused = wasPaused; return; }
+    if (!len) { testerPaused = wasPaused; return Promise.reject(new Error("dump empty")); }
     var ptr = testerCore._gd_dump_data();
     var raw = testerCore.HEAPU8.slice(ptr, ptr + len);
     var frame = testerCore._gd_frame_count(), pc = testerCore._gd_pc(), mode = testerCore._gd_mode();
@@ -11299,9 +11366,9 @@ var GD = (function () {
       regions.push({ name: mk.name, file: mk.name.toLowerCase() + ".bin", size: mk.size,
                      bytes: raw.slice(mk.start, mk.start + mk.size) });
     });
-    Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
+    return Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.18",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.19",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
@@ -11324,14 +11391,330 @@ var GD = (function () {
       var files = [{ name: "README.txt", bytes: enc.encode(readme) },
                    { name: "manifest.json", bytes: enc.encode(JSON.stringify(manifest, null, 2)) }]
         .concat(regions.map(function (r) { return { name: r.file, bytes: r.bytes }; }));
-      var a = document.createElement("a");
-      a.href = URL.createObjectURL(zipStore(files));
-      a.download = (state.lastBaseName || "gdconv") + "-memdump-f" + frame + ".zip";
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      return { files: files, frame: frame };
     });
   }
+  function downloadMemDump() {
+    buildMemDumpFiles().then(function (d) {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(zipStore(d.files));
+      a.download = (state.lastBaseName || "gdconv") + "-memdump-f" + d.frame + ".zip";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    }).catch(function () {});
+  }
   $("testerDumpBtn").addEventListener("click", downloadMemDump);
+
+  /* ---------- 反映意見 (same as 1side; site="gdconv") ----------
+     Direct submit via Firebase anonymous auth + Firestore chunked zip
+     (collection feedback_1side shared with 1side, distinguished by the
+     site field). Loaded lazily on click; failure falls back to
+     download zip + email (subject gdconvbugreport). Never uploads ROM. */
+  var FB_SITE = "gdconv", FB_VERSION = "v3.19";
+  var fbChoice = "", fbSubmitted = false, fbBusy = false, fbBugUrl = null;
+  function sha256HexFb(bytes) {
+    if (!(window.crypto && crypto.subtle && crypto.subtle.digest)) return Promise.resolve("");
+    return crypto.subtle.digest("SHA-256", bytes).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return b.toString(16).padStart(2, "0"); }).join("");
+    }).catch(function () { return ""; });
+  }
+  function fbCsvCell(v) {
+    v = String(v === undefined || v === null ? "" : v);
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  function buildFeedbackCsv(m) {
+    var cols = ["site","timestamp","timezone","page_version","result","symptoms",
+      "game_file_name","rom_size_bytes","rom_sha256","converted_file_name",
+      "side_count","side_size_bytes","side_sha256","mapper","doctor_mode",
+      "frame_count","pc","preview_running","user_agent","language","screen",
+      "test_environment","remarks","input_type"];
+    var row = [m.site,m.timestamp,m.timezone,m.pageVersion,m.result,(m.symptoms||[]).join(";"),
+      m.fileName,m.romSize,m.romSha256,m.sideName,m.sideCount,m.sideSize,m.sideSha256,
+      m.mapper,m.mode,m.frameCount,m.pc,m.previewRunning,m.userAgent,m.language,m.screen,
+      (m.testEnvironments||[]).join(";"),m.remarks||"",m.inputType||""];
+    return cols.join(",") + "\r\n" + row.map(fbCsvCell).join(",") + "\r\n";
+  }
+  function zipBytesOf(files) {
+    return zipStore(files).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  function packFeedbackZip(m, dumpFiles, note) {
+    var enc = new TextEncoder();
+    var files = [{ name: "feedback.csv", bytes: enc.encode("\uFEFF" + buildFeedbackCsv(m)) }];
+    if (note) files.push({ name: "note.txt", bytes: enc.encode(note) });
+    (dumpFiles || []).forEach(function (f) { files.push({ name: "memdump/" + f.name, bytes: f.bytes }); });
+    return zipBytesOf(files);
+  }
+  function fbChecked(id) {
+    var out = [], boxes = $(id).querySelectorAll("input[type=checkbox]:checked");
+    for (var i = 0; i < boxes.length; i++) out.push(boxes[i].value);
+    return out;
+  }
+  function gatherFeedbackMeta() {
+    var tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    var sides = state.lastSides || [];
+    return {
+      site: FB_SITE, timestamp: new Date().toISOString(), timezone: tz,
+      pageVersion: FB_VERSION,
+      result: fbChoice === "normal" ? "完全正常" : "出現問題",
+      symptoms: fbChoice === "problem" ? fbChecked("fbSymptoms") : [],
+      fileName: state.fileName || "", romSize: state.romBytes ? state.romBytes.length : "",
+      romSha256: state.romSha256 || "",
+      sideName: sides.map(function (x) { return x.name; }).join(";"),
+      sideCount: sides.length,
+      sideSize: sides.reduce(function (a, x) { return a + x.bytes.length; }, 0),
+      sideSha256: state.sideSha256 || "",
+      mapper: state.rom ? state.rom.mapper : "",
+      mode: (testerCore && testerCore._gd_mode) ? testerCore._gd_mode() :
+            (state.lastMode === null ? "" : state.lastMode),
+      frameCount: (testerCore && testerCore._gd_frame_count) ? testerCore._gd_frame_count() : "",
+      pc: (testerCore && testerCore._gd_pc) ? "0x" + testerCore._gd_pc().toString(16).toUpperCase().padStart(4, "0") : "",
+      previewRunning: testerRunning ? "yes" : "no",
+      userAgent: navigator.userAgent || "", language: navigator.language || "",
+      screen: window.screen ? window.screen.width + "x" + window.screen.height : "",
+      testEnvironments: fbChecked("fbTestEnv"),
+      remarks: $("fbRemarks").value.trim(), inputType: "nes_converted"
+    };
+  }
+  function fbReady() {
+    return fbChecked("fbTestEnv").length > 0 &&
+      (fbChoice === "normal" || (fbChoice === "problem" && fbChecked("fbSymptoms").length > 0));
+  }
+  function fbUpdateEnabled() {
+    var ok = fbReady();
+    $("fbDownload").disabled = !ok;
+    $("fbSubmit").disabled = !ok || fbSubmitted;
+  }
+  function resetFeedback(hideWrap) {
+    fbChoice = ""; fbSubmitted = false;
+    if (hideWrap) $("feedbackWrap").hidden = true;
+    $("feedbackPanel").hidden = true;
+    $("feedbackBtn").setAttribute("aria-expanded", "false");
+    $("fbNormalBtn").setAttribute("aria-pressed", "false");
+    $("fbProblemBtn").setAttribute("aria-pressed", "false");
+    $("fbSymptoms").hidden = true;
+    Array.prototype.forEach.call($("feedbackPanel").querySelectorAll("input[type=checkbox]"),
+      function (c) { c.checked = false; });
+    $("fbRemarks").value = ""; $("fbThanks").textContent = ""; $("fbSubmitMsg").textContent = "";
+    $("fbProgress").hidden = true; $("fbProgressBar").style.width = "0%";
+    fbUpdateEnabled();
+  }
+  function chooseFeedback(which) {
+    fbChoice = which; fbSubmitted = false; $("fbSubmitMsg").textContent = "";
+    $("fbNormalBtn").setAttribute("aria-pressed", which === "normal" ? "true" : "false");
+    $("fbProblemBtn").setAttribute("aria-pressed", which === "problem" ? "true" : "false");
+    $("fbSymptoms").hidden = which !== "problem";
+    $("fbThanks").textContent = which === "problem"
+      ? "唔好意思。揀埋出現咩問題同用咩試，再撳下面「直接提交」。"
+      : "多謝你。揀埋用咩試，再撳下面「直接提交」就得。";
+    fbUpdateEnabled();
+  }
+  function buildFeedbackPackage() {
+    /* side hash = sha256 of concatenated side bytes, in order */
+    var sides = state.lastSides || [];
+    var total = sides.reduce(function (a, x) { return a + x.bytes.length; }, 0);
+    var cat = new Uint8Array(total), off = 0;
+    sides.forEach(function (x) { cat.set(x.bytes, off); off += x.bytes.length; });
+    return sha256HexFb(cat).then(function (h) {
+      state.sideSha256 = h;
+      var meta = gatherFeedbackMeta();
+      var dumpPromise = fbChoice === "problem"
+        ? buildMemDumpFiles().then(function (d) { return { files: d.files, note: "" }; })
+          .catch(function (e) {
+            return { files: [], note: "RAM dump 出唔到（" + String(e && e.message || e) +
+              "）。CSV 入面有 game 資料，麻煩照 email 講低邊隻 game。\n" };
+          })
+        : Promise.resolve({ files: [], note: "" });
+      return dumpPromise.then(function (d) {
+        return packFeedbackZip(meta, d.files, d.note).then(function (bytes) {
+          return { meta: meta, bytes: bytes,
+                   name: (state.lastBaseName || "gdconv") + "-feedback-" + FB_VERSION + ".zip" };
+        });
+      });
+    });
+  }
+  function setFbBugDownload(bytes, name) {
+    if (fbBugUrl) URL.revokeObjectURL(fbBugUrl);
+    fbBugUrl = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+    var link = $("fbBugDownload"); link.href = fbBugUrl; link.download = name;
+  }
+  function downloadFeedbackZip() {
+    if (!fbChoice) return;
+    var btn = $("fbDownload"); btn.disabled = true; btn.textContent = "製作緊…";
+    buildFeedbackPackage().then(function (pkg) {
+      setFbBugDownload(pkg.bytes, pkg.name);
+      var a = document.createElement("a");
+      a.href = fbBugUrl; a.download = pkg.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      $("fbThanks").textContent = "多謝你嘅回覆。麻煩將啱啱下載嘅 zip email 畀我哋（標題 gdconvbugreport）。";
+    }).catch(function () {
+      $("fbThanks").textContent = "zip 出唔到，麻煩照下面地址 email 講低邊隻 game 同咩問題。";
+    }).then(function () { btn.textContent = "下載意見 zip（內有 CSV）"; fbUpdateEnabled(); });
+  }
+  var firebaseConfig={apiKey:"AIzaSyAul5jUZcDSakTOtqL7dtTP-fDUfiwXd9I",
+  authDomain:"henry-muse.firebaseapp.com",projectId:"henry-muse",
+  messagingSenderId:"194665630901",
+  appId:"1:194665630901:web:2217724429a8a0b11202fc"};
+  var ZIP_CHUNK_BYTES = 600 * 1024;
+  function fbNumOrNull(v) {
+    if (v === "" || v === null || v === undefined) return null;
+    var n = Number(v); return isFinite(n) ? Math.round(n) : null;
+  }
+  function fbCapStr(v, n) { return String(v === undefined || v === null ? "" : v).slice(0, n); }
+  function bytesToB64(bytes) {
+    var out = "", CH = 0x8000;
+    for (var i = 0; i < bytes.length; i += CH)
+      out += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    return btoa(out);
+  }
+  function chunkZip(bytes) {
+    var chunks = [];
+    for (var i = 0; i < bytes.length; i += ZIP_CHUNK_BYTES)
+      chunks.push(bytes.subarray(i, Math.min(bytes.length, i + ZIP_CHUNK_BYTES)));
+    if (!chunks.length) chunks.push(new Uint8Array(0));
+    return chunks;
+  }
+  function feedbackDocData(meta, zipInfo, uid, createdAt) {
+    return {
+      site: meta.site,
+      timestamp: fbCapStr(meta.timestamp, 40), timezone: fbCapStr(meta.timezone, 64),
+      page_version: fbCapStr(meta.pageVersion, 20), result: meta.result,
+      symptoms: (meta.symptoms || []).slice(0, 4),
+      game_file_name: fbCapStr(meta.fileName, 255),
+      rom_size_bytes: fbNumOrNull(meta.romSize), rom_sha256: fbCapStr(meta.romSha256, 64),
+      converted_file_name: fbCapStr(meta.sideName, 255),
+      side_count: fbNumOrNull(meta.sideCount),
+      side_size_bytes: fbNumOrNull(meta.sideSize), side_sha256: fbCapStr(meta.sideSha256, 64),
+      mapper: fbNumOrNull(meta.mapper), doctor_mode: fbNumOrNull(meta.mode),
+      frame_count: fbNumOrNull(meta.frameCount), pc: fbCapStr(meta.pc, 16),
+      preview_running: meta.previewRunning === "yes" ? "yes" : "no",
+      user_agent: fbCapStr(meta.userAgent, 512), language: fbCapStr(meta.language, 32),
+      screen: fbCapStr(meta.screen, 32),
+      test_environment: (meta.testEnvironments || []).slice(0, 3),
+      remarks: fbCapStr(meta.remarks, 2000), input_type: fbCapStr(meta.inputType, 32),
+      zip_size_bytes: zipInfo.size, zip_sha256: zipInfo.sha256,
+      zip_chunk_count: zipInfo.chunkCount, zip_chunk_bytes: ZIP_CHUNK_BYTES,
+      uid: uid, created_at: createdAt
+    };
+  }
+  function submitFeedbackToFirebase(meta, bytes, onProgress) {
+    var base = "https://www.gstatic.com/firebasejs/13.5.1/";
+    return Promise.all([
+      import(base + "firebase-app.js"), import(base + "firebase-auth.js"),
+      import(base + "firebase-firestore.js")
+    ]).then(function (mods) {
+      var appMod = mods[0], authMod = mods[1], fsMod = mods[2];
+      var app = null, apps = appMod.getApps();
+      for (var i = 0; i < apps.length; i++) if (apps[i].name === "gdconv-feedback") app = apps[i];
+      if (!app) app = appMod.initializeApp(firebaseConfig, "gdconv-feedback");
+      var auth = authMod.getAuth(app);
+      var authPromise = auth.currentUser
+        ? Promise.resolve(auth.currentUser)
+        : authMod.signInAnonymously(auth).then(function (c) { return c.user; });
+      return authPromise.then(function (user) {
+        var db = fsMod.getFirestore(app);
+        var docRef = fsMod.doc(fsMod.collection(db, "feedback_1side"));
+        var chunks = chunkZip(bytes);
+        return sha256HexFb(bytes).then(function (zipHash) {
+          var chain = Promise.resolve();
+          chunks.forEach(function (chunk, idx) {
+            chain = chain.then(function () {
+              return sha256HexFb(chunk).then(function (chunkHash) {
+                var chunkRef = fsMod.doc(db, "feedback_1side", docRef.id,
+                  "chunks", String(idx).padStart(6, "0"));
+                return fsMod.setDoc(chunkRef, {
+                  index: idx, count: chunks.length, uid: user.uid,
+                  byte_length: chunk.length, sha256: chunkHash,
+                  data_b64: bytesToB64(chunk),
+                  created_at: fsMod.serverTimestamp()
+                });
+              }).then(function () {
+                if (onProgress) onProgress(Math.round(100 * (idx + 1) / (chunks.length + 1)));
+              });
+            });
+          });
+          return chain.then(function () {
+            return fsMod.setDoc(docRef, feedbackDocData(meta, {
+              size: bytes.length, sha256: zipHash, chunkCount: chunks.length
+            }, user.uid, fsMod.serverTimestamp()));
+          }).then(function () {
+            if (onProgress) onProgress(100);
+            return { docId: docRef.id, chunkCount: chunks.length };
+          });
+        });
+      });
+    });
+  }
+  function submitFeedback() {
+    if (!fbChoice || fbBusy || fbSubmitted) return;
+    fbBusy = true;
+    var btn = $("fbSubmit"), msg = $("fbSubmitMsg");
+    btn.disabled = true; $("fbDownload").disabled = true;
+    btn.textContent = "提交緊…"; msg.textContent = "提交緊，唔好閂頁… 0%";
+    $("fbProgress").hidden = false; $("fbProgressBar").style.width = "0%";
+    $("fbProgress").setAttribute("aria-valuenow", "0");
+    buildFeedbackPackage().then(function (pkg) {
+      setFbBugDownload(pkg.bytes, pkg.name);
+      var timeout = new Promise(function (_, reject) {
+        setTimeout(function () { reject(new Error("timeout")); }, 90000);
+      });
+      return Promise.race([
+        submitFeedbackToFirebase(pkg.meta, pkg.bytes, function (pct) {
+          msg.textContent = "提交緊… " + pct + "%";
+          $("fbProgressBar").style.width = pct + "%";
+          $("fbProgress").setAttribute("aria-valuenow", String(pct));
+        }), timeout]);
+    }).then(function () {
+      fbSubmitted = true;
+      $("fbProgressBar").style.width = "100%";
+      $("fbProgress").setAttribute("aria-valuenow", "100");
+      msg.textContent = "提交成功，多謝你嘅回覆！唔使再 email。";
+      $("fbThanks").textContent = "多謝你。";
+    }).catch(function () {
+      $("fbProgress").hidden = true;
+      msg.textContent = "提交唔到，唔好意思。麻煩撳下面「下載意見 zip」，再 email 畀我哋。";
+    }).then(function () {
+      fbBusy = false; btn.textContent = "直接提交"; fbUpdateEnabled();
+    });
+  }
+  function fbCopy(text, label) {
+    var msg = $("fbCopyMsg");
+    function done() { msg.textContent = "已複製" + label + "。"; }
+    function fallback() {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand && document.execCommand("copy");
+        ta.remove();
+        msg.textContent = ok ? "已複製" + label + "。" : "複製唔到，請自己揀住嚟複製：" + text;
+      } catch (e) { msg.textContent = "複製唔到，請自己揀住嚟複製：" + text; }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    else fallback();
+  }
+  $("feedbackBtn").addEventListener("click", function () {
+    var panel = $("feedbackPanel");
+    panel.hidden = !panel.hidden;
+    this.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+  });
+  $("fbNormalBtn").addEventListener("click", function () { chooseFeedback("normal"); });
+  $("fbProblemBtn").addEventListener("click", function () { chooseFeedback("problem"); });
+  function fbChanged() { fbSubmitted = false; $("fbSubmitMsg").textContent = ""; fbUpdateEnabled(); }
+  $("fbSymptoms").addEventListener("change", fbChanged);
+  $("fbTestEnv").addEventListener("change", fbChanged);
+  $("fbRemarks").addEventListener("input", fbChanged);
+  $("fbDownload").addEventListener("click", downloadFeedbackZip);
+  $("fbSubmit").addEventListener("click", submitFeedback);
+  $("fbCopyEmail").addEventListener("click", function () { fbCopy("vghk-muse@muse.ai", "電郵地址"); });
+  $("fbCopySubject").addEventListener("click", function () { fbCopy("gdconvbugreport", "電郵標題"); });
+  if (typeof window !== "undefined") {
+    window.GdconvFeedback = { buildFeedbackCsv: buildFeedbackCsv,
+      feedbackDocData: feedbackDocData, chunkZip: chunkZip,
+      bytesToB64: bytesToB64, ZIP_CHUNK_BYTES: ZIP_CHUNK_BYTES };
+  }
+
   $("adPopDumpBtn").addEventListener("click", downloadMemDump);
   function testerFlushAudio() {
     /* 1side fix: accumulate samples, schedule ~43ms chunks back-to-back

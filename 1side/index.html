@@ -54,6 +54,9 @@ canvas{width:100%;aspect-ratio:256/240;background:#000;display:block;image-rende
 #submitFeedback{width:100%;font:inherit;font-size:18px;font-weight:700;padding:14px;border:0;border-radius:999px;background:#0071e3;color:#fff;cursor:pointer;margin:6px 0 8px}
 #submitFeedback:disabled{background:#bbb;cursor:default}
 #submitMsg{color:#333;font-weight:700;min-height:24px;margin:0 0 8px}
+#submitProgress{height:14px;border-radius:999px;background:#ddd;overflow:hidden;margin:0 0 10px}
+#submitProgress[hidden]{display:none}
+#submitProgressBar{height:100%;width:0%;background:#0071e3;border-radius:999px;transition:width .25s}
 #downloadFeedback{width:100%;font:inherit;font-size:16px;font-weight:700;padding:12px;border:2px solid #0071e3;border-radius:999px;background:#fff;color:#0071e3;cursor:pointer;margin:6px 0 12px}
 #downloadFeedback:disabled{border-color:#bbb;color:#bbb;cursor:default}
 .fbNote{color:#555}
@@ -99,7 +102,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <main>
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
-<p class="version">版本 202612201126</p>
+<p class="version">版本 202612201154</p>
 <p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。已經有 .A 碟檔嘅，可以直接拖入嚟試玩同反映意見。遊戲檔案只會喺你部機處理，唔會上傳。只有你撳「直接提交」反映意見，先會上傳意見資料同診斷 zip（唔包 ROM）。</p>
 <nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
 <button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
@@ -160,6 +163,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p id="thanks" aria-live="polite"></p>
 <button type="button" id="submitFeedback" disabled>直接提交</button>
 <p id="submitMsg" aria-live="polite"></p>
+<div id="submitProgress" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="submitProgressBar"></div></div>
 <button type="button" id="downloadFeedback" disabled>下載意見 zip（內有 CSV）</button>
 <p class="fbNote">「直接提交」會將意見資料同診斷 zip（唔包 ROM）傳畀我哋，唔使再 email。如果提交唔到，先下載 zip，再 email 畀我哋，唔使附 ROM。如果冇自動下載，<a id="bugDownload" href="#" download>撳呢度下載</a>。</p>
 <p>電郵地址：</p>
@@ -183,7 +187,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
 </section>
 <footer>
-© 2026 VintageGadgetHK。版本 202612201126。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+© 2026 VintageGadgetHK。版本 202612201154。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
 轉換核心來自 gdconv v3.17。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
 </footer>
 </main>
@@ -990,7 +994,7 @@ var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;retur
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
-var PAGE_VERSION="202612201126";
+var PAGE_VERSION="202612201154";
 function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
 function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
 /* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */
@@ -1359,13 +1363,13 @@ function csvCell(v){
   return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
 }
 function buildFeedbackCsv(m){
-  var cols=["timestamp","timezone","page_version","result","symptoms",
+  var cols=["site","timestamp","timezone","page_version","result","symptoms",
     "game_file_name","rom_size_bytes","rom_sha256","converted_file_name",
-    "side_size_bytes","side_sha256","mapper","doctor_mode","frame_count",
+    "side_count","side_size_bytes","side_sha256","mapper","doctor_mode","frame_count",
     "pc","preview_running","user_agent","language","screen",
     "test_environment","remarks","input_type"];
-  var row=[m.timestamp,m.timezone,m.pageVersion,m.result,(m.symptoms||[]).join(";"),
-    m.fileName,m.romSize,m.romSha256,m.sideName,m.sideSize,m.sideSha256,
+  var row=[m.site||"1side",m.timestamp,m.timezone,m.pageVersion,m.result,(m.symptoms||[]).join(";"),
+    m.fileName,m.romSize,m.romSha256,m.sideName,1,m.sideSize,m.sideSha256,
     m.mapper,m.mode,m.frameCount,m.pc,m.previewRunning,m.userAgent,m.language,m.screen,
     (m.testEnvironments||[]).join(";"),m.remarks||"",m.inputType||""];
   return cols.join(",")+"\r\n"+row.map(csvCell).join(",")+"\r\n";
@@ -1395,7 +1399,7 @@ function gatherFeedbackMeta(){
   var tz="";
   try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||"";}catch(e){}
   return {
-    timestamp:new Date().toISOString(),timezone:tz,pageVersion:PAGE_VERSION,
+    site:"1side",timestamp:new Date().toISOString(),timezone:tz,pageVersion:PAGE_VERSION,
     result:feedbackChoice==="normal"?"完全正常":"出現問題",
     symptoms:feedbackChoice==="problem"?symptoms:[],
     fileName:m.fileName||"",romSize:m.romSize||"",romSha256:m.romSha256||"",
@@ -1521,12 +1525,13 @@ if(typeof window!=="undefined"){
 }
 function feedbackDocData(meta,zipInfo,uid,createdAt){
   return {
+    site:"1side",
     timestamp:capStr(meta.timestamp,40),timezone:capStr(meta.timezone,64),
     page_version:capStr(meta.pageVersion,20),result:meta.result,
     symptoms:(meta.symptoms||[]).slice(0,4),
     game_file_name:capStr(meta.fileName,255),
     rom_size_bytes:numOrNull(meta.romSize),rom_sha256:capStr(meta.romSha256,64),
-    converted_file_name:capStr(meta.sideName,255),
+    converted_file_name:capStr(meta.sideName,255),side_count:1,
     side_size_bytes:numOrNull(meta.sideSize),side_sha256:capStr(meta.sideSha256,64),
     mapper:numOrNull(meta.mapper),doctor_mode:numOrNull(meta.mode),
     frame_count:numOrNull(meta.frameCount),pc:capStr(meta.pc,16),
@@ -1597,7 +1602,7 @@ function submitFeedback(){
   firebaseBusy=true;
   var btn=$("submitFeedback"),msg=$("submitMsg");
   btn.disabled=true;$("downloadFeedback").disabled=true;
-  btn.textContent="提交緊…";msg.textContent="提交緊，唔好閂頁…";
+  btn.textContent="提交緊…";msg.textContent="提交緊，唔好閂頁… 0%";$("submitProgress").hidden=false;$("submitProgressBar").style.width="0%";$("submitProgress").setAttribute("aria-valuenow","0");
   var pkg=null;
   buildFeedbackPackage().then(function(p){
     pkg=p;setBugDownload(p.bytes,p.name);
@@ -1606,17 +1611,17 @@ function submitFeedback(){
     });
     return Promise.race([
       submitFeedbackToFirebase(p.meta,p.bytes,function(pct){
-        msg.textContent="提交緊… "+pct+"%";
+        msg.textContent="提交緊… "+pct+"%";$("submitProgressBar").style.width=pct+"%";$("submitProgress").setAttribute("aria-valuenow",String(pct));
       }),timeout]);
   }).then(function(res){
     feedbackSubmitted=true;
-    msg.textContent="提交成功，多謝你嘅回覆！唔使再 email。";
+    $("submitProgressBar").style.width="100%";$("submitProgress").setAttribute("aria-valuenow","100");msg.textContent="提交成功，多謝你嘅回覆！唔使再 email。";
     $("thanks").textContent="多謝你。";
     log("feedback submitted: "+res.docId+" ("+res.chunkCount+" chunks, "+
         pkg.bytes.length+" bytes, "+pkg.meta.result+")");
   }).catch(function(e){
     log("feedback submit failed: "+String(e&&e.code||e&&e.message||e));
-    msg.textContent="提交唔到，唔好意思。麻煩撳下面「下載意見 zip」，再 email 畀我哋。";
+    $("submitProgress").hidden=true;msg.textContent="提交唔到，唔好意思。麻煩撳下面「下載意見 zip」，再 email 畀我哋。";
   }).then(function(){
     firebaseBusy=false;btn.textContent="直接提交";
     updateDownloadEnabled();
