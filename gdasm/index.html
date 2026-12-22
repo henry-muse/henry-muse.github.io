@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>gdasm — asm 路線實測</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:20px;line-height:1.6;max-width:900px}
+table{border-collapse:collapse;margin:12px 0;width:100%}th,td{border:1px solid #444;padding:6px 10px;text-align:right}
+th:first-child,td:first-child{text-align:left}h1{font-size:26px}h2{margin-top:28px;color:#8ef}
+.verdict{background:#1d2b1d;border:1px solid #3a5;padding:14px;border-radius:8px}
+small{color:#aaa}
+</style></head><body>
+<h1>gdasm — asm 反編譯路線實測</h1>
+<p>by <b>VintageGadgetHK</b> · 2026-12-22</p>
+<p>有人建議：將 NES 反編譯成 asm 源碼，改成 Game Doctor 支援格式，再編譯、分檔 .A/.B。我哋唔估，實測咗三隻而家仲花畫面嘅 mapper 4 遊戲：Moon Crystal、Mission Impossible、Top Gun – The Second Mission。用借機（Ryzen 7 5800X3D）跑 da65/ca65/ld65（cc65 V2.19），同 gdconv recogniser 對比。</p>
+
+<h2>機器時間（實測）</h2>
+<table><tr><th>步驟</th><th>Moon Crystal</th><th>Mission Impossible</th><th>Top Gun 2</th></tr>
+<tr><td>da65 反組譯全部 banks</td><td>0.072s</td><td>0.034s</td><td>0.035s</td></tr>
+<tr><td>ca65+ld65 重組</td><td>0.250s</td><td>0.109s</td><td>0.111s</td></tr>
+<tr><td>gdconv 轉換（中位數）</td><td>0.138s</td><td>0.143s</td><td>0.173s</td></tr></table>
+<p>反組譯速度唔係樽頸，兩邊都係秒級以下。樽頸係人手驗證。</p>
+
+<h2>反組譯產物</h2>
+<table><tr><th></th><th>Moon</th><th>MI</th><th>TG2</th></tr>
+<tr><td>asm 行數</td><td>176,094</td><td>82,903</td><td>82,180</td></tr>
+<tr><td>.byte 佔比</td><td>19.8%</td><td>31.1%</td><td>27.6%</td></tr>
+<tr><td>重組 byte-identical banks</td><td>31/32</td><td>9/16</td><td>9/16</td></tr>
+<tr><td>證明到係 code（PRG 佔比上限）</td><td>42.4%</td><td>19.5%</td><td>41.0%</td></tr>
+<tr><td>分唔到 data 定 code</td><td>57.6%</td><td>80.5%</td><td>59.0%</td></tr></table>
+<p>重組失敗係 data 誤譯成 code。就算重組成功，入面仍然大量 data 扮指令——改錯就炒表、炒字、炒關卡。MI/TG2 嘅 IRQ handler 仲係 runtime copy 去 RAM，PRG 反組譯本身唔齊。</p>
+
+<h2>改 GD 嘅工作量</h2>
+<table><tr><th></th><th>Moon</th><th>MI</th><th>TG2</th></tr>
+<tr><td>MMC3 寫入 pattern 命中</td><td>3,450</td><td>2,173</td><td>1,984</td></tr>
+<tr><td>gdconv recogniser 自動 patch sites</td><td>797</td><td>139</td><td>218</td></tr>
+<tr><td>可回收 padding</td><td>41,771B</td><td>355B</td><td>4,829B</td></tr>
+<tr><td>numeric absolute operand（shift 即斷）</td><td>5,411</td><td>1,487</td><td>2,240</td></tr></table>
+<p>Bank 本身滿晒：fixed bank 插入 3 bytes 即 overflow。約 3/4 寫入 site 嘅值係 runtime 計出嚟，逐 site 要做 state 證明——即係人手重做 recogniser 嘅工作。</p>
+
+<h2>結論</h2>
+<div class="verdict">
+<p>Asm 路線理論上限高：inline Doctor writes 可以消除 trainer overhead，修到 trainer 修唔到嘅花畫面。但成本估計 2–6 星期/隻（齋睇 listing 都要 82–176 小時）；1,700 隻 gdconv 機器時間約 4.3 分鐘，asm 就算 1 日/隻都 4.7 人年。</p>
+<p><b>Asm 係個別頑固遊戲嘅升級路線，唔能夠取代 recogniser 做 catalogue。</b>最好做法係 hybrid：recogniser 做大批量，頑固遊戲先用 asm 級手改，仲要食 recogniser 嘅 bank/site 分析。</p>
+</div>
+<p><small>實測數據，估計部分已標明。ROM 只作本地分析，冇公開任何 ROM 或反組譯內容。gdconv：<a href="../gdconv/" style="color:#8ef">henry-muse.github.io/gdconv</a></small></p>
+</body></html>
