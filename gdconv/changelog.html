@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.25</title>
+<title>gdconv 更新紀錄 v3.26</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,19 +29,18 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.25）。</p>
+  <p class="sub">只顯示最新一次更新（v3.26）。</p>
 
   <div class="card">
-    <h2>v3.25 更新內容</h2>
+    <h2>v3.26 更新內容</h2>
     <ul>
-      <li>支援 header 宣告雙倍 size 嘅舊 dump：檢查到檔案兩半完全相同，先至自動 trim 返正常 size 再轉；兩半唔同就照舊拒絕，唔會亂估。</li>
-      <li>呢個 trim 只會喺宣告 size 超出所有支援形狀（本身轉唔到）嘅檔案生效，而家轉到嘅 game 輸出逐 byte 不變（343 隻 regression 零改動），舊碟唔使重新轉。</li>
-      <li>1side 同步更新（版本 202612221550）。</li>
-      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531（數字不變）。</li>
+      <li>Mapper 4 有 battery save 嘅遊戲而家可以轉：trainer 會搬去證明安全嘅 WRAM 空位，唔再同存檔區重疊；證明唔到安全就照舊拒絕，唔會亂估。</li>
+      <li>Final Fantasy III、Metal Max、Joy Mech Fight、Ys II、天地を喰らう2 等已喺 emulator 驗證開機同畫面；真機仲待 Benny 師兄測試。存檔只會保留到斷電為止，斷電就會冇。</li>
+      <li>冇 battery 嘅 Mapper 4 遊戲輸出逐 byte 不變（222 隻 regression 零改動），舊碟唔使重新轉。</li>
+      <li>支援清單重新產生：已驗證 16／可行・測試 1265／不支援 448。</li>
     </ul>
     <p class="note">寫法唔規律、證明唔到安全嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>
-</div>
 </div>
 <footer class="brand">VintageGadgetHK</footer>
 <script>
