@@ -549,7 +549,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.23">· v3.23</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.24">· v3.24</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -6301,6 +6301,22 @@ if (typeof module !== "undefined" && module.exports) {
   OPS["STA ay"] = 0x99; OPS["ADC ax"] = 0x7D; // lean init shadow-clear loop
   OPS["DEY "] = 0x88;
 
+  /* Klax-class dense IRQ chain (v3.24): inline CHR
+     select+data retarget, irqdis REF preserve, combined
+     ack/latch/enable. Applied ONLY to games with both the
+     ack/arm idiom and the strict table-pair idiom
+     (tablePair-required gate, 2026-12-22): corpus games
+     without tablePair keep baseline output byte-identical.
+     Inline is ackonly in effect (class games only) and
+     pair-poison disables inlinePair when imm pair data
+     exceeds chrMask. Benny hardware proof pending. */
+  var EXP = { inlinePair: true, inlineSelectImm: true,
+              inlineSelectAll: false, irqdisRef: true,
+              ackArm: true, ackArmFast: true, tablePair: true,
+              offDelta: 100, kDelta: 341, allow1024: true, latchArm: false,
+              enArmSite: 1, delayComp: 40, dataSingleLean: true,
+              inlineRestoreSel: 2, freezeRender: true, bigLatchExtra: 114 };
+
   /* Shadow variables. Base layout keeps them in the trainer page
      tail ($71E0) exactly as the proven prototype; when extra
      entries are appended the code needs that space, so shadows
@@ -6328,13 +6344,15 @@ if (typeof module !== "undefined" && module.exports) {
              NMIY:base+28, NMIA:base+29, NMIP0:base+32,
              NMIPCL0:base+33, NMIPCH0:base+34, NMIA0:base+35,
              NMISEL0:base+36, NMIXSAVE0:base+37, NMIMODE0:base+38,
-             CLONEMIRR:base+0xF0, CLONEDATA:base+0xF1 };
+             CLONEMIRR:base+0xF0, CLONEDATA:base+0xF1,
+             ACCLO:base+0x60, ACCHI:base+0x61 };
   }
   function trainerSourceV28(p, extraNames, shadowBase) {
     var chrBase = p.chrRam ? 0x78 : 0x00;
     /* Clone games: arm IRQ ~4 scanlines early (see lean module);
        measured Astro Fang horizon +1 / HUD -1 vs original. */
-    var irqOff = IRQ_OFF + (p.clone ? -228 : 0);
+    var irqOff = IRQ_OFF + (p.clone ? -228 : 0) +
+      (p.expOffDelta || 0);
     /* NMI return trampoline: see trainerSource comment. Lean
        live scratch is XSAVE (data/latch/enable entries) plus
        MODETMP (dynamic select entry only, so fixed-mode games
@@ -6451,8 +6469,14 @@ if (typeof module !== "undefined" && module.exports) {
       ...(p.clone ? ["JSR arm"]
                    : ["INC PEND", "LDA EN", "BEQ latchdone", "JSR arm"]),
       "latchdone: LDX XSAVE", "PLA", "PLP", "RTS",
-      "irqdis: PHP", "PHA", "LDA #$00", "STA EN", "STA $440C",
-      "PLA", "PLP", "RTS",
+      ...(p.expIrqdisRef
+        ? ["irqdis: PHP", "PHA", "LDA #$00", "STA EN",
+           "LDA REF", "BEQ irqdisoff", "LDA #$FF",
+           "STA $440D", "STA $440C", "JMP irqdisdone",
+           "irqdisoff: LDA #$00", "STA $440C",
+           "irqdisdone: PLA", "PLP", "RTS"]
+        : ["irqdis: PHP", "PHA", "LDA #$00", "STA EN", "STA $440C",
+           "PLA", "PLP", "RTS"]),
       ...(p.clone ? ["irqen: RTS"] : ["irqen: PHP", "PHA", "LDA #$01"]),
       "irqcommon: STA EN", "BEQ irqoff", "LDA PEND", "BEQ irqdone",
       "STX XSAVE", "JSR arm", "LDX XSAVE", "JMP irqdone",
@@ -6462,11 +6486,15 @@ if (typeof module !== "undefined" && module.exports) {
       "LDA $" + hex(p.irqTable || 0x7200, 4) + ",X", "STA TLO",
       "LDA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X",
       "STA THI", "LDA PENDREF", "BEQ armchain", "LDA TLO", "CLC",
-      "ADC #$" + hex(IRQ_K & 0xFF, 2), "STA TLO", "LDA THI",
-      "ADC #$" + hex((IRQ_K >> 8) & 0xFF, 2), "STA THI",
+      "ADC #$" + hex((IRQ_K + (p.expKDelta || 0)) & 0xFF, 2), "STA TLO", "LDA THI",
+      "ADC #$" + hex(((IRQ_K + (p.expKDelta || 0)) >> 8) & 0xFF, 2), "STA THI",
       "LDA $440C", "CMP THI", "BCC armwrite",
       "armchain: LDA #$00", "STA $440C",
-      "armwrite: LDA TLO", "STA $440D", "LDA THI", "STA $440C", "RTS",
+      ...(EXP.enArmSite === 2
+        ? ["armwrite: LDA TLO", "STA $440D", "STA ACCLO",
+           "LDA THI", "STA $440C", "STA ACCHI", "RTS"]
+        : ["armwrite: LDA TLO", "STA $440D", "LDA THI",
+           "STA $440C", "RTS"]),
       ...nmiExit
     ];
     extraNames.forEach(function (name) {
@@ -6482,6 +6510,85 @@ if (typeof module !== "undefined" && module.exports) {
   }
   function extraEntrySourceV28(name, p) {
     if (name === "noop") return ["noop: RTS"];
+    if (name === "ppuMask") return [
+      /* KLAX EXP: STA $2001 hook. Rendering off (BG+sprites
+         disabled) stops MMC3 A12 clocks in the original, so
+         the IRQ counter freezes; the Doctor counter counts
+         CPU cycles regardless and fires handlers through
+         screen-build code, corrupting VRAM writes. Freeze
+         the Doctor counter on render-off; the next NMI
+         latch/enable re-arms. A/flags preserved, X/Y kept.
+         Resume-without-rearm games would lose the chain:
+         experiment only. */
+      "ppuMask: STA $2001", "PHP", "PHA", "AND #$18",
+      "BNE pmDone", "LDA #$00", "STA $440C",
+      "pmDone: PLA", "PLP", "RTS"];
+    if (name === "dataSingle" && EXP.dataSingleLean) return [
+      /* KLAX EXP lean dataSingle: clobbers A/X/flags.
+         Value parked in TMP; slot from SEL as dataSingle. */
+      "dataSingle: STA TMP", "LDA SEL", "AND #$07", "TAX",
+      "LDA TMP", "AND #$" + hex(p.chrMask || 0xFF, 2),
+      "BIT SEL", "BMI dsInv", "STA $4402,X", "RTS",
+      "dsInv: STA $43FE,X", "RTS"];
+    if (name === "dataSingle") return [
+      /* KLAX EXP: data write whose SEL is runtime-known only
+         as CHR single R2-R5 (table-pair idiom). Computes the
+         slot from SEL; wrong if SEL reg is 0/1/6/7 at runtime
+         (experiment gate). A/flags/X preserved via restore. */
+      "dataSingle: PHP", "PHA", "PHA", "STX XSAVE", "LDA SEL",
+      "AND #$07", "TAX", "PLA",
+      "AND #$" + hex(p.chrMask || 0xFF, 2),
+      "BIT SEL", "BMI dsInv", "STA $4402,X", "JMP restore",
+      "dsInv: STA $43FE,X", "JMP restore"];
+    var siteM = /^enArm([DAE])(\d+)$/.exec(name);
+    if (siteM) {
+      /* KLAX EXP per-site arm. D: immediate reset-arm target
+         0x8000+delta, delta = segment cycles - static
+         fire->final-write latency (delay-loop handler).
+         STX $440C resets (X=0 after delay loop). E: same
+         with LDA #$00 reset (no delay-loop proof).
+         A: accumulator arm, ACC += delta(segment cycles),
+         target=ACC; counter restarted early at the ack site
+         (STX $440D) so handler latency is absorbed.
+         EN/PEND/REF skipped: chain-only assumption,
+         experiment only. Clobbers A/flags (D/E keep X). */
+      var dlt = +siteM[2];
+      if (siteM[1] === "A") return [
+        name + ": LDA ACCLO", "CLC",
+        "ADC #$" + hex(dlt & 0xFF, 2), "STA ACCLO", "STA $440D",
+        "LDA ACCHI", "ADC #$" + hex((dlt >> 8) & 0xFF, 2),
+        "STA ACCHI", "STA $440C", "RTS"];
+      var tgt = 0x8000 + dlt;
+      return [
+        ...(siteM[1] === "D" ? [name + ": STX $440C"]
+                             : [name + ": LDA #$00", "STA $440C"]),
+        "LDA #$" + hex(tgt & 0xFF, 2), "STA $440D",
+        "LDA #$" + hex(tgt >> 8, 2), "STA $440C", "RTS"];
+    }
+    if (name === "enArm" && EXP.ackArmFast) return [
+      /* KLAX EXP lean enArm: clobbers A/X/N/Z (carry kept on
+         chain path, clobbered on REF path via arm ADC).
+         Only safe where A/X/flags are dead after the enable
+         site -- NOT proven here, experiment only. Chain path
+         arms inline; REF path defers to arm for K handling. */
+      "enArm: LDA #$01", "STA EN", "LDA REF", "BNE enArmRef",
+      "LDA #$00", "STA $440C", "STA PEND", "LDX LATCH",
+      "LDA $" + hex(p.irqTable || 0x7200, 4) + ",X", "STA $440D",
+      "LDA $" + hex((p.irqTable || 0x7200) + 0x100, 4) + ",X",
+      "STA $440C", "RTS",
+      "enArmRef: STA PENDREF", "LDA #$00", "STA REF", "JMP arm"];
+    if (name === "enArm") return [
+      /* Combined ack/latch/enable tail (KLAX EXP): entered at
+         the enable site of a disable/[reload]/latch/enable
+         idiom with A = latch value, LATCH shadow already
+         stored by the inlined latch site. Acks via arm's
+         $440C write, preserves A/X/flags. REF is sampled
+         here (not at the inlined latch) so a REF=1 first
+         latch still arms relative to NMI counting. */
+      "enArm: PHP", "PHA", "STX XSAVE",
+      "LDA #$01", "STA EN",
+      "LDA REF", "STA PENDREF", "LDA #$00", "STA REF",
+      "JSR arm", "LDX XSAVE", "PLA", "PLP", "RTS"];
     if (name === "indDisp") return [
       /* Indirect-store dispatch (v3.21): X = zp pointer cell,
          Y = index, MODETMP = value. Mapper-range targets go to
@@ -6783,7 +6890,7 @@ if (typeof module !== "undefined" && module.exports) {
            file (code to $73FF, shadows $7400, IRQ table $7500);
            these games were previously broken, hardware proof
            pending like the 768 B lean trainer. */
-        if (!p.indRun || assembled.code.length > 1024) return null;
+        if ((!p.indRun && !p.expAllow1024) || assembled.code.length > 1024) return null;
         trainerLen = 1024;
       } else trainerLen = 768;
     }
@@ -8453,6 +8560,272 @@ if (typeof module !== "undefined" && module.exports) {
         site.dataEntry = "dataS" + (site.sel.v & 0xC7) + nz;
       else site.dataEntry = "dataFastChk" + nz;
     });
+    /* KLAX EXP inline marking. Pair idiom, exact bytes:
+       LDA #imm / STA $8000 / LDA zp|abs|abs,X / STA $8001
+       with imm reg 2-5 and imm bit6 == assumed PRG mode.
+       Select retargets to the SEL shadow ($7400), data to
+       $4400+slot (inv R2-R5 slots 0-3, normal slots 4-7):
+       same length, same cycles, A/flags untouched, exactly
+       as the original STAs. Bypasses chrMask AND (value not
+       proven in range) and the selectA PRG-window remap
+       (bit6 proven equal to assumed mode; a prior unknown
+       select could still have flipped it -- experiment).
+       CHR RAM excluded (needs ORA #$78 base). */
+    var expInline = { pair: 0, selectImm: 0, selectAll: 0,
+                      ackArm: 0, tablePair: 0, latchArm: 0 };
+    /* NARROW 2026-12-22 (Rampart): inline pair bypasses the
+       chrMask AND. If any imm-data pair in this game carries
+       a value over chrMask (Rampart 15/15: $80-$F5 vs mask
+       $7F; Klax/MI/TopGun 0), the game uses high-bit CHR
+       values and its RAM-shadow pair values are likewise
+       unproven -- disable inlinePair for the whole game. */
+    /* tablePair-required pre-scan: ack/arm idiom AND strict
+       table-pair idiom must both be present. */
+    var expSiteByOff = {};
+    analysis.sites.forEach(function (site) {
+      expSiteByOff[site.off] = site;
+    });
+    var expAckCand = 0, expTableCand = 0;
+    analysis.sites.forEach(function (site) {
+      var o = site.off;
+      if (site.cls === "disable" && site.reg === "A") {
+        var q = o + 3, reload = null;
+        if (prg[q] === 0x8E && prg[q + 1] === 0x01 &&
+            prg[q + 2] === 0xC0) { reload = expSiteByOff[q]; q += 3; }
+        if (prg[q] === 0xA9) {
+          var latch = expSiteByOff[q + 2], en = expSiteByOff[q + 5];
+          if (latch && latch.cls === "latch" && latch.reg === "A" &&
+              en && en.cls === "enable" && en.reg === "A" &&
+              (!reload || reload.cls === "reload")) expAckCand++;
+        }
+      }
+      if (site.cls === "select" && site.reg === "A" && o >= 3 &&
+          prg[o - 3] === 0xBD && prg[o + 3] === 0xBD &&
+          (prg[o - 2] | (prg[o - 1] << 8)) + 1 ===
+          (prg[o + 4] | (prg[o + 5] << 8))) {
+        var d = expSiteByOff[o + 6];
+        if (d && d.cls === "data" && d.reg === "A" &&
+            ((prg[d.off + 1] | (prg[d.off + 2] << 8)) & 0xE001) === 0x8001)
+          expTableCand++;
+      }
+    });
+    var expKlaxClass = !chrRam && expAckCand > 0 && expTableCand > 0;
+    expInline.klaxClass = expKlaxClass ? 1 : 0;
+    var expPairPoison = false;
+    if (expKlaxClass && EXP.inlinePair && !chrRam) {
+      var expChrMask = chr.length / 1024 - 1;
+      for (var po = 2; po + 8 < prg.length && !expPairPoison; po++) {
+        if (prg[po] !== 0x8D || prg[po - 2] !== 0xA9) continue;
+        if (((prg[po + 1] | (prg[po + 2] << 8)) & 0xE001) !== 0x8000)
+          continue;
+        var pImm = prg[po - 1];
+        if ((pImm & 7) < 2 || (pImm & 7) > 5) continue;
+        if (prg[po + 3] === 0xA9 && prg[po + 5] === 0x8D &&
+            ((prg[po + 6] | (prg[po + 7] << 8)) & 0xE001) === 0x8001 &&
+            prg[po + 4] > expChrMask)
+          expPairPoison = true;
+      }
+      if (expPairPoison) expInline.pairPoison = 1;
+    }
+    var freezeOffs = [];
+    if (expKlaxClass && EXP.freezeRender) {
+      for (var fo = 0; fo + 2 < prg.length; fo++)
+        if (prg[fo] === 0x8D && prg[fo + 1] === 0x01 &&
+            prg[fo + 2] === 0x20) freezeOffs.push(fo);
+      expInline.freeze = freezeOffs.length;
+    }
+    if (expKlaxClass && (EXP.inlinePair || EXP.inlineSelectImm ||
+         EXP.inlineSelectAll || EXP.ackArm) && !chrRam) {
+      var siteByOff = {};
+      analysis.sites.forEach(function (site) {
+        siteByOff[site.off] = site;
+      });
+      var modeBit = assumedMode ? 0x40 : 0x00;
+      analysis.sites.forEach(function (site) {
+        if (site.cls !== "select" || site.reg !== "A") return;
+        var o = site.off;
+        var immSel = o >= 2 && prg[o - 2] === 0xA9 &&
+                     (prg[o + 1] | (prg[o + 2] << 8)) !== undefined &&
+                     ((prg[o + 1] | (prg[o + 2] << 8)) & 0xE001) === 0x8000;
+        var imm = immSel ? prg[o - 1] : -1;
+        if (EXP.inlinePair && !expPairPoison && immSel &&
+            (imm & 0x40) === modeBit &&
+            (imm & 7) >= 2 && (imm & 7) <= 5) {
+          var loadOp = prg[o + 3];
+          var loadLen = (loadOp === 0xA5 || loadOp === 0xB5 ||
+                         loadOp === 0xA9) ? 2
+                      : (loadOp === 0xAD || loadOp === 0xBD) ? 3 : 0;
+          var d = loadLen ? siteByOff[o + 3 + loadLen] : null;
+          if (d && d.cls === "data" && d.reg === "A" &&
+              ((prg[d.off + 1] | (prg[d.off + 2] << 8)) & 0xE001) === 0x8001) {
+            var reg = imm & 7;
+            site.inlineSelect = true;
+            d.inlineSlot = (imm & 0x80) ? reg - 2 : reg + 2;
+            d.dataEntry = null;
+            expInline.pair++;
+            return;
+          }
+        }
+        if (EXP.inlineSelectImm && immSel &&
+            (imm & 0x40) === modeBit && !site.inlineSelect) {
+          site.inlineSelect = true;
+          expInline.selectImm++;
+        } else if (EXP.inlineSelectAll && !site.inlineSelect) {
+          site.inlineSelect = true;
+          expInline.selectAll++;
+        }
+      });
+      /* KLAX EXP table pair: select A site immediately
+         followed by LDA zp|abs|abs,X / STA $8001, select
+         value not immediate-proven (e.g. LDA $045B,X table).
+         Inline the select to SEL shadow (bit6 flip risk as
+         inlineSelectAll) and route data to dataSingle. */
+      if (EXP.tablePair) {
+        analysis.sites.forEach(function (site) {
+          if (site.cls !== "select" || site.reg !== "A" ||
+              site.inlineSelect) return;
+          var o = site.off;
+          /* strict table idiom: LDA tbl,X / STA $8000 /
+             LDA tbl+1,X / STA $8001 (Klax $045B/$045C,X).
+             A looser select+data pair also matches R6 bank
+             switches (Klax $FF9E) and crashes. */
+          if (!(o >= 3 && prg[o - 3] === 0xBD && prg[o + 3] === 0xBD &&
+                (prg[o - 2] | (prg[o - 1] << 8)) + 1 ===
+                (prg[o + 4] | (prg[o + 5] << 8)))) return;
+          var d = siteByOff[o + 6];
+          if (d && d.cls === "data" && d.reg === "A" &&
+              d.inlineSlot === undefined &&
+              ((prg[d.off + 1] | (prg[d.off + 2] << 8)) & 0xE001) === 0x8001) {
+            site.inlineSelect = true;
+            d.dataEntry = "dataSingle";
+            expInline.tablePair = (expInline.tablePair || 0) + 1;
+          }
+        });
+      }
+      /* KLAX EXP latchArm: latch A site with a reload+enable
+         pair within 48 bytes and no other IRQ site between
+         (Klax NMI: latch $F9BB, reload/enable $F9D7/$F9DA).
+         Latch inlines to LATCH shadow, reload to TMP, enable
+         to enArm (REF sampled at enable). */
+      if (EXP.latchArm) {
+        analysis.sites.forEach(function (site) {
+          if (site.cls !== "latch" || site.reg !== "A" ||
+              site.inlineLatch) return;
+          var cand = analysis.sites.filter(function (x) {
+            return x.off > site.off && x.off <= site.off + 48 &&
+              (x.cls === "reload" || x.cls === "enable" ||
+               x.cls === "latch" || x.cls === "disable");
+          }).sort(function (a, b) { return a.off - b.off; });
+          if (cand.length !== 2 || cand[0].cls !== "reload" ||
+              cand[1].cls !== "enable" || cand[1].enArm ||
+              cand[1].off !== cand[0].off + 3) return;
+          site.inlineLatch = true;
+          cand[0].inlineTmp = true;
+          cand[1].enArm = true;
+          expInline.latchArm = (expInline.latchArm || 0) + 1;
+        });
+      }
+      if (EXP.inlineRestoreSel) {
+        analysis.sites.forEach(function (site) {
+          if (site.cls !== "select" || site.reg !== "A" ||
+              site.inlineSelect) return;
+          var o = site.off;
+          var smallLatch = EXP.inlineRestoreSel !== 2;
+          if (!smallLatch) {
+            for (var b = Math.max(0, o - 160); b + 10 < o; b++) {
+              if (prg[b] === 0x8D && prg[b + 1] === 0x00 &&
+                  prg[b + 2] === 0xE0) {
+                var q2 = b + 3;
+                if (prg[q2] === 0x8E) q2 += 3;
+                if (prg[q2] === 0xA9 && prg[q2 + 1] <= 7)
+                  smallLatch = true;
+              }
+            }
+          }
+          if (smallLatch && o >= 3 && prg[o - 3] === 0xAD &&
+              ((prg[o + 1] | (prg[o + 2] << 8)) & 0xE001) === 0x8000) {
+            site.inlineSelect = true;
+            expInline.restoreSel = (expInline.restoreSel || 0) + 1;
+          }
+        });
+      }
+      /* KLAX EXP combined ack/arm idiom, exact bytes:
+         STA $E000 / [STX $C001] / LDA #imm / STA $C000 /
+         STA $E001. Disable -> NOPx3 (ack deferred to arm's
+         $440C write; EN left stale until enArm sets it),
+         reload -> STX TMP (exact cycles), latch -> STA
+         LATCH shadow, enable -> JSR enArm. */
+      if (EXP.ackArm) {
+        analysis.sites.forEach(function (site) {
+          if (site.cls !== "disable" || site.reg !== "A") return;
+          var o = site.off, q = o + 3, reload = null;
+          if (prg[q] === 0x8E && prg[q + 1] === 0x01 &&
+              prg[q + 2] === 0xC0) {
+            reload = siteByOff[q]; q += 3;
+          }
+          if (prg[q] !== 0xA9) return;
+          var latch = siteByOff[q + 2], en = siteByOff[q + 5];
+          if (!latch || latch.cls !== "latch" || latch.reg !== "A" ||
+              !en || en.cls !== "enable" || en.reg !== "A") return;
+          if (reload && reload.cls !== "reload") return;
+          site.inlineNop = true;
+          if (reload) reload.inlineTmp = true;
+          latch.inlineLatch = true;
+          en.enArm = true;
+          expInline.ackArm++;
+          if (EXP.enArmSite) {
+            /* Delay loop before ack site: [PHA TXA PHA]
+               LDX #n / DEX / BNE -3 / [NOP]. Loop ends X=0,
+               Z=1 regardless of n>=1, so shortening n only
+               moves timing. Latency model: IRQ entry 7 +
+               JMP (zp) 5 + PHA/TXA/PHA 8 + LDX 2 + loop
+               5n-1 + NOP? + NOPx3 6 + reload? 4 + LDA 2 +
+               STA LATCH 4 + JSR 6 + enArm-to-final-write
+               16 (D) ; +3 mean IRQ polling latency. */
+            var latchImm = prg[q + 1];
+            var seg = Math.round((latchImm + 1) * 341 / 3) +
+                      (latchImm >= 16 && expInline.tablePair
+                         ? EXP.bigLatchExtra : 0);
+            var dOff = -1, dN = 0, dNop = 0;
+            var pat = function (o) {
+              return prg[o] === 0xA2 && prg[o + 2] === 0xCA &&
+                     prg[o + 3] === 0xD0 && prg[o + 4] === 0xFD &&
+                     prg[o + 1] >= 1;
+            };
+            if (o >= 5 && pat(o - 5)) { dOff = o - 5; }
+            else if (o >= 6 && prg[o - 1] === 0xEA && pat(o - 6)) {
+              dOff = o - 6; dNop = 1;
+            }
+            var save = 0;
+            if (dOff >= 0) {
+              dN = prg[dOff + 1];
+              save = expInline.tablePair
+                ? Math.min(EXP.delayComp, 5 * (dN - 1)) : 0;
+              save -= save % 5;
+              if (save > 0) {
+                site.delayOff = dOff + 1;
+                site.delayNew = dN - save / 5;
+              }
+            }
+            if (EXP.enArmSite === 2 && dOff >= 0) {
+              site.inlineRestart = true;
+              var rLat = 12 + 8 + 2 + (5 * (dN - save / 5) - 1) +
+                         dNop * 2 + 4 + 3;
+              en.enArmEntry = "enArmA" + (seg - rLat);
+            } else if (dOff >= 0) {
+              var lat = 12 + 8 + 2 + (5 * dN - 1) + dNop * 2 +
+                        6 + (reload ? 4 : 0) + 2 + 4 + 6 + 16 +
+                        3 - save;
+              en.enArmEntry = "enArmD" + (seg - lat);
+            } else {
+              en.enArmEntry = "enArmE" +
+                (seg - 90 + (EXP.delayComp ? 0 : 0));
+            }
+            expInline.siteArm = (expInline.siteArm || 0) + 1;
+          }
+        });
+      }
+    }
     /* extra trainer entries this game's write forms need */
     var extra = {};
     analysis.sites.forEach(function (s) {
@@ -8474,11 +8847,29 @@ if (typeof module !== "undefined" && module.exports) {
       });
     }
     if (dynamicNeeded) {
-      extra.selectA = true;
+      /* Klax class: selectA entry only if some select site
+         is not inlined. Outside the class keep baseline
+         (always present); elision also blocked when an
+         idx00/indRun path may need the entry. */
+      var expAnyInline = analysis.sites.some(function (s) {
+        return s.inlineSelect || s.inlineSlot !== undefined;
+      });
+      if (!expAnyInline || (analysis.indRuns &&
+            analysis.indRuns.length) ||
+          analysis.sites.some(function (s) {
+            return (s.cls === "select" && s.reg === "A" &&
+                    !s.inlineSelect) ||
+                   s.cls === "idx00X" || s.cls === "idx00Y";
+          })) extra.selectA = true;
       analysis.sites.forEach(function (s) {
         if (s.cls === "select" && s.reg !== "A") extra["select" + s.reg] = true;
       });
     }
+    if (freezeOffs.length && expInline.ackArm) extra.ppuMask = true;
+    analysis.sites.forEach(function (s) {
+      if (s.enArmEntry) extra[s.enArmEntry] = true;
+      else if (s.enArm) extra.enArm = true;
+    });
     var nmiOff0 = (nb - 1) * 8192 + (nmiTarget & 0x1FFF);
     var trainerParams = {
       nmiTarget: nmiTarget, mirroring: mirroring,
@@ -8489,7 +8880,19 @@ if (typeof module !== "undefined" && module.exports) {
       indRun: !!(analysis.indRuns && analysis.indRuns.length),
       chrMask: chrRam ? 0x07 : (chr.length / 1024 - 1),
       assumedMode: assumedMode, alwaysRemap: alwaysRemap,
-      specSet: {}
+      specSet: {},
+      /* KLAX EXP gating: OFF latency compensation and the
+         1024 B trainer tier only for games using the ackArm
+         idiom (OFF) / ackArm or tablePair (1024), so other
+         vnext games keep the proven IRQ table and trainer
+         size. irqdis REF-preserve stays global to vnext. */
+      expOffDelta: expInline.tablePair ? EXP.offDelta : 0,
+      /* GATE 2026-12-22: freezeRender/kDelta/irqdisRef only
+         for ackArm-class games; others keep proven trainer. */
+      expGate: !!expInline.tablePair,
+      expKDelta: expInline.tablePair ? EXP.kDelta : 0,
+      expIrqdisRef: !!(EXP.irqdisRef && expInline.tablePair),
+      expAllow1024: EXP.allow1024 && !!expInline.tablePair
     };
     /* Raster subroutine clone (see planCloneV28): only when the
        strict pattern proves out and no specialised inverted-single
@@ -8712,7 +9115,36 @@ if (typeof module !== "undefined" && module.exports) {
     analysis.sites.forEach(function (s) {
       counts[s.cls] = (counts[s.cls] || 0) + 1;
       var bytes = null;
-      if (s.cls === "select" && !dynamicNeeded) {
+      if (s.inlineSelect) {
+        patched[s.off + 1] = trainer.selShadow & 0xFF;
+        patched[s.off + 2] = trainer.selShadow >> 8;
+        return;
+      } else if (s.inlineSlot !== undefined) {
+        patched[s.off + 1] = (0x4400 + s.inlineSlot) & 0xFF;
+        patched[s.off + 2] = (0x4400 + s.inlineSlot) >> 8;
+        return;
+      } else if (s.inlineNop) {
+        if (s.inlineRestart) {
+          patched[s.off] = 0x8E; patched[s.off + 1] = 0x0D;
+          patched[s.off + 2] = 0x44; /* STX $440D restart */
+        } else {
+          patched[s.off] = 0xEA; patched[s.off + 1] = 0xEA;
+          patched[s.off + 2] = 0xEA;
+        }
+        if (s.delayOff !== undefined)
+          patched[s.delayOff] = s.delayNew;
+        return;
+      } else if (s.inlineTmp) {
+        patched[s.off + 1] = (trainer.selShadow + 3) & 0xFF;
+        patched[s.off + 2] = (trainer.selShadow + 3) >> 8;
+        return;
+      } else if (s.inlineLatch) {
+        patched[s.off + 1] = (trainer.selShadow + 1) & 0xFF;
+        patched[s.off + 2] = (trainer.selShadow + 1) >> 8;
+        return;
+      } else if (s.enArm) {
+        bytes = jsr(trainer.entry[s.enArmEntry || "enArm"]);
+      } else if (s.cls === "select" && !dynamicNeeded) {
         patched[s.off + 1] = trainer.selShadow & 0xFF;
         patched[s.off + 2] = trainer.selShadow >> 8;
         return;
@@ -8727,6 +9159,9 @@ if (typeof module !== "undefined" && module.exports) {
       else if (s.cls === "idx30X") bytes = jsr(trainer.entry.irqenX);
       else if (/^idx/.test(s.cls)) bytes = jsr(trainer.entry[s.cls]);
       if (bytes) patched.set(bytes, s.off);
+    });
+    if (expInline.ackArm) freezeOffs.forEach(function (fo) {
+      patched.set(jsr(trainer.entry.ppuMask), fo);
     });
     (analysis.indRuns || []).forEach(function (r) {
       patched.set(jsr(trainer.entry[r.entry]), r.off);
@@ -8818,6 +9253,7 @@ if (typeof module !== "undefined" && module.exports) {
         clone: clonePlan ? { region: clonePlan.region,
           reg: clonePlan.reg, bytes: clonePlan.bytes.length,
           callSites: clonePlan.callSites.length } : null,
+        expInline: expInline,
         siteOffsets: analysis.sites.map(function (x) { return x.off; })
       }
     };
@@ -11726,7 +12162,7 @@ var GD = (function () {
     });
     return Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.23",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.24",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
@@ -11768,7 +12204,7 @@ var GD = (function () {
      (collection feedback_1side shared with 1side, distinguished by the
      site field). Loaded lazily on click; failure falls back to
      download zip + email (subject gdconvbugreport). Never uploads ROM. */
-  var FB_SITE = "gdconv", FB_VERSION = "v3.23";
+  var FB_SITE = "gdconv", FB_VERSION = "v3.24";
   var fbChoice = "", fbSubmitted = false, fbBusy = false, fbBugUrl = null;
   function sha256HexFb(bytes) {
     if (!(window.crypto && crypto.subtle && crypto.subtle.digest)) return Promise.resolve("");
