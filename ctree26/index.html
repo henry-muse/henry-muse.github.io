@@ -61,6 +61,22 @@
       button[aria-pressed="true"] {
         background: rgba(146, 32, 40, .78); border-color: rgba(255, 190, 160, .55);
       }
+      .orn-row {
+        display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+        gap: 6px; pointer-events: auto; max-width: 96vw;
+      }
+      .orn-label {
+        font-size: 12px; color: #d7e5f6; letter-spacing: .1em;
+        text-shadow: 0 1px 6px rgba(0,0,0,.9); padding: 0 2px;
+      }
+      .chip {
+        min-height: 34px; padding: 6px 11px; font-size: 12.5px; font-weight: 600;
+        background: rgba(10, 26, 48, .55); color: #9fb6d4;
+      }
+      .chip[aria-pressed="true"] {
+        background: rgba(146, 32, 40, .82); color: #fff3e6;
+        border-color: rgba(255, 205, 150, .65);
+      }
       .hint {
         font-size: 12px; color: #d7e5f6; text-shadow: 0 1px 6px rgba(0,0,0,.9);
         background: rgba(8, 20, 38, .45); border-radius: 999px; padding: 3px 12px;
@@ -74,7 +90,11 @@
       @media (max-width: 560px) {
         .title p { display: none; }
         .res-chip .small { display: none; }
-        button { padding: 9px 13px; font-size: 13.5px; }
+        button { padding: 8px 12px; font-size: 13px; min-height: 38px; }
+        .chip { padding: 5px 8px; font-size: 11.5px; min-height: 30px; }
+        .orn-label { display: none; }
+        .hint { display: none; }
+        .controls { gap: 6px; padding: 0 8px; }
       }
     </style>
   </head>
@@ -84,7 +104,7 @@
     <div class="hud">
       <div class="title">
         <h1>聖誕樹</h1>
-        <p>100% 程序幾何生成 · 冇用任何貼圖</p>
+        <p>100% 程序幾何生成 · 冇用任何貼圖 · 遊戲帶掛滿樹</p>
       </div>
       <div class="res-chip" id="resChip" title="Canvas 實際像素尺寸">
         <div class="big" id="resBig">— × —</div>
@@ -93,13 +113,22 @@
     </div>
 
     <div class="controls">
+      <div class="orn-row" role="group" aria-label="飾物開關">
+        <span class="orn-label">飾物</span>
+        <button class="chip" type="button" data-orn="mirror" aria-pressed="true">鏡面波</button>
+        <button class="chip" type="button" data-orn="fc" aria-pressed="true">Famicom 帶</button>
+        <button class="chip" type="button" data-orn="sfc" aria-pressed="true">Super Famicom 帶</button>
+        <button class="chip" type="button" data-orn="mdcart" aria-pressed="true">Mega Drive 帶</button>
+        <button class="chip" type="button" data-orn="n64" aria-pressed="true">N64 帶</button>
+        <button class="chip" type="button" data-orn="mddisc" aria-pressed="true">MD 碟</button>
+      </div>
       <div class="btn-row">
-        <button id="btnLights" type="button">燈光：彩色</button>
-        <button id="btnSnow" type="button" aria-pressed="true">落雪</button>
-        <button id="btnSpin" type="button" aria-pressed="true">自動旋轉</button>
+        <button id="btnLights" type="button">LED 燈：彩色</button>
+        <button id="btnSnow" type="button" aria-pressed="true">窗外落雪</button>
+        <button id="btnSpin" type="button" aria-pressed="true">聖誕樹自轉</button>
         <button id="btnReset" type="button">重設視角</button>
       </div>
-      <div class="hint">拖動旋轉 · 滾輪／雙指縮放 · 右鍵拖動平移</div>
+      <div class="hint">拖動旋轉 · 滾輪／雙指縮放 · 撳飾物掣揀掛邊啲</div>
     </div>
 
     <div id="error" role="alert"></div>
@@ -147,8 +176,7 @@
       });
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
-      renderer.shadowMap.autoUpdate = false;
-      renderer.shadowMap.needsUpdate = true;
+      renderer.shadowMap.autoUpdate = false;  /* refreshed every 2nd frame in the loop */
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.18;
       if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) {
@@ -157,7 +185,9 @@
       container.appendChild(renderer.domElement);
 
       var scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0x0a1a30, 0.021);
+      scene.background = new THREE.Color(0x191410);
+      /* No environment map either: 100% plain coloured materials only.
+         Mirror balls get their shine from clearcoat + the room lights. */
 
       var camera = new THREE.PerspectiveCamera(42, 1, 0.1, 220);
 
@@ -171,89 +201,12 @@
       function randRange(a, b) { return a + rand() * (b - a); }
       function pick(arr) { return arr[Math.floor(rand() * arr.length) % arr.length]; }
 
-      /* ---------------- sky dome (shader gradient) ---------------- */
-      var sky = new THREE.Mesh(
-        new THREE.SphereGeometry(110, 32, 20),
-        new THREE.ShaderMaterial({
-          side: THREE.BackSide, depthWrite: false, fog: false,
-          uniforms: {
-            top:     { value: new THREE.Color(0x04101f) },
-            mid:     { value: new THREE.Color(0x0b2444) },
-            horizon: { value: new THREE.Color(0x2c4a6e) }
-          },
-          vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-          fragmentShader: [
-            'varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 horizon;',
-            'void main(){',
-            '  float h = normalize(vP).y;',
-            '  vec3 c = h > 0.22 ? mix(mid, top, smoothstep(0.22, 0.75, h))',
-            '                    : mix(horizon, mid, smoothstep(-0.06, 0.22, h));',
-            '  gl_FragColor = vec4(c, 1.0);',
-            '}'
-          ].join('\n')
-        })
-      );
-      scene.add(sky);
-
-      /* ---------------- stars (round shader points, no sprite) ---------------- */
-      (function addStars() {
-        var N = 1100, pos = new Float32Array(N * 3), phase = new Float32Array(N);
-        for (var i = 0; i < N; i++) {
-          var az = rand() * Math.PI * 2;
-          var el = Math.asin(randRange(0.06, 1));
-          var r = 100;
-          pos[i * 3]     = r * Math.cos(el) * Math.cos(az);
-          pos[i * 3 + 1] = r * Math.sin(el);
-          pos[i * 3 + 2] = r * Math.cos(el) * Math.sin(az);
-          phase[i] = rand() * Math.PI * 2;
-        }
-        var geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
-        var mat = new THREE.ShaderMaterial({
-          transparent: true, depthWrite: false, fog: false,
-          uniforms: { uTime: { value: 0 }, uDpr: { value: 1 } },
-          vertexShader: [
-            'attribute float aPhase; varying float vA;',
-            'uniform float uTime; uniform float uDpr;',
-            'void main(){',
-            '  vA = 0.55 + 0.45 * sin(uTime * 1.6 + aPhase);',
-            '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
-            '  gl_PointSize = (1.4 + fract(aPhase) * 1.8) * uDpr;',
-            '  gl_Position = projectionMatrix * mv;',
-            '}'
-          ].join('\n'),
-          fragmentShader: [
-            'varying float vA;',
-            'void main(){',
-            '  float d = length(gl_PointCoord - 0.5);',
-            '  float a = smoothstep(0.5, 0.12, d) * vA;',
-            '  if (a < 0.01) discard;',
-            '  gl_FragColor = vec4(vec3(0.92, 0.96, 1.0), a);',
-            '}'
-          ].join('\n')
-        });
-        var points = new THREE.Points(geo, mat);
-        points.name = 'stars';
-        scene.add(points);
-        scene.userData.starMat = mat;
-      })();
-
-      /* ---------------- moon ---------------- */
-      (function addMoon() {
-        var moon = new THREE.Mesh(
-          new THREE.SphereGeometry(2.5, 32, 22),
-          new THREE.MeshBasicMaterial({ color: 0xf3ead2, fog: false })
-        );
-        moon.position.set(-44, 35, -80);
-        scene.add(moon);
-      })();
-
       /* ---------------- lights ---------------- */
-      scene.add(new THREE.HemisphereLight(0x8fb4e8, 0x1d2b22, 0.75));
+      scene.add(new THREE.HemisphereLight(0xffe6c4, 0x3a2c20, 0.85));
 
-      var moonLight = new THREE.DirectionalLight(0xcfe0ff, 2.1);
-      moonLight.position.set(-14, 20, -10);
+      /* cool moonlight coming through the window */
+      var moonLight = new THREE.DirectionalLight(0xbdd4f5, 1.35);
+      moonLight.position.set(-9, 13, -16);
       moonLight.castShadow = true;
       moonLight.shadow.mapSize.set(1024, 1024);
       moonLight.shadow.camera.left = -9; moonLight.shadow.camera.right = 9;
@@ -262,85 +215,462 @@
       moonLight.shadow.bias = -0.0006;
       scene.add(moonLight);
 
-      var warmKey = new THREE.PointLight(0xffc98a, 90, 40, 2);
-      warmKey.position.set(7.5, 5.2, 9);
+      /* floor-lamp glow (lamp itself is built with the room below) */
+      var warmKey = new THREE.PointLight(0xffc98a, 85, 34, 2);
+      warmKey.position.set(8.6, 2.75, -8.3);
       scene.add(warmKey);
+
+      /* ceiling pendant glow */
+      var pendantLight = new THREE.PointLight(0xffd9a3, 60, 32, 2);
+      pendantLight.position.set(4.6, 8.35, 2.8);
+      scene.add(pendantLight);
 
 
       var starLight = new THREE.PointLight(0xffd977, 26, 14, 2);
       starLight.position.set(0, 7.55, 0);
       scene.add(starLight);
 
-      /* ---------------- snow ground ---------------- */
-      (function addGround() {
-        var geo = new THREE.CircleGeometry(72, 110, 0, Math.PI * 2);
-        geo.rotateX(-Math.PI / 2);
-        var p = geo.attributes.position;
-        for (var i = 0; i < p.count; i++) {
-          var x = p.getX(i), z = p.getZ(i);
-          var d = Math.sqrt(x * x + z * z);
-          var lift = Math.max(0, d - 4.2);
-          var y = Math.sin(x * 0.32) * Math.cos(z * 0.27) * 0.55 * Math.min(1, lift / 7)
-                + Math.sin(d * 0.55) * 0.16 * Math.min(1, lift / 5);
-          p.setY(i, y - 0.02);
+      /* ===============================================================
+         ORDINARY HOME INTERIOR — all procedural geometry, no textures.
+         Walls are single-sided planes facing inwards, so orbiting
+         outside gives a dollhouse view instead of a blocked camera.
+         =============================================================== */
+      var ROOM_W = 11, ROOM_H = 10.6;
+      var matCache = {};
+      function stdMat(color, rough, metal) {
+        var k = color + '/' + rough + '/' + metal;
+        if (!matCache[k]) matCache[k] = new THREE.MeshStandardMaterial({
+          color: color, roughness: rough == null ? 0.72 : rough,
+          metalness: metal == null ? 0.02 : metal });
+        return matCache[k];
+      }
+      function lamMat(color) {
+        var k = 'L' + color;
+        if (!matCache[k]) matCache[k] = new THREE.MeshLambertMaterial({ color: color });
+        return matCache[k];
+      }
+      function box(parent, w, h, d, mat, x, y, z, ry) {
+        var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        if (ry) m.rotation.y = ry;
+        m.castShadow = true; m.receiveShadow = true;
+        parent.add(m);
+        return m;
+      }
+      function rbox(parent, w, h, d, mat, x, y, z, ry) {
+        var G = THREE.RoundedBoxGeometry || THREE.BoxGeometry;
+        var m = new THREE.Mesh(new G(w, h, d, 3, Math.min(0.06, h * 0.24)), mat);
+        m.position.set(x, y, z);
+        if (ry) m.rotation.y = ry;
+        m.castShadow = true; m.receiveShadow = true;
+        parent.add(m);
+        return m;
+      }
+      function cyl(parent, r1, r2, h, mat, x, y, z, seg) {
+        var m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg || 18), mat);
+        m.position.set(x, y, z);
+        m.castShadow = true; m.receiveShadow = true;
+        parent.add(m);
+        return m;
+      }
+      function ball(parent, r, mat, x, y, z) {
+        var m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat);
+        m.position.set(x, y, z);
+        m.castShadow = true; m.receiveShadow = true;
+        parent.add(m);
+        return m;
+      }
+      /* Merge a static group's meshes by material into a handful of draw
+         calls (software rendering + phone GPUs both thank us). Meshes under
+         a userData.keep node (train wheels) and InstancedMeshes stay put. */
+      function mergeStatic(root) {
+        if (!THREE.BufferGeometryUtils) return;
+        root.updateMatrixWorld(true);
+        var inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+        var groups = {}, order = [], originals = [];
+        (function collect(node, skip) {
+          node.children.slice().forEach(function (child) {
+            var s2 = skip || !!(child.userData && child.userData.keep);
+            if (child.isMesh && !child.isInstancedMesh && !s2) {
+              var key = child.material.uuid + '|' + child.castShadow;
+              if (!groups[key]) {
+                groups[key] = { mat: child.material, cast: child.castShadow,
+                                recv: false, geos: [] };
+                order.push(key);
+              }
+              var g = child.geometry.clone();
+              g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, child.matrixWorld));
+              if (g.index) g = g.toNonIndexed();
+              if (child.receiveShadow) groups[key].recv = true;
+              groups[key].geos.push(g);
+              originals.push(child);
+            }
+            collect(child, s2);
+          });
+        })(root, false);
+        var mergedMeshes = [];
+        for (var i = 0; i < order.length; i++) {
+          var grp = groups[order[i]];
+          if (grp.geos.length < 2) continue;
+          var merged = THREE.BufferGeometryUtils.mergeGeometries(grp.geos, false);
+          if (!merged) return;   /* leave the group exactly as it was */
+          var mesh = new THREE.Mesh(merged, grp.mat);
+          mesh.castShadow = grp.cast;
+          mesh.receiveShadow = grp.recv;
+          mergedMeshes.push({ mesh: mesh, key: order[i] });
         }
-        geo.computeVertexNormals();
-        var ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xc9d8ec }));
-        ground.receiveShadow = true;
-        scene.add(ground);
+        if (!mergedMeshes.length) return;
+        var mergedKeys = {};
+        mergedMeshes.forEach(function (mm) { mergedKeys[mm.key] = true; });
+        originals.forEach(function (o) {
+          var key = o.material.uuid + '|' + o.castShadow;
+          if (mergedKeys[key] && o.parent) o.parent.remove(o);
+        });
+        mergedMeshes.forEach(function (mm) { root.add(mm.mesh); });
+      }
 
-        /* snow sparkles — tiny octahedra catching the light */
-        var sparkGeo = new THREE.OctahedronGeometry(0.035);
-        var sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-        var sparks = new THREE.InstancedMesh(sparkGeo, sparkMat, 420);
-        var m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
-        for (var j = 0; j < 420; j++) {
-          var a = rand() * Math.PI * 2, rr = 1.2 + Math.pow(rand(), 0.6) * 13;
-          v.set(Math.cos(a) * rr, 0.03, Math.sin(a) * rr);
-          q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
-          var sc = randRange(0.5, 1.5); s.set(sc, sc, sc);
-          m.compose(v, q, s);
-          sparks.setMatrixAt(j, m);
+      (function addRoom() {
+        var room = new THREE.Group();
+        scene.add(room);
+        var wallMat  = lamMat(0xa79a84);   /* warm greige */
+        var wainsMat = lamMat(0x77664f);
+        var trimMat  = lamMat(0xe6dcc8);
+        var woodDark = stdMat(0x5b4028, 0.7);
+
+        /* ---- wooden plank floor (instanced, staggered) ---- */
+        (function floor() {
+          var rows = 20, per = 6, N = rows * per;
+          var geo = new THREE.BoxGeometry(3.72, 0.12, 1.06);
+          var mesh = new THREE.InstancedMesh(geo,
+            new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+          mesh.receiveShadow = true;
+          var browns = [0x8a6238, 0x7d5830, 0x966e40, 0x845c34, 0x90663a]
+            .map(function (c) { return new THREE.Color(c); });
+          var m = new THREE.Matrix4(), q = new THREE.Quaternion();
+          var p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+          var idx = 0;
+          for (var r = 0; r < rows; r++) {
+            var z = -ROOM_W + 0.55 + r * 1.1;
+            var off = (r % 2) * 1.86;
+            for (var c = 0; c < per; c++) {
+              var x = -ROOM_W - 1.86 + off + c * 3.72 + 1.86;
+              p.set(x, -0.06, z);
+              m.compose(p, q, sc);
+              mesh.setMatrixAt(idx, m);
+              mesh.setColorAt(idx, browns[Math.floor(rand() * browns.length)]);
+              idx++;
+            }
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+          room.add(mesh);
+        })();
+
+        /* ---- rug under tree + train track ---- */
+        (function rug() {
+          var base = new THREE.Mesh(new THREE.CircleGeometry(4.78, 56), lamMat(0x7c2233));
+          base.rotation.x = -Math.PI / 2; base.position.y = 0.012;
+          base.receiveShadow = true; room.add(base);
+          [[4.34, 4.6, 0xc9a24d], [2.92, 3.04, 0xe8dcc0], [1.28, 1.38, 0xc9a24d]]
+            .forEach(function (ring) {
+              var m = new THREE.Mesh(new THREE.RingGeometry(ring[0], ring[1], 56), lamMat(ring[2]));
+              m.rotation.x = -Math.PI / 2; m.position.y = 0.02;
+              m.receiveShadow = true; room.add(m);
+            });
+        })();
+
+        /* ---- walls / ceiling ---- */
+        function wallPlane(w, h, mat, x, y, z, ry) {
+          var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+          m.position.set(x, y, z); m.rotation.y = ry;
+          m.receiveShadow = true;
+          room.add(m);
+          return m;
         }
-        scene.add(sparks);
-      })();
-
-      /* ---------------- distant pines ---------------- */
-      (function addForest() {
-        /* instanced: 3 draw calls for the whole forest */
-        var N = 34;
-        var trunkMat = new THREE.MeshLambertMaterial({ color: 0x2c2018 });
-        var pineMat  = new THREE.MeshLambertMaterial({ color: 0x1d4229 });
-        var snowMat  = new THREE.MeshLambertMaterial({ color: 0xd3e1f0 });
-        var trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 1, 1, 7), trunkMat, N);
-        var cones  = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), pineMat, N * 3);
-        var caps   = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 9), snowMat, N * 3);
-        var m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-        var pos = new THREE.Vector3(), scl = new THREE.Vector3();
-        var ci = 0;
-        for (var i = 0; i < N; i++) {
-          var a = (i / N) * Math.PI * 2 + randRange(-0.09, 0.09);
-          var dist = randRange(17, 34);
-          var h = randRange(5.5, 11);
-          var bx = Math.cos(a) * dist, bz = Math.sin(a) * dist;
-          e.set(0, rand() * Math.PI * 2, 0); q.setFromEuler(e);
-          pos.set(bx, h * 0.11 - 0.1, bz); scl.set(0.2, h * 0.22, 0.2);
-          m.compose(pos, q, scl); trunks.setMatrixAt(i, m);
-          for (var t = 0; t < 3; t++) {
-            var cr = (1 - t * 0.26) * h * 0.24;
-            var ch = h * 0.42;
-            var cy = h * 0.2 + t * h * 0.24 + ch / 2 - 0.1;
-            pos.set(bx, cy, bz); scl.set(cr, ch, cr);
-            m.compose(pos, q, scl); cones.setMatrixAt(ci, m);
-            pos.set(bx, cy + ch * 0.37, bz); scl.set(cr * 0.34, ch * 0.26, cr * 0.34);
-            m.compose(pos, q, scl); caps.setMatrixAt(ci, m);
-            ci++;
+        var WIN = { x0: -7.3, x1: -2.1, y0: 2.5, y1: 7.7 };  /* window opening */
+        /* back wall in segments around the window hole */
+        wallPlane(WIN.x0 + ROOM_W, ROOM_H, wallMat, (-ROOM_W + WIN.x0) / 2, ROOM_H / 2, -ROOM_W, 0);
+        wallPlane(ROOM_W - WIN.x1, ROOM_H, wallMat, (WIN.x1 + ROOM_W) / 2, ROOM_H / 2, -ROOM_W, 0);
+        wallPlane(WIN.x1 - WIN.x0, WIN.y0, wallMat, (WIN.x0 + WIN.x1) / 2, WIN.y0 / 2, -ROOM_W, 0);
+        wallPlane(WIN.x1 - WIN.x0, ROOM_H - WIN.y1, wallMat,
+          (WIN.x0 + WIN.x1) / 2, (WIN.y1 + ROOM_H) / 2, -ROOM_W, 0);
+        wallPlane(ROOM_W * 2, ROOM_H, wallMat, 0, ROOM_H / 2, ROOM_W, Math.PI);        /* front */
+        wallPlane(ROOM_W * 2, ROOM_H, wallMat, -ROOM_W, ROOM_H / 2, 0, Math.PI / 2);   /* left */
+        wallPlane(ROOM_W * 2, ROOM_H, wallMat, ROOM_W, ROOM_H / 2, 0, -Math.PI / 2);   /* right */
+        var ceil = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W * 2, ROOM_W * 2), lamMat(0xe9e1cf));
+        ceil.rotation.x = Math.PI / 2; ceil.position.y = ROOM_H;
+        room.add(ceil);
+        [-6.5, 0, 6.5].forEach(function (z) {
+          box(room, ROOM_W * 2, 0.34, 0.42, woodDark, 0, ROOM_H - 0.17, z);
+        });
+        /* wainscot + skirting + trim rail on every wall */
+        function wallBand(z, ry, x) {
+          var g = new THREE.Group();
+          g.position.set(x || 0, 0, z); g.rotation.y = ry;
+          room.add(g);
+          var w1 = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W * 2, 2.2), wainsMat);
+          w1.position.set(0, 1.1, 0.02); w1.receiveShadow = true; g.add(w1);
+          var rail = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W * 2, 0.14), trimMat);
+          rail.position.set(0, 2.27, 0.03); g.add(rail);
+          var skirt = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W * 2, 0.34), trimMat);
+          skirt.position.set(0, 0.17, 0.03); g.add(skirt);
+          for (var i = -4; i <= 4; i++) {   /* wainscot panel stiles */
+            var st = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 1.7), trimMat);
+            st.position.set(i * 2.35, 1.18, 0.025); g.add(st);
           }
         }
-        [trunks, cones, caps].forEach(function (mesh) {
-          mesh.instanceMatrix.needsUpdate = true;
-          scene.add(mesh);
-        });
+        wallBand(-ROOM_W, 0, 0);
+        wallBand(ROOM_W, Math.PI, 0);
+        wallBand(0, Math.PI / 2, -ROOM_W);
+        wallBand(0, -Math.PI / 2, ROOM_W);
+
+        /* ---- window: frame, mullions, pane, curtains, night outside ---- */
+        (function windowUnit() {
+          var g = new THREE.Group(); room.add(g);
+          var cx = (WIN.x0 + WIN.x1) / 2, cy = (WIN.y0 + WIN.y1) / 2;
+          var w = WIN.x1 - WIN.x0, h = WIN.y1 - WIN.y0, z = -ROOM_W;
+          var frameMat = stdMat(0xe9e2d2, 0.55);
+          box(g, w + 0.36, 0.22, 0.3, frameMat, cx, WIN.y1 + 0.08, z);
+          box(g, w + 0.5, 0.18, 0.46, frameMat, cx, WIN.y0 - 0.06, z + 0.06);   /* sill */
+          box(g, 0.22, h + 0.3, 0.3, frameMat, WIN.x0 - 0.08, cy, z);
+          box(g, 0.22, h + 0.3, 0.3, frameMat, WIN.x1 + 0.08, cy, z);
+          box(g, 0.11, h, 0.14, frameMat, cx, cy, z);                            /* mullions */
+          box(g, w, 0.11, 0.14, frameMat, cx, cy + 0.4, z);
+          var pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+            new THREE.MeshBasicMaterial({ color: 0xa9c8e8, transparent: true,
+              opacity: 0.1, depthWrite: false }));
+          pane.position.set(cx, cy, z - 0.05);
+          g.add(pane);
+          /* curtain rod + folded curtain panels (displaced planes) */
+          var rod = cyl(g, 0.035, 0.035, w + 2.0, stdMat(0xc9a227, 0.3, 0.75), cx, WIN.y1 + 0.52, z + 0.42);
+          rod.rotation.z = Math.PI / 2;
+          ball(g, 0.09, stdMat(0xc9a227, 0.3, 0.75), cx - w / 2 - 1.02, WIN.y1 + 0.52, z + 0.42);
+          ball(g, 0.09, stdMat(0xc9a227, 0.3, 0.75), cx + w / 2 + 1.02, WIN.y1 + 0.52, z + 0.42);
+          [-1, 1].forEach(function (side) {
+            var geo = new THREE.PlaneGeometry(1.25, h + 0.9, 28, 6);
+            var p = geo.attributes.position;
+            for (var i = 0; i < p.count; i++) {
+              var px = p.getX(i), py = p.getY(i);
+              var gather = 1 - (py + (h + 0.9) / 2) / (h + 0.9) * 0.35;
+              p.setZ(i, Math.sin(px * 14) * 0.09 * gather);
+              p.setX(i, px * (0.82 + (0.5 - py / (h + 0.9)) * 0.3));
+            }
+            geo.computeVertexNormals();
+            var cur = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+              color: 0x8e2434, side: THREE.DoubleSide }));
+            cur.position.set(cx + side * (w / 2 + 0.34), cy + 0.18, z + 0.42);
+            cur.castShadow = true;
+            g.add(cur);
+            var tie = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.045, 8, 20),
+              stdMat(0xc9a227, 0.35, 0.7));
+            tie.position.set(cx + side * (w / 2 + 0.4), WIN.y0 + 1.5, z + 0.42);
+            tie.rotation.x = 0.5;
+            g.add(tie);
+          });
+          /* night outside the glass */
+          var skyOut = new THREE.Mesh(new THREE.PlaneGeometry(17, 12),
+            new THREE.MeshBasicMaterial({ color: 0x0a1e38 }));
+          skyOut.position.set(cx, 5, -15.6);
+          g.add(skyOut);
+          var moon = new THREE.Mesh(new THREE.SphereGeometry(0.72, 24, 18),
+            new THREE.MeshBasicMaterial({ color: 0xf3ead2 }));
+          moon.position.set(cx - 1.5, 8.4, -15.2);
+          g.add(moon);
+          var starGeo = new THREE.OctahedronGeometry(0.045);
+          var stars = new THREE.InstancedMesh(starGeo,
+            new THREE.MeshBasicMaterial({ color: 0xeaf2ff }), 150);
+          var m4 = new THREE.Matrix4();
+          for (var si = 0; si < 150; si++) {
+            m4.makeTranslation(cx + randRange(-6.5, 6.5), randRange(2.8, 10.4), -15.4);
+            stars.setMatrixAt(si, m4);
+          }
+          stars.instanceMatrix.needsUpdate = true;
+          g.add(stars);
+          var snowOut = new THREE.Mesh(new THREE.PlaneGeometry(17, 5), lamMat(0xc9d8ec));
+          snowOut.rotation.x = -Math.PI / 2;
+          snowOut.position.set(cx, -0.02, -13.4);
+          g.add(snowOut);
+          [[-8.6, -14.3, 4.6], [-6.4, -13.6, 3.4], [-3.4, -14.4, 5.0], [-1.2, -13.7, 3.2]]
+            .forEach(function (pine) {
+              for (var t = 0; t < 3; t++) {
+                var cone = new THREE.Mesh(
+                  new THREE.ConeGeometry((1 - t * 0.27) * pine[2] * 0.24, pine[2] * 0.44, 9),
+                  lamMat(0x1d4229));
+                cone.position.set(pine[0], pine[2] * 0.22 + t * pine[2] * 0.25, pine[1]);
+                g.add(cone);
+              }
+            });
+        })();
+
+        /* ---- sofa + coffee table + floor lamp ---- */
+        (function sofaSet() {
+          var g = new THREE.Group();
+          g.position.set(6.3, 0, -7.1); g.rotation.y = -0.3;
+          room.add(g);
+          var fabric = stdMat(0x4f6172, 0.92), cushion = stdMat(0x5d7182, 0.92);
+          rbox(g, 3.7, 0.8, 1.6, fabric, 0, 0.62, 0);
+          rbox(g, 3.7, 1.55, 0.44, fabric, 0, 1.42, -0.62);
+          rbox(g, 0.48, 1.1, 1.6, fabric, -1.66, 1.05, 0);
+          rbox(g, 0.48, 1.1, 1.6, fabric, 1.66, 1.05, 0);
+          [-0.8, 0.8].forEach(function (x) {
+            rbox(g, 1.48, 0.34, 1.28, cushion, x, 1.14, 0.08);
+            var bc = rbox(g, 1.48, 0.95, 0.3, cushion, x, 1.72, -0.38);
+            bc.rotation.x = -0.16;
+          });
+          [[-1.25, 0xb01e2e, 0.3], [1.3, 0xd9a83c, -0.25]].forEach(function (pillow) {
+            var p = rbox(g, 0.62, 0.62, 0.2, stdMat(pillow[1], 0.9), pillow[0], 1.55, -0.18);
+            p.rotation.set(-0.2, 0, pillow[2]);
+          });
+          [[-1.6, -0.62], [1.6, -0.62], [-1.6, 0.62], [1.6, 0.62]].forEach(function (leg) {
+            cyl(g, 0.05, 0.04, 0.26, woodDark, leg[0], 0.13, leg[1], 10);
+          });
+          /* coffee table with mug + books */
+          var t = new THREE.Group();
+          t.position.set(5.35, 0, -4.35); t.rotation.y = -0.3;
+          room.add(t);
+          rbox(t, 2.1, 0.13, 1.05, stdMat(0x6e4a2a, 0.5), 0, 0.66, 0);
+          [[-0.92, -0.4], [0.92, -0.4], [-0.92, 0.4], [0.92, 0.4]].forEach(function (leg) {
+            box(t, 0.09, 0.62, 0.09, woodDark, leg[0], 0.31, leg[1]);
+          });
+          cyl(t, 0.11, 0.09, 0.2, stdMat(0xb01e2e, 0.4), -0.55, 0.83, 0.12, 16);
+          box(t, 0.62, 0.07, 0.45, stdMat(0x1d4ed8, 0.7), 0.45, 0.76, -0.05, 0.2);
+          box(t, 0.54, 0.06, 0.4, stdMat(0xe3b341, 0.7), 0.47, 0.83, -0.04, -0.12);
+          /* floor lamp (warmKey light sits in its shade) */
+          var lamp = new THREE.Group();
+          lamp.position.set(8.6, 0, -8.3);
+          room.add(lamp);
+          cyl(lamp, 0.34, 0.4, 0.09, stdMat(0x2c2c30, 0.4, 0.6), 0, 0.05, 0, 22);
+          cyl(lamp, 0.035, 0.035, 2.5, stdMat(0x2c2c30, 0.4, 0.6), 0, 1.3, 0, 10);
+          var shade = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.44, 0.6, 0.78, 24, 1, true),
+            new THREE.MeshStandardMaterial({ color: 0xf3dfba, roughness: 0.9,
+              side: THREE.DoubleSide, emissive: 0xffbe78, emissiveIntensity: 0.85 }));
+          shade.position.y = 2.72;
+          lamp.add(shade);
+          var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10),
+            new THREE.MeshBasicMaterial({ color: 0xffe2b0 }));
+          bulb.position.y = 2.66;
+          lamp.add(bulb);
+        })();
+
+        /* ---- bookshelf on the left wall ---- */
+        (function bookshelf() {
+          var g = new THREE.Group();
+          g.position.set(-ROOM_W + 0.42, 0, 1.6); g.rotation.y = Math.PI / 2;
+          room.add(g);
+          var frame = stdMat(0x6e4a2a, 0.6);
+          box(g, 0.12, 4.6, 0.72, frame, -1.55, 2.3, 0);
+          box(g, 0.12, 4.6, 0.72, frame, 1.55, 2.3, 0);
+          box(g, 3.22, 0.14, 0.76, frame, 0, 4.66, 0);
+          box(g, 3.22, 0.3, 0.76, frame, 0, 0.15, 0);
+          box(g, 3.0, 4.6, 0.06, stdMat(0x54381e, 0.75), 0, 2.3, -0.33);
+          var bookCols = [0xb01e2e, 0x1d4ed8, 0x166534, 0xe3b341, 0x6d28d9, 0xc2410c,
+                          0x0e7490, 0xe8dcc0, 0x374151, 0x9d2c4a];
+          var shelfY = [0.3, 1.42, 2.54, 3.66];
+          var bookSpecs = {};
+          shelfY.forEach(function (y, si) {
+            if (si > 0) box(g, 3.0, 0.09, 0.68, frame, 0, y - 0.045, 0);
+            var x = -1.42;
+            while (x < 1.3) {
+              if (rand() < 0.14) { x += randRange(0.14, 0.34); continue; }
+              var bw = randRange(0.09, 0.17), bh = randRange(0.62, 0.94);
+              var col = bookCols[Math.floor(rand() * bookCols.length)];
+              if (!bookSpecs[col]) bookSpecs[col] = [];
+              bookSpecs[col].push([bw, bh, 0.48, x + bw / 2, y + bh / 2, randRange(-0.04, 0.05)]);
+              x += bw + 0.012;
+            }
+          });
+          Object.keys(bookSpecs).forEach(function (col) {
+            var books = mergedBoxes(bookSpecs[col], stdMat(Number(col), 0.8));
+            books.castShadow = false;
+            g.add(books);
+          });
+          cyl(g, 0.2, 0.15, 0.34, stdMat(0xb45309, 0.6), -1.05, 4.9, 0, 16);
+          ball(g, 0.34, lamMat(0x1e6e3e), -1.05, 5.35, 0).scale.y = 0.85;
+        })();
+
+        /* ---- pictures (flat coloured geometry, no artwork texture) ---- */
+        function picture(x, y, z, ry, w, h, skyCol, accentCol) {
+          var g = new THREE.Group();
+          g.position.set(x, y, z); g.rotation.y = ry;
+          room.add(g);
+          box(g, w + 0.16, h + 0.16, 0.09, woodDark, 0, 0, 0);
+          var art = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lamMat(skyCol));
+          art.position.z = 0.055; g.add(art);
+          var sun = new THREE.Mesh(new THREE.CircleGeometry(w * 0.14, 24), lamMat(accentCol));
+          sun.position.set(w * 0.24, h * 0.22, 0.065); g.add(sun);
+          var hillShape = new THREE.Shape();
+          hillShape.moveTo(-w / 2, -h / 2);
+          hillShape.lineTo(-w * 0.12, h * 0.08);
+          hillShape.lineTo(w * 0.18, -h * 0.18);
+          hillShape.lineTo(w / 2, -h / 2);
+          hillShape.closePath();
+          var hill = new THREE.Mesh(new THREE.ShapeGeometry(hillShape), lamMat(0x2c5a3c));
+          hill.position.z = 0.062; g.add(hill);
+        }
+        picture(3.4, 5.9, -ROOM_W + 0.09, 0, 2.3, 1.7, 0x9fc3e0, 0xf2c14e);
+        picture(6.9, 5.5, -ROOM_W + 0.09, 0, 1.6, 2.1, 0xf3d9b8, 0xb01e2e);
+        picture(-ROOM_W + 0.09, 6.1, -4.6, Math.PI / 2, 2.0, 1.5, 0xc7d8c9, 0xe86a17);
+        picture(ROOM_W - 0.09, 5.7, 3.6, -Math.PI / 2, 1.9, 1.45, 0xd8c9e8, 0x1d4ed8);
+
+        /* ---- wall clock on the right wall ---- */
+        (function clock() {
+          var g = new THREE.Group();
+          g.position.set(ROOM_W - 0.12, 6.6, -2.4); g.rotation.y = -Math.PI / 2;
+          room.add(g);
+          var rim = cyl(g, 0.78, 0.78, 0.12, woodDark, 0, 0, 0, 36);
+          rim.rotation.x = Math.PI / 2;
+          var face = new THREE.Mesh(new THREE.CircleGeometry(0.68, 36), lamMat(0xf5efe0));
+          face.position.z = 0.065; g.add(face);
+          for (var i = 0; i < 12; i++) {
+            var a = i / 12 * Math.PI * 2;
+            box(g, 0.045, 0.13, 0.02, lamMat(0x2c2c30),
+              Math.sin(a) * 0.55, Math.cos(a) * 0.55, 0.075).rotation.z = -a;
+          }
+          var hour = box(g, 0.07, 0.38, 0.025, lamMat(0x1c1c20), 0, 0.1, 0.085);
+          hour.rotation.z = -2.1;
+          var min = box(g, 0.05, 0.56, 0.025, lamMat(0x1c1c20), 0, 0.16, 0.09);
+          min.rotation.z = 0.65;
+          ball(g, 0.055, stdMat(0xb01e2e, 0.4), 0, 0, 0.1);
+        })();
+
+        /* ---- corner plant + ceiling pendant ---- */
+        (function extras() {
+          var plant = new THREE.Group();
+          plant.position.set(-9.2, 0, -8.7);
+          room.add(plant);
+          var potProfile = [new THREE.Vector2(0.02, 0), new THREE.Vector2(0.5, 0),
+            new THREE.Vector2(0.62, 0.75), new THREE.Vector2(0.68, 0.92),
+            new THREE.Vector2(0.58, 0.92), new THREE.Vector2(0.52, 0.78)];
+          var pot = new THREE.Mesh(new THREE.LatheGeometry(potProfile, 26),
+            stdMat(0xa8552f, 0.75));
+          pot.castShadow = true; pot.receiveShadow = true;
+          plant.add(pot);
+          cyl(plant, 0.05, 0.08, 1.5, lamMat(0x4a3421), 0, 1.55, 0, 8);
+          for (var i = 0; i < 9; i++) {
+            var a = i / 9 * Math.PI * 2 + rand() * 0.5;
+            var leaf = ball(plant, randRange(0.42, 0.66),
+              lamMat(i % 2 ? 0x1e6e3e : 0x175c33),
+              Math.cos(a) * randRange(0.3, 0.75), randRange(2.2, 3.3), Math.sin(a) * randRange(0.3, 0.75));
+            leaf.scale.y = 0.72;
+          }
+          var pend = new THREE.Group();
+          pend.position.set(4.6, 0, 2.8);
+          room.add(pend);
+          cyl(pend, 0.025, 0.025, ROOM_H - 8.75, lamMat(0x2c2c30), 0, (ROOM_H + 8.75) / 2, 0, 8);
+          var shade = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.78, 0.72, 26, 1, true),
+            new THREE.MeshStandardMaterial({ color: 0x24513a, roughness: 0.45,
+              metalness: 0.35, side: THREE.DoubleSide,
+              emissive: 0xffc98a, emissiveIntensity: 0.25 }));
+          shade.position.y = 8.55;
+          pend.add(shade);
+          var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12),
+            new THREE.MeshBasicMaterial({ color: 0xffe6bb }));
+          bulb.position.y = 8.32;
+          pend.add(bulb);
+        })();
+        mergeStatic(room);
       })();
 
       /* ===============================================================
@@ -442,7 +772,7 @@
       /* ---- branch sprays: thousands of instanced tapered cones ---- */
       var branchTips = [];   // remembered for snow dusting
       (function addBranches() {
-        var COUNT = 3100;
+        var COUNT = 2200;
         var geo = new THREE.ConeGeometry(0.09, 0.95, 5, 2);
         geo.translate(0, 0.475, 0);                    // base at origin, tip +Y
         /* slight downward bend baked into the geometry */
@@ -542,7 +872,7 @@
           pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
         }
         var curve = new THREE.CatmullRomCurve3(pts);
-        var mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 420, tubeR, 8, false), material);
+        var mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 300, tubeR, 7, false), material);
         mesh.castShadow = true;
         treeGroup.add(mesh);
         return curve;
@@ -552,18 +882,31 @@
       addGarland(5.2, 0.4 + Math.PI, 0.021,
         new THREE.MeshStandardMaterial({ color: 0xb01e2e, roughness: 0.42, metalness: 0.55 }), 0.16);
 
-      /* ---- baubles ---- */
+      /* ---- ornament categories (user-toggleable) ---- */
+      var ornamentGroups = {};
+      var placedOrnaments = [];   /* {x,y,z} so categories don't overlap */
+      function ornamentGroup(key) {
+        var g = new THREE.Group();
+        g.name = 'orn-' + key;
+        treeGroup.add(g);
+        ornamentGroups[key] = g;
+        return g;
+      }
+
+      /* ---- mirror balls: polished metal, env-reflective ---- */
       (function addBaubles() {
         var palette = [
-          { c: 0xc81e2b, rough: 0.16, metal: 0.6 },
-          { c: 0xe3b341, rough: 0.2,  metal: 0.65 },
-          { c: 0xd7dde6, rough: 0.12, metal: 0.65 },
-          { c: 0x2563eb, rough: 0.18, metal: 0.58 },
-          { c: 0x7c3aed, rough: 0.2,  metal: 0.58 },
-          { c: 0x0e9488, rough: 0.18, metal: 0.58 }
+          { c: 0xd81f30, rough: 0.05, metal: 1 },
+          { c: 0xf0b93c, rough: 0.06, metal: 1 },
+          { c: 0xe8edf4, rough: 0.03, metal: 1 },
+          { c: 0x2b6bf0, rough: 0.05, metal: 1 },
+          { c: 0x8b46e8, rough: 0.06, metal: 1 },
+          { c: 0x0fb5a3, rough: 0.05, metal: 1 },
+          { c: 0xf0568a, rough: 0.06, metal: 1 }
         ];
-        var PER = 24;
-        var sphereGeo = new THREE.SphereGeometry(1, 18, 13);
+        var PER = 15;
+        var mirrorGroup = ornamentGroup('mirror');
+        var sphereGeo = new THREE.SphereGeometry(1, 14, 10);
         var capGeo = new THREE.CylinderGeometry(0.32, 0.38, 0.34, 10);
         var capMat = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.35, metalness: 0.7 });
         var caps = new THREE.InstancedMesh(capGeo, capMat, PER * palette.length);
@@ -573,8 +916,10 @@
         var pos = new THREE.Vector3(), dir = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
         palette.forEach(function (spec) {
-          var mat = new THREE.MeshStandardMaterial({
-            color: spec.c, roughness: spec.rough, metalness: spec.metal
+          var mat = new THREE.MeshPhysicalMaterial({
+            color: spec.c, roughness: 0.1, metalness: 0.45,
+            clearcoat: 1, clearcoatRoughness: 0.06,
+            emissive: spec.c, emissiveIntensity: 0.13
           });
           var mesh = new THREE.InstancedMesh(sphereGeo, mat, PER);
           mesh.castShadow = true;
@@ -585,6 +930,7 @@
             var r = profileRadius(y) + 0.14;
             var size = randRange(0.085, 0.15) * (1.15 - t * 0.35);
             pos.set(Math.cos(a) * r, y, Math.sin(a) * r);
+            placedOrnaments.push({ x: pos.x, y: pos.y, z: pos.z });
             q.identity();
             scl.set(size, size, size);
             m.compose(pos, q, scl);
@@ -598,24 +944,37 @@
             caps.setMatrixAt(capIdx++, m);
           }
           mesh.instanceMatrix.needsUpdate = true;
-          treeGroup.add(mesh);
+          mirrorGroup.add(mesh);
         });
         caps.instanceMatrix.needsUpdate = true;
-        treeGroup.add(caps);
+        mirrorGroup.add(caps);
       })();
 
       /* ---- string lights (twinkling, mode-switchable) ---- */
-      var LIGHT_COUNT = 240;
+      var LIGHT_COUNT = 220;
       var lightBase = [];   // {color: THREE.Color, phase}
       var bulbMesh, haloMesh;
-      var lightMode = 'color';   // 'color' | 'warm' | 'off'
+      var lightMode = 'color';   // 'color' | 'chase' | 'warm' | 'off'
       (function addLights() {
-        var bulbGeo = new THREE.SphereGeometry(0.047, 10, 7);
-        var haloGeo = new THREE.SphereGeometry(0.092, 10, 7);
+        var bulbGeo = new THREE.SphereGeometry(0.042, 8, 6);
+        var haloGeo = new THREE.SphereGeometry(0.098, 8, 6);
+        /* dark wire the LEDs hang on */
+        var wirePts = [];
+        for (var wi = 0; wi <= 220; wi++) {
+          var wt = wi / 220;
+          var wy = TREE_BASE_Y + 0.3 + wt * (TREE_TOP_Y - TREE_BASE_Y - 0.75);
+          var wa = 1.1 + wt * 6.4 * Math.PI * 2;
+          var wr = profileRadius(wy) + 0.2;
+          wirePts.push(new THREE.Vector3(Math.cos(wa) * wr, wy + 0.045, Math.sin(wa) * wr));
+        }
+        var wire = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wirePts), 260, 0.013, 5, false),
+          lamMat(0x14301f));
+        treeGroup.add(wire);
         bulbMesh = new THREE.InstancedMesh(bulbGeo,
           new THREE.MeshBasicMaterial({ color: 0xffffff }), LIGHT_COUNT);
         haloMesh = new THREE.InstancedMesh(haloGeo, new THREE.MeshBasicMaterial({
-          color: 0xffffff, transparent: true, opacity: 0.1,
+          color: 0xffffff, transparent: true, opacity: 0.14,
           blending: THREE.AdditiveBlending, depthWrite: false
         }), LIGHT_COUNT);
 
@@ -652,16 +1011,21 @@
           var b = lightBase[i];
           if (lightMode === 'off') {
             tmpColor.copy(offColor);
+          } else if (lightMode === 'chase') {
+            /* LED 流水燈: a bright wave runs up the spiral */
+            var wave = reducedMotion ? 0.8
+              : 0.22 + 1.9 * Math.pow(0.5 + 0.5 * Math.sin(i * 0.42 - time * 7.5), 3);
+            tmpColor.copy(b.color).multiplyScalar(wave);
           } else {
             var tw = reducedMotion ? 1 : 0.72 + 0.5 * (0.5 + 0.5 * Math.sin(time * 2.6 + b.phase));
-            tmpColor.copy(lightMode === 'warm' ? warmColor : b.color).multiplyScalar(tw * 1.55);
+            tmpColor.copy(lightMode === 'warm' ? warmColor : b.color).multiplyScalar(tw * 1.7);
           }
           bulbMesh.setColorAt(i, tmpColor);
           haloMesh.setColorAt(i, tmpColor);
         }
         if (bulbMesh.instanceColor) bulbMesh.instanceColor.needsUpdate = true;
         if (haloMesh.instanceColor) haloMesh.instanceColor.needsUpdate = true;
-        haloMesh.visible = lightMode !== 'off';
+        haloMesh.visible = !softwareGL && lightMode !== 'off';
         starLight.intensity = lightMode === 'off' ? 5 : 26;
       }
 
@@ -739,72 +1103,475 @@
             loop.castShadow = true;
             g.add(loop);
           }
+          mergeStatic(g);
           g.position.set(Math.cos(s.a) * s.d, 0.01, Math.sin(s.a) * s.d);
           g.rotation.y = s.rot;
           scene.add(g);
         });
       })();
 
-      /* ---- snowman ---- */
-      (function addSnowman() {
-        var g = new THREE.Group();
-        var snowMat = new THREE.MeshLambertMaterial({ color: 0xf2f7fd });
-        var coalMat = new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.5 });
-        var body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 22, 16), snowMat);
-        body.position.y = 0.52; body.scale.y = 0.92;
-        var mid = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 14), snowMat);
-        mid.position.y = 1.28;
-        var head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 14), snowMat);
-        head.position.y = 1.92;
-        [body, mid, head].forEach(function (part) {
-          part.castShadow = true; part.receiveShadow = true; g.add(part);
+      /* ===============================================================
+         GAME CARTRIDGES + MINIDISCS as ornaments.
+         Identity = silhouette, proportions, grip ridges and coloured
+         geometry panels only. No label artwork, no textures.
+         Local space: front faces +Z, centred on origin.
+         =============================================================== */
+      function roundedTopShape(w, h, rTop, rBot) {
+        var s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+        s.moveTo(x + rBot, y);
+        s.lineTo(x + w - rBot, y);
+        s.quadraticCurveTo(x + w, y, x + w, y + rBot);
+        s.lineTo(x + w, y + h - rTop);
+        s.quadraticCurveTo(x + w, y + h, x + w - rTop, y + h);
+        s.lineTo(x + rTop, y + h);
+        s.quadraticCurveTo(x, y + h, x, y + h - rTop);
+        s.lineTo(x, y + rBot);
+        s.quadraticCurveTo(x, y, x + rBot, y);
+        return s;
+      }
+      function cartShell(shape, depth, mat) {
+        var geo = new THREE.ExtrudeGeometry(shape, {
+          depth: depth, bevelEnabled: true, bevelThickness: 0.014,
+          bevelSize: 0.014, bevelSegments: 2, curveSegments: 10 });
+        geo.translate(0, 0, -depth / 2);
+        var m = new THREE.Mesh(geo, mat);
+        m.castShadow = true; m.receiveShadow = true;
+        return m;
+      }
+      function mergedBoxes(specs, mat) {
+        var geos = specs.map(function (b) {
+          var g = new THREE.BoxGeometry(b[0], b[1], b[2]);
+          g.translate(b[3], b[4], b[5]);
+          return g;
         });
-        var nose = new THREE.Mesh(
-          new THREE.ConeGeometry(0.07, 0.42, 12),
-          new THREE.MeshStandardMaterial({ color: 0xe86a17, roughness: 0.6 })
-        );
-        nose.rotation.x = Math.PI / 2;
-        nose.position.set(0, 1.92, 0.45);
-        g.add(nose);
-        [-0.11, 0.11].forEach(function (x) {
-          var eye = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), coalMat);
-          eye.position.set(x, 2.03, 0.285);
-          g.add(eye);
-        });
-        [1.42, 1.24, 1.06].forEach(function (y, i) {
-          var btn = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), coalMat);
-          btn.position.set(0, y, 0.42 - i * 0.035);
-          g.add(btn);
-        });
-        var scarfMat = new THREE.MeshLambertMaterial({ color: 0xb01e2e });
-        var scarf = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.095, 12, 30), scarfMat);
-        scarf.rotation.x = Math.PI / 2;
-        scarf.position.y = 1.66;
-        scarf.castShadow = true;
-        g.add(scarf);
-        var scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.52, 0.05), scarfMat);
-        scarfTail.position.set(0.24, 1.34, 0.34);
-        scarfTail.rotation.z = 0.14;
-        g.add(scarfTail);
-        var armMat = new THREE.MeshLambertMaterial({ color: 0x4a3421 });
-        [-1, 1].forEach(function (side) {
-          var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.04, 0.95, 8), armMat);
-          arm.position.set(side * 0.68, 1.48, 0);
-          arm.rotation.z = side * 1.05;
-          arm.castShadow = true;
-          g.add(arm);
-          var finger = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.34, 7), armMat);
-          finger.position.set(side * 1.08, 1.78, 0.05);
-          finger.rotation.z = side * 0.55;
-          g.add(finger);
-        });
-        g.position.set(4.25, 0, 2.1);
-        g.rotation.y = -0.5;
-        scene.add(g);
+        var merged = THREE.BufferGeometryUtils
+          ? THREE.BufferGeometryUtils.mergeGeometries(geos) : geos[0];
+        var m = new THREE.Mesh(merged, mat);
+        m.castShadow = true;
+        return m;
+      }
+      function hRidges(parent, width, count, y0, step, z, mat) {
+        var specs = [];
+        for (var i = 0; i < count; i++)
+          specs.push([width, 0.024, 0.022, 0, y0 + i * step, z]);
+        parent.add(mergedBoxes(specs, mat));
+      }
+      function vRibs(parent, height, count, x0, step, y, z, mat) {
+        var specs = [];
+        for (var i = 0; i < count; i++)
+          specs.push([0.024, height, 0.022, x0 + i * step, y, z]);
+        parent.add(mergedBoxes(specs, mat));
+      }
+      function labelPanel(parent, w, h, y, z, color, accent) {
+        box(parent, w, h, 0.02, stdMat(color, 0.5), 0, y, z);
+        box(parent, w, h * 0.24, 0.024, stdMat(accent, 0.5), 0, y + h * 0.38, z);
+        var dot = new THREE.Mesh(new THREE.CircleGeometry(h * 0.17, 16), stdMat(accent, 0.5));
+        dot.position.set(-w * 0.3, y - h * 0.14, z + 0.014);
+        parent.add(dot);
+        box(parent, w * 0.44, 0.035, 0.012, stdMat(0xf5efe0, 0.6), w * 0.14, y - h * 0.05, z + 0.013);
+        box(parent, w * 0.36, 0.03, 0.012, stdMat(0xf5efe0, 0.6), w * 0.1, y - h * 0.24, z + 0.013);
+      }
+      function addHanger(item, topY) {
+        var gold = stdMat(0xc9a227, 0.32, 0.75);
+        var loop = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.013, 8, 18), gold);
+        loop.position.set(0, topY + 0.03, 0);
+        item.add(loop);
+        var string = cyl(item, 0.008, 0.008, 0.42, lamMat(0xd9c9a3), 0, topY + 0.2, -0.09, 6);
+        string.rotation.x = -0.48;   /* top disappears into the foliage */
+        string.castShadow = false;
+      }
+      function placeOnTree(item, group) {
+        mergeStatic(item);
+        var pos = new THREE.Vector3(), ok = false, t = 0, a = 0;
+        for (var tries = 0; tries < 80 && !ok; tries++) {
+          t = Math.pow(rand(), 0.85);
+          var y = 1.8 + t * 4.35;                     /* 1.8 .. 6.15 */
+          a = rand() * Math.PI * 2;
+          var r = profileRadius(y) + 0.36;
+          pos.set(Math.cos(a) * r, y, Math.sin(a) * r);
+          ok = true;
+          for (var i = 0; i < placedOrnaments.length; i++) {
+            var p = placedOrnaments[i];
+            var dx = p.x - pos.x, dy = p.y - pos.y, dz = p.z - pos.z;
+            if (dx * dx + dy * dy + dz * dz < 0.42) { ok = false; break; }
+          }
+        }
+        placedOrnaments.push({ x: pos.x, y: pos.y, z: pos.z });
+        var s = (1.08 - t * 0.34) * randRange(0.94, 1.06);
+        item.scale.set(s, s, s);
+        item.position.copy(pos);
+        item.rotation.set(randRange(-0.05, 0.1), Math.PI / 2 - a, randRange(-0.07, 0.07));
+        group.add(item);
+      }
+
+      var LABEL_COLS = [0xf2c14e, 0x2b6bf0, 0xd81f30, 0x0fb5a3, 0xf0568a,
+                        0x7c3aed, 0xe86a17, 0x166534, 0x0e7490, 0xf5efe0];
+      function labelPair(i) {
+        return [LABEL_COLS[i % LABEL_COLS.length],
+                LABEL_COLS[(i + 4) % LABEL_COLS.length]];
+      }
+
+      /* Famicom cart: near-square, rounded top corners, grip ridges */
+      (function addFcCarts() {
+        var group = ornamentGroup('fc');
+        var bodies = [0xc81e2b, 0xf0b93c, 0x2b6bf0, 0xd7dde6, 0x23262b, 0x166534, 0xf0568a, 0xe86a17];
+        for (var i = 0; i < 7; i++) {
+          var item = new THREE.Group();
+          var body = bodies[i % bodies.length];
+          item.add(cartShell(roundedTopShape(0.54, 0.62, 0.1, 0.02), 0.1, stdMat(body, 0.42)));
+          var lc = labelPair(i + 1);
+          labelPanel(item, 0.42, 0.34, -0.06, 0.062, lc[0], lc[1]);
+          hRidges(item, 0.4, 4, 0.17, 0.045, 0.062, stdMat(body, 0.5));
+          box(item, 0.36, 0.055, 0.03, lamMat(0x14181f), 0, -0.285, 0.045);
+          addHanger(item, 0.31);
+          placeOnTree(item, group);
+        }
       })();
 
-      /* ---- falling snow: instanced spheres (no sprite texture) ---- */
-      var SNOW_COUNT = 450;
+      /* Super Famicom cart: wide, big rounded shoulders, top grip */
+      (function addSfcCarts() {
+        var group = ornamentGroup('sfc');
+        var bodies = [0xb9bcc0, 0xb9bcc0, 0x9aa0a6, 0xb9bcc0, 0x6b7280, 0xb9bcc0, 0x9aa0a6, 0xb9bcc0];
+        for (var i = 0; i < 7; i++) {
+          var item = new THREE.Group();
+          var body = bodies[i % bodies.length];
+          item.add(cartShell(roundedTopShape(0.64, 0.56, 0.18, 0.03), 0.11, stdMat(body, 0.46)));
+          var lc = labelPair(i + 3);
+          labelPanel(item, 0.48, 0.32, -0.05, 0.068, lc[0], lc[1]);
+          hRidges(item, 0.4, 3, 0.16, 0.045, 0.068, stdMat(body, 0.55));
+          box(item, 0.44, 0.05, 0.03, lamMat(0x2c3440), 0, -0.255, 0.05);
+          addHanger(item, 0.28);
+          placeOnTree(item, group);
+        }
+      })();
+
+      /* Mega Drive cart: black shell, vertical grip ribs up top */
+      (function addMdCarts() {
+        var group = ornamentGroup('mdcart');
+        for (var i = 0; i < 7; i++) {
+          var item = new THREE.Group();
+          var body = i % 3 === 2 ? 0x374151 : 0x1e2126;
+          item.add(cartShell(roundedTopShape(0.56, 0.62, 0.05, 0.02), 0.1, stdMat(body, 0.44)));
+          var lc = labelPair(i + 5);
+          labelPanel(item, 0.44, 0.3, -0.1, 0.062, lc[0], lc[1]);
+          vRibs(item, 0.17, 9, -0.19, 0.0475, 0.19, 0.062, stdMat(0x2c3138, 0.5));
+          box(item, 0.5, 0.035, 0.02, stdMat(0x2c3138, 0.5), 0, 0.295, 0.058);
+          box(item, 0.38, 0.05, 0.03, lamMat(0x0d0f12), 0, -0.285, 0.045);
+          addHanger(item, 0.31);
+          placeOnTree(item, group);
+        }
+      })();
+
+      /* N64 cart: wide, curved shoulders, grey / coloured shells */
+      (function addN64Carts() {
+        var group = ornamentGroup('n64');
+        var bodies = [0x9aa0a6, 0x9aa0a6, 0x2b6bf0, 0x9aa0a6, 0xd81f30, 0x166534, 0x9aa0a6];
+        for (var i = 0; i < 6; i++) {
+          var item = new THREE.Group();
+          var w = 0.66, h = 0.58;
+          var shape = new THREE.Shape();
+          shape.moveTo(-w / 2 + 0.03, -h / 2);
+          shape.lineTo(w / 2 - 0.03, -h / 2);
+          shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + 0.03);
+          shape.lineTo(w / 2, h / 2 - 0.17);
+          shape.quadraticCurveTo(w / 2, h / 2 - 0.02, w / 2 - 0.24, h / 2);
+          shape.lineTo(-w / 2 + 0.24, h / 2);
+          shape.quadraticCurveTo(-w / 2, h / 2 - 0.02, -w / 2, h / 2 - 0.17);
+          shape.lineTo(-w / 2, -h / 2 + 0.03);
+          shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + 0.03, -h / 2);
+          var body = bodies[i % bodies.length];
+          item.add(cartShell(shape, 0.12, stdMat(body, 0.46)));
+          var lc = labelPair(i + 7);
+          labelPanel(item, 0.5, 0.3, -0.07, 0.074, lc[0], lc[1]);
+          hRidges(item, 0.34, 3, 0.17, 0.042, 0.074, stdMat(body, 0.55));
+          box(item, 0.46, 0.05, 0.03, lamMat(0x2c3440), 0, -0.265, 0.055);
+          addHanger(item, 0.29);
+          placeOnTree(item, group);
+        }
+      })();
+
+      /* MD (MiniDisc): translucent caddy, metal shutter, disc peeking */
+      (function addMdDiscs() {
+        var group = ornamentGroup('mddisc');
+        var shells = [0x2b6bf0, 0xd81f30, 0x0fb5a3, 0x7c3aed, 0x9fb6c9, 0xf0568a, 0xe86a17, 0x166534];
+        for (var i = 0; i < 7; i++) {
+          var item = new THREE.Group();
+          var shellMat = new THREE.MeshStandardMaterial({
+            color: shells[i % shells.length], roughness: 0.22, metalness: 0.05,
+            transparent: true, opacity: 0.86 });
+          rbox(item, 0.56, 0.58, 0.075, shellMat, 0, 0, 0);
+          /* the disc itself, visible beside the shutter */
+          var disc = new THREE.Mesh(new THREE.CircleGeometry(0.2, 28),
+            stdMat(0xc7d3e0, 0.18, 0.9));
+          disc.position.set(-0.09, 0.08, 0.042);
+          item.add(disc);
+          var hub = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20),
+            stdMat(0xe8edf4, 0.25, 0.8));
+          hub.position.set(-0.09, 0.08, 0.046);
+          item.add(hub);
+          /* sliding metal shutter */
+          box(item, 0.3, 0.42, 0.018, stdMat(0xd7dde6, 0.28, 0.9), 0.12, 0.05, 0.048);
+          box(item, 0.2, 0.3, 0.012, stdMat(0xb9c4d2, 0.32, 0.85), 0.12, 0.05, 0.058);
+          /* label strip along the bottom */
+          box(item, 0.46, 0.13, 0.014, lamMat(0xf5efe0), 0, -0.19, 0.044);
+          box(item, 0.46, 0.04, 0.016, stdMat(LABEL_COLS[i % LABEL_COLS.length], 0.5), 0, -0.145, 0.045);
+          addHanger(item, 0.29);
+          placeOnTree(item, group);
+        }
+      })();
+
+      /* merge each category across items: far fewer draw calls,
+         group visibility toggles still work */
+      ['fc', 'sfc', 'mdcart', 'n64', 'mddisc'].forEach(function (key) {
+        if (!ornamentGroups[key]) return;
+        mergeStatic(ornamentGroups[key]);
+        ornamentGroups[key].traverse(function (o) { o.castShadow = false; });
+      });
+
+      /* ===============================================================
+         DECORATIVE MODEL STEAM TRAIN — loco + exactly three cars,
+         circling the tree base. It is a model, so NO smoke/steam.
+         Local space: +X is forward.
+         =============================================================== */
+      var TRACK_R = 3.55;
+      var trainVehicles = [];   /* {g, offset} offset = arc length behind loco */
+      var trainWheels = [];     /* {g, r} */
+      var trainAngle = 0.7;
+
+      function trainWheel(parent, r, x, z, color) {
+        var g = new THREE.Group();
+        g.userData.keep = true;   /* wheels spin: never merge */
+        g.position.set(x, r, z);
+        parent.add(g);
+        var rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.88, r * 0.16, 10, 26),
+          stdMat(color, 0.42, 0.35));
+        rim.castShadow = true;
+        g.add(rim);
+        var tyre = new THREE.Mesh(new THREE.TorusGeometry(r * 0.99, r * 0.07, 8, 26),
+          stdMat(color, 0.42, 0.35));
+        g.add(tyre);
+        for (var i = 0; i < 3; i++) {
+          var a = i * Math.PI / 3;
+          var spoke = box(g, r * 1.66, r * 0.14, 0.045, stdMat(color, 0.42, 0.35), 0, 0, 0);
+          spoke.rotation.z = a;
+        }
+        var hub = cyl(g, r * 0.24, r * 0.24, 0.1, stdMat(0xc9a227, 0.3, 0.75), 0, 0, 0, 14);
+        hub.rotation.x = Math.PI / 2;
+        mergeStatic(g);
+        trainWheels.push({ g: g, r: r });
+        return g;
+      }
+      function coupling(parent, x) {
+        var c = cyl(parent, 0.028, 0.028, 0.3, stdMat(0x2c2c30, 0.4, 0.6), x, 0.36, 0, 8);
+        c.rotation.z = Math.PI / 2;
+      }
+
+      (function addTrack() {
+        var ballast = new THREE.Mesh(new THREE.RingGeometry(3.02, 4.08, 72), lamMat(0x6b5a48));
+        ballast.rotation.x = -Math.PI / 2; ballast.position.y = 0.028;
+        ballast.receiveShadow = true;
+        scene.add(ballast);
+        var sleeperGeo = new THREE.BoxGeometry(0.26, 0.07, 0.78);
+        var sleepers = new THREE.InstancedMesh(sleeperGeo, stdMat(0x4a3421, 0.8), 56);
+        sleepers.receiveShadow = true;
+        var m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        var p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+        for (var i = 0; i < 56; i++) {
+          var a = i / 56 * Math.PI * 2;
+          p.set(Math.cos(a) * TRACK_R, 0.065, Math.sin(a) * TRACK_R);
+          e.set(0, -a, 0); q.setFromEuler(e);
+          m.compose(p, q, sc);
+          sleepers.setMatrixAt(i, m);
+        }
+        sleepers.instanceMatrix.needsUpdate = true;
+        scene.add(sleepers);
+        [TRACK_R - 0.19, TRACK_R + 0.19].forEach(function (r) {
+          var rail = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 8, 110),
+            stdMat(0xb9c4d2, 0.25, 0.9));
+          rail.rotation.x = Math.PI / 2;
+          rail.position.y = 0.125;
+          scene.add(rail);
+        });
+      })();
+
+      (function addTrain() {
+        var brass = stdMat(0xc9a227, 0.28, 0.8);
+        var black = stdMat(0x1f242b, 0.45, 0.3);
+        var locoGreen = stdMat(0x14532d, 0.38, 0.15);
+        var red = stdMat(0xb01e2e, 0.45);
+
+        /* ---- locomotive ---- */
+        var loco = new THREE.Group();
+        scene.add(loco);
+        box(loco, 1.95, 0.15, 0.64, black, 0, 0.42, 0);                    /* chassis */
+        box(loco, 0.1, 0.24, 0.7, red, 1.0, 0.42, 0);                      /* buffer beam */
+        [-0.22, 0.22].forEach(function (z) {
+          var buf = cyl(loco, 0.07, 0.07, 0.12, stdMat(0x3a3f46, 0.35, 0.8), 1.08, 0.46, z, 12);
+          buf.rotation.z = Math.PI / 2;
+        });
+        var boiler = cyl(loco, 0.3, 0.3, 1.08, locoGreen, 0.3, 0.86, 0, 26);
+        boiler.rotation.z = Math.PI / 2;
+        [0.02, 0.34, 0.62].forEach(function (x) {                            /* boiler bands */
+          var band = new THREE.Mesh(new THREE.TorusGeometry(0.305, 0.02, 8, 30), brass);
+          band.position.set(x, 0.86, 0); band.rotation.y = Math.PI / 2;
+          loco.add(band);
+        });
+        var smokebox = cyl(loco, 0.315, 0.315, 0.24, black, 0.92, 0.86, 0, 26);
+        smokebox.rotation.z = Math.PI / 2;
+        var door = cyl(loco, 0.24, 0.24, 0.05, stdMat(0x2c3138, 0.4, 0.5), 1.05, 0.86, 0, 24);
+        door.rotation.z = Math.PI / 2;
+        ball(loco, 0.055, brass, 1.09, 0.86, 0);
+        /* chimney with flared cap — decorative, emits nothing */
+        var chimProfile = [new THREE.Vector2(0.1, 0), new THREE.Vector2(0.075, 0.1),
+          new THREE.Vector2(0.07, 0.3), new THREE.Vector2(0.13, 0.42),
+          new THREE.Vector2(0.14, 0.48), new THREE.Vector2(0.1, 0.48)];
+        var chimney = new THREE.Mesh(new THREE.LatheGeometry(chimProfile, 20), black);
+        chimney.position.set(0.86, 1.08, 0); chimney.castShadow = true;
+        loco.add(chimney);
+        var dome = ball(loco, 0.17, brass, 0.34, 1.12, 0); dome.scale.y = 0.82;
+        var dome2 = ball(loco, 0.12, locoGreen, -0.02, 1.12, 0); dome2.scale.y = 0.8;
+        cyl(loco, 0.035, 0.035, 0.2, brass, -0.2, 1.2, 0.1, 10);            /* whistle */
+        /* cab */
+        box(loco, 0.66, 0.98, 0.7, locoGreen, -0.6, 0.98, 0);
+        rbox(loco, 0.82, 0.12, 0.86, black, -0.6, 1.53, 0);
+        [-0.356, 0.356].forEach(function (z) {
+          box(loco, 0.34, 0.36, 0.02, lamMat(0x10161f), -0.52, 1.18, z);
+          box(loco, 0.4, 0.05, 0.02, brass, -0.52, 1.39, z);
+        });
+        [-0.17, 0.17].forEach(function (z) {                                  /* spectacle windows */
+          var win = new THREE.Mesh(new THREE.CircleGeometry(0.1, 20), lamMat(0x10161f));
+          win.position.set(-0.265, 1.22, z); win.rotation.y = Math.PI / 2;
+          loco.add(win);
+        });
+        box(loco, 0.5, 0.34, 0.56, black, -0.6, 0.62, 0);                    /* bunker / tanks */
+        /* cowcatcher wedge */
+        var wedgeShape = new THREE.Shape();
+        wedgeShape.moveTo(0, 0); wedgeShape.lineTo(0.42, 0); wedgeShape.lineTo(0, 0.42);
+        wedgeShape.closePath();
+        var wedge = new THREE.Mesh(
+          new THREE.ExtrudeGeometry(wedgeShape, { depth: 0.56, bevelEnabled: false }), red);
+        wedge.position.set(0.78, 0.08, -0.28);
+        wedge.castShadow = true;
+        loco.add(wedge);
+        /* headlamp */
+        box(loco, 0.16, 0.2, 0.2, black, 0.98, 1.3, 0);
+        var lens = new THREE.Mesh(new THREE.CircleGeometry(0.07, 18),
+          new THREE.MeshBasicMaterial({ color: 0xffe6bb }));
+        lens.position.set(1.065, 1.3, 0); lens.rotation.y = Math.PI / 2;
+        loco.add(lens);
+        /* wheels: two big drivers + small front pair, side rods */
+        [-0.34, 0.34].forEach(function (z) {
+          trainWheel(loco, 0.34, -0.3, z, 0xb01e2e);
+          trainWheel(loco, 0.34, -0.78, z, 0xb01e2e);
+          trainWheel(loco, 0.2, 0.62, z, 0x374151);
+          var rod = box(loco, 0.62, 0.055, 0.035, stdMat(0xb9c4d2, 0.3, 0.85), -0.54, 0.34, z * 1.13);
+          rod.castShadow = false;
+          var piston = cyl(loco, 0.11, 0.11, 0.42, black, 0.55, 0.34, z, 14);
+          piston.rotation.z = Math.PI / 2;
+        });
+        coupling(loco, -1.08);
+        trainVehicles.push({ g: loco, offset: 0 });
+
+        /* ---- car builder ---- */
+        function carBase(color) {
+          var car = new THREE.Group();
+          scene.add(car);
+          box(car, 1.48, 0.14, 0.62, black, 0, 0.4, 0);
+          box(car, 1.52, 0.09, 0.66, stdMat(color, 0.5), 0, 0.5, 0);
+          [-0.33, 0.33].forEach(function (z) {
+            trainWheel(car, 0.21, -0.5, z, 0x374151);
+            trainWheel(car, 0.21, 0.5, z, 0x374151);
+          });
+          coupling(car, 0.86);
+          coupling(car, -0.86);
+          return car;
+        }
+
+        /* car 1: passenger coach */
+        var coach = carBase(0x8e2434);
+        rbox(coach, 1.44, 0.74, 0.64, stdMat(0x8e2434, 0.42), 0, 0.92, 0);
+        box(coach, 1.46, 0.1, 0.66, stdMat(0xe8dcc0, 0.55), 0, 0.62, 0);
+        [-0.328, 0.328].forEach(function (z) {
+          for (var i = 0; i < 4; i++) {
+            box(coach, 0.24, 0.34, 0.02, lamMat(0xffd9a3), -0.52 + i * 0.35, 1.0, z);
+            box(coach, 0.28, 0.04, 0.02, brass, -0.52 + i * 0.35, 1.19, z);
+          }
+        });
+        rbox(coach, 1.56, 0.16, 0.74, stdMat(0x3a3f46, 0.5), 0, 1.37, 0);
+        trainVehicles.push({ g: coach, offset: 2.02 });
+
+        /* car 2: open wagon with presents */
+        var wagon2 = carBase(0x166534);
+        (function wagonWalls(car, color) {
+          var mat = stdMat(color, 0.55);
+          box(car, 1.44, 0.44, 0.07, mat, 0, 0.76, -0.29);
+          box(car, 1.44, 0.44, 0.07, mat, 0, 0.76, 0.29);
+          box(car, 0.07, 0.44, 0.52, mat, -0.69, 0.76, 0);
+          box(car, 0.07, 0.44, 0.52, mat, 0.69, 0.76, 0);
+          box(car, 1.48, 0.06, 0.66, stdMat(0xc9a227, 0.4, 0.6), 0, 0.99, 0);
+        })(wagon2, 0x166534);
+        [[-0.42, 0xb01e2e, 0xf2c14e, 0.2], [0.05, 0x1d4ed8, 0xf8fafc, -0.15],
+         [0.48, 0xe3b341, 0xb01e2e, 0.35]].forEach(function (gift) {
+          var g = new THREE.Group();
+          g.position.set(gift[0], 0.98, 0); g.rotation.y = gift[3];
+          wagon2.add(g);
+          box(g, 0.4, 0.34, 0.4, stdMat(gift[1], 0.55), 0, 0.17, 0);
+          box(g, 0.09, 0.36, 0.42, stdMat(gift[2], 0.35, 0.5), 0, 0.17, 0);
+          box(g, 0.42, 0.36, 0.09, stdMat(gift[2], 0.35, 0.5), 0, 0.17, 0);
+        });
+        trainVehicles.push({ g: wagon2, offset: 3.82 });
+
+        /* car 3: open wagon with a mini tree + mirror balls */
+        var wagon3 = carBase(0x1d4ed8);
+        (function wagonWalls(car, color) {
+          var mat = stdMat(color, 0.55);
+          box(car, 1.44, 0.44, 0.07, mat, 0, 0.76, -0.29);
+          box(car, 1.44, 0.44, 0.07, mat, 0, 0.76, 0.29);
+          box(car, 0.07, 0.44, 0.52, mat, -0.69, 0.76, 0);
+          box(car, 0.07, 0.44, 0.52, mat, 0.69, 0.76, 0);
+          box(car, 1.48, 0.06, 0.66, stdMat(0xc9a227, 0.4, 0.6), 0, 0.99, 0);
+        })(wagon3, 0x1d4ed8);
+        cyl(wagon3, 0.16, 0.2, 0.22, stdMat(0x7e1f28, 0.5), -0.25, 1.05, 0, 16);
+        for (var ti = 0; ti < 3; ti++) {
+          var cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.34 - ti * 0.09, 0.44, 14), lamMat(0x175c33));
+          cone.position.set(-0.25, 1.32 + ti * 0.26, 0);
+          cone.castShadow = true;
+          wagon3.add(cone);
+        }
+        ball(wagon3, 0.07, stdMat(0xf2c14e, 0.15, 1), -0.25, 2.02, 0);
+        [[0.35, 0.12, 0xd81f30], [0.52, -0.1, 0xf0b93c], [0.22, -0.14, 0x2b6bf0],
+         [0.45, 0.02, 0xe8edf4]].forEach(function (b) {
+          var m = ball(wagon3, 0.13, new THREE.MeshPhysicalMaterial({
+            color: b[2], roughness: 0.1, metalness: 0.45,
+            clearcoat: 1, clearcoatRoughness: 0.06,
+            emissive: b[2], emissiveIntensity: 0.13 }),
+            b[0], 1.06, b[1]);
+          m.castShadow = true;
+        });
+        trainVehicles.push({ g: wagon3, offset: 5.62 });
+      })();
+
+      trainVehicles.forEach(function (v) { mergeStatic(v.g); });
+
+      function updateTrain(dt) {
+        var speed = reducedMotion ? 0.05 : 0.24;   /* rad/s around the tree */
+        trainAngle += speed * dt;
+        for (var i = 0; i < trainVehicles.length; i++) {
+          var v = trainVehicles[i];
+          var a = trainAngle - v.offset / TRACK_R;
+          v.g.position.set(Math.cos(a) * TRACK_R, 0.16, Math.sin(a) * TRACK_R);
+          v.g.rotation.y = -a - Math.PI / 2;
+        }
+        var travel = speed * TRACK_R * dt;
+        for (var j = 0; j < trainWheels.length; j++) {
+          trainWheels[j].g.rotation.z -= travel / trainWheels[j].r;
+        }
+      }
+      updateTrain(0);
+
+      /* ---- snow outside the window: instanced spheres, no sprite ---- */
+      var SNOW_COUNT = 340;
       var snowMesh, snowData = [];
       (function addSnowfall() {
         var geo = new THREE.IcosahedronGeometry(1, 0);
@@ -812,8 +1579,8 @@
         snowMesh = new THREE.InstancedMesh(geo, mat, SNOW_COUNT);
         for (var i = 0; i < SNOW_COUNT; i++) {
           snowData.push({
-            x: randRange(-17, 17), y: randRange(0, 15), z: randRange(-17, 17),
-            r: randRange(0.018, 0.042),
+            x: randRange(-7.6, -1.8), y: randRange(0.2, 9.6), z: randRange(-14.6, -11.5),
+            r: randRange(0.022, 0.05),
             speed: randRange(0.55, 1.5),
             sway: randRange(0.25, 0.9),
             phase: rand() * Math.PI * 2
@@ -827,7 +1594,7 @@
         for (var i = 0; i < SNOW_COUNT; i++) {
           var f = snowData[i];
           f.y -= f.speed * dt * (reducedMotion ? 0.35 : 1);
-          if (f.y < 0.03) { f.y = randRange(12, 15.5); f.x = randRange(-17, 17); f.z = randRange(-17, 17); }
+          if (f.y < 0.05) { f.y = randRange(8.6, 9.8); f.x = randRange(-7.6, -1.8); f.z = randRange(-14.6, -11.5); }
           snowP.set(
             f.x + Math.sin(time * f.sway + f.phase) * 0.45,
             f.y,
@@ -843,8 +1610,8 @@
       /* ---------------- camera + controls ---------------- */
       function homeView() {
         var aspect = window.innerWidth / Math.max(1, window.innerHeight);
-        var dist = aspect < 0.72 ? 18.6 : aspect < 1.05 ? 15.4 : 13.6;
-        camera.position.set(dist * 0.52, 4.85, dist * 0.86);
+        var dist = aspect < 0.72 ? 17.2 : aspect < 1.05 ? 14.6 : 12.9;
+        camera.position.set(dist * 0.52, 4.9, dist * 0.86);
       }
       homeView();
 
@@ -853,12 +1620,12 @@
       controls.enableDamping = true;
       controls.dampingFactor = 0.06;
       controls.minDistance = 5.5;
-      controls.maxDistance = 30;
+      controls.maxDistance = 20;
       controls.minPolarAngle = 0.16;
       controls.maxPolarAngle = 1.53;
-      controls.autoRotate = !reducedMotion;
-      controls.autoRotateSpeed = 0.85;
+      controls.autoRotate = false;   /* the TREE spins, not the camera */
       controls.update();
+      var treeSpin = !reducedMotion;
 
       /* ---------------- 1:1 native-resolution sizing ---------------- */
       var resBig = document.getElementById('resBig');
@@ -875,7 +1642,6 @@
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        if (scene.userData.starMat) scene.userData.starMat.uniforms.uDpr.value = renderDpr;
         resBig.textContent = renderer.domElement.width + ' × ' + renderer.domElement.height;
         resSmall.textContent = softwareGL
           ? '軟件渲染 · DPR ' + renderDpr + ' · CSS ' + w + '×' + h
@@ -898,39 +1664,44 @@
       var btnSpin = document.getElementById('btnSpin');
       var btnReset = document.getElementById('btnReset');
 
-      btnSpin.setAttribute('aria-pressed', String(controls.autoRotate));
+      btnSpin.setAttribute('aria-pressed', String(treeSpin));
 
+      var LED_MODES = [
+        ['color', 'LED 燈：彩色'], ['chase', 'LED 燈：流水'],
+        ['warm', 'LED 燈：暖金'], ['off', 'LED 燈：熄咗']
+      ];
+      var ledIdx = 0;
       btnLights.addEventListener('click', function () {
-        lightMode = lightMode === 'color' ? 'warm' : lightMode === 'warm' ? 'off' : 'color';
-        btnLights.textContent = '燈光：' + (lightMode === 'color' ? '彩色' : lightMode === 'warm' ? '暖金' : '熄咗');
+        ledIdx = (ledIdx + 1) % LED_MODES.length;
+        lightMode = LED_MODES[ledIdx][0];
+        btnLights.textContent = LED_MODES[ledIdx][1];
+      });
+      /* ornament category toggles: 鏡面波 / 各款帶 / MD 碟 */
+      var chips = document.querySelectorAll('[data-orn]');
+      Array.prototype.forEach.call(chips, function (chip) {
+        chip.addEventListener('click', function () {
+          var group = ornamentGroups[chip.getAttribute('data-orn')];
+          if (!group) return;
+          group.visible = !group.visible;
+          chip.setAttribute('aria-pressed', String(group.visible));
+        });
       });
       btnSnow.addEventListener('click', function () {
         snowMesh.visible = !snowMesh.visible;
         btnSnow.setAttribute('aria-pressed', String(snowMesh.visible));
       });
       btnSpin.addEventListener('click', function () {
-        controls.autoRotate = !controls.autoRotate;
-        btnSpin.setAttribute('aria-pressed', String(controls.autoRotate));
+        treeSpin = !treeSpin;
+        btnSpin.setAttribute('aria-pressed', String(treeSpin));
       });
       btnReset.addEventListener('click', function () {
         homeView();
         controls.target.set(0, 3.55, 0);
         controls.update();
       });
-      /* pause auto-rotation while the user is dragging, resume after */
-      var resumeTimer = null;
-      controls.addEventListener('start', function () {
-        if (resumeTimer) clearTimeout(resumeTimer);
-        controls.autoRotate = false;
-      });
-      controls.addEventListener('end', function () {
-        if (btnSpin.getAttribute('aria-pressed') === 'true') {
-          resumeTimer = setTimeout(function () { controls.autoRotate = true; }, 2500);
-        }
-      });
 
       /* ---------------- main loop ---------------- */
-      var startMs = performance.now(), lastMs = startMs;
+      var startMs = performance.now(), lastMs = startMs, frameNo = 0;
       var errorShown = false;
       function animate() {
         requestAnimationFrame(animate);
@@ -943,19 +1714,43 @@
           controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.6, 7.2);
           controls.target.z = THREE.MathUtils.clamp(controls.target.z, -4, 4);
           controls.update();
+          if (treeSpin && !reducedMotion) treeGroup.rotation.y += dt * 0.32;
           if (!reducedMotion) {
             starGroup.rotation.y = t * 0.38;
             starGroup.position.y = 7.42 + Math.sin(t * 1.4) * 0.035;
           }
+          updateTrain(dt);
           updateLights(t);
           if (snowMesh.visible) updateSnow(t, dt);
-          if (scene.userData.starMat) scene.userData.starMat.uniforms.uTime.value = t;
+          if ((frameNo++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
           renderer.render(scene, camera);
         } catch (err) {
           if (!errorShown) { errorShown = true; showError(err.message || String(err)); }
         }
       }
-      scene.traverse(function (o) { if (o.isInstancedMesh) o.frustumCulled = false; });
+      scene.traverse(function (o) {
+        if (o.isInstancedMesh) o.frustumCulled = false;
+        /* tiny ornament parts casting shadows cost more than they show */
+        if (o.isMesh && !o.isInstancedMesh && o.castShadow && o.geometry) {
+          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          var bs = o.geometry.boundingSphere;
+          var scale = Math.max(o.scale.x, o.scale.y, o.scale.z);
+          if (bs && bs.radius * scale < 0.34) o.castShadow = false;
+          if (o.material && o.material.transparent) o.castShadow = false;
+        }
+      });
+      if (softwareGL) {
+        /* Software rasterizers only (no real display pixels, same exception
+           as the DPR cap): drop shadows / two point lights / LED halos and
+           thin the branch instances so the page stays usable. Real GPUs
+           render everything at native resolution. */
+        renderer.shadowMap.enabled = false;
+        pendantLight.visible = false;
+        starLight.visible = false;
+        scene.traverse(function (o) {
+          if (o.isInstancedMesh && o.count > 1000) o.count = 1300;
+        });
+      }
       updateLights(0);
       updateSnow(0, 0);
       animate();
