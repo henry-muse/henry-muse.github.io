@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.22</title>
+<title>gdconv 更新紀錄 v3.23</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,16 +29,16 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.22）。</p>
+  <p class="sub">只顯示最新一次更新（v3.23）。</p>
 
   <div class="card">
-    <h2>v3.22 更新內容</h2>
+    <h2>v3.23 更新內容</h2>
     <ul>
-      <li>修復 Garou Densetsu Special（Mapper 4，8 面）打完一版／長播 attract 後畫面變黑：後段轉場有一個非標準地址嘅 IRQ latch 寫入未處理，博士換錯 bank 而炒機；而家會正確處理。模擬器證明 attract 20000 幀循環正常、玩法 12000 幀過到轉場；226 隻 Mapper 4 遊戲回歸測試輸出完全不變。真機待 Benny 測試。</li>
-      <li>其他 mapper 轉換冇改，舊碟唔使重新轉；之前用 v3.21 或更舊版轉嘅 Garou Densetsu Special 碟要重新轉。</li>
-      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531（Garou Densetsu Special 唔喺授權清單，數字不變）。</li>
+      <li>修正網頁模擬器顯示：外圍 8px 係電視 overscan 範圍，真電視唔會顯示，而家會 clip 做黑邊，同真電視／jsnes 一致。之前 Empire Strikes Back 向下跳入洞穴時頂／底／左邊露出嘅花紋，其實係遊戲留喺 overscan 嘅串流垃圾，唔係轉換資料錯；修正後畫面乾淨（模擬器證明）。</li>
+      <li>轉換核心冇改，舊碟唔使重新轉。emu 同步更新 v1.7、1side 同步更新。</li>
+      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531（數字不變）。</li>
     </ul>
-    <p class="note">真機待 Benny 測試；寫法唔規律、證明唔到安全嘅遊戲會照舊拒絕，唔會亂估。</p>
+    <p class="note">寫法唔規律、證明唔到安全嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>
 </div>
 <footer class="brand">VintageGadgetHK</footer>

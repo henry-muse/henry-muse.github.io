@@ -549,7 +549,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.22">· v3.22</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.23">· v3.23</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -11726,7 +11726,7 @@ var GD = (function () {
     });
     return Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.22",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.23",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
@@ -11768,7 +11768,7 @@ var GD = (function () {
      (collection feedback_1side shared with 1side, distinguished by the
      site field). Loaded lazily on click; failure falls back to
      download zip + email (subject gdconvbugreport). Never uploads ROM. */
-  var FB_SITE = "gdconv", FB_VERSION = "v3.22";
+  var FB_SITE = "gdconv", FB_VERSION = "v3.23";
   var fbChoice = "", fbSubmitted = false, fbBusy = false, fbBugUrl = null;
   function sha256HexFb(bytes) {
     if (!(window.crypto && crypto.subtle && crypto.subtle.digest)) return Promise.resolve("");

@@ -1301,6 +1301,14 @@ static void convertFrame() {
   auto *ppu = PPU::PPU[0];
   for (int y = 0; y < 240; y++) {
     for (int x = 0; x < 256; x++) {
+      // TV overscan: outer 8 pixels are not shown on a real TV (games
+      // leave scroll-streaming garbage there, e.g. Empire Strikes Back
+      // cave). Clip to black like jsnes clipToTvSize / a CRT.
+      if (y < 8 || y >= 232 || x < 8 || x >= 248) {
+        uint8_t* dst = &rgba[(y * 256 + x) * 4];
+        dst[0] = dst[1] = dst[2] = 0; dst[3] = 255;
+        continue;
+      }
       unsigned short v = ppu->DrawArray[y * 341 + (x + 16)];
       int idx = v & 0x3F;
       int emphasis = (v >> 6) & 7;
