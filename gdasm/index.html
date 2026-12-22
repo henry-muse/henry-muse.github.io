@@ -37,6 +37,10 @@ small{color:#aaa}
 <tr><td>numeric absolute operand（shift 即斷）</td><td>5,411</td><td>1,487</td><td>2,240</td></tr></table>
 <p>Bank 本身滿晒：fixed bank 插入 3 bytes 即 overflow。約 3/4 寫入 site 嘅值係 runtime 計出嚟，逐 site 要做 state 證明——即係人手重做 recogniser 嘅工作。</p>
 
+<h2>Astro Fang 實測（2026-12-22 夜）</h2>
+<p>最麻煩嗰隻 Astro Fang: Super Machine (J) 都試咗：da65 0.033s、重組 0.130s，94,232 行 asm，13/16 banks 重組 byte-identical，84.8% 分唔到 data 定 code。IRQ handler 喺 fixed ROM 可原地 patch，係少有好消息。</p>
+<p>Inline profile 實驗（emulator，未入 gdconv）：split 由 130/196 改進到 131/195（原版 Mesen 132/193），路邊樹顏色回復，HUD 仍遲約 2 行。未完全修好，真機未驗。</p>
+<p>自己試：<a href="../astro-test/" style="color:#8ef">astro-test 測試頁</a>（Timing/Cache/IRQ-drift 控件）</p>
 <h2>結論</h2>
 <div class="verdict">
 <p>Asm 路線理論上限高：inline Doctor writes 可以消除 trainer overhead，修到 trainer 修唔到嘅花畫面。但成本估計 2–6 星期/隻（齋睇 listing 都要 82–176 小時）；1,700 隻 gdconv 機器時間約 4.3 分鐘，asm 就算 1 日/隻都 4.7 人年。</p>
