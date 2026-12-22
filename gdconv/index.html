@@ -549,7 +549,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.24">· v3.24</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.25">· v3.25</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -10191,6 +10191,32 @@ var GD = (function () {
     var prg = bytes.subarray(offset, offset + prgSize);
     var chrAvail = Math.max(0, Math.min(chrSize, bytes.length - offset - prgSize));
     var chr = bytes.subarray(offset + prgSize, offset + prgSize + chrAvail);
+    /* Doubled-dump trim (2026-12-22): some old dumps declare doubled
+       PRG/CHR sizes in the header. Only trim when declared shape exceeds
+       every supported shape AND duplicate halves byte-identical, so a
+       currently-convertible ROM can never change. */
+    var doubledTrim = null;
+    if ((prgSize > 524288 || chrSize > 262144 ||
+         prgSize + chrSize > 786432) && chrAvail === chrSize &&
+        prgSize % 32768 === 0 && chrSize % 16384 === 0) {
+      var halvesEq = function (a) {
+        if (!a.length || a.length % 2) return false;
+        var half = a.length / 2;
+        for (var i = 0; i < half; i++) if (a[i] !== a[i + half]) return false;
+        return true;
+      };
+      var bodyAll = bytes.subarray(offset, offset + prgSize + chrSize);
+      if (halvesEq(bodyAll)) {
+        prg = bodyAll.subarray(0, prgSize / 2);
+        chr = bodyAll.subarray(prgSize / 2, prgSize / 2 + chrSize / 2);
+        doubledTrim = "concat";
+      } else if (halvesEq(prg) && (chrSize === 0 || halvesEq(chr))) {
+        prg = prg.subarray(0, prgSize / 2);
+        chr = chr.subarray(0, chrSize / 2);
+        doubledTrim = "each";
+      }
+      if (doubledTrim) { prgSize /= 2; chrSize /= 2; chrAvail = chrSize; }
+    }
     return {
       mapper: ((flags7 & 0xF0) | (flags6 >> 4)) + (nes2 ? ((bytes[8] & 0x0F) << 8) : 0),
       prgKB: prgSize / 1024,
@@ -10198,6 +10224,7 @@ var GD = (function () {
       prg: prg,
       chr: chr,
       chrTruncated: chrAvail < chrSize,
+      doubledTrim: doubledTrim,
       mirroring: (flags6 & 0x01) ? "vertical" : "horizontal",
       fourScreen: (flags6 & 0x08) !== 0,
       battery: (flags6 & 0x02) !== 0,
@@ -12162,7 +12189,7 @@ var GD = (function () {
     });
     return Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.24",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.25",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
@@ -12204,7 +12231,7 @@ var GD = (function () {
      (collection feedback_1side shared with 1side, distinguished by the
      site field). Loaded lazily on click; failure falls back to
      download zip + email (subject gdconvbugreport). Never uploads ROM. */
-  var FB_SITE = "gdconv", FB_VERSION = "v3.24";
+  var FB_SITE = "gdconv", FB_VERSION = "v3.25";
   var fbChoice = "", fbSubmitted = false, fbBusy = false, fbBugUrl = null;
   function sha256HexFb(bytes) {
     if (!(window.crypto && crypto.subtle && crypto.subtle.digest)) return Promise.resolve("");

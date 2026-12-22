@@ -102,7 +102,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <main>
 <p class="credit">VintageGadgetHK</p>
 <h1>轉換器公測版</h1>
-<p class="version">版本 202612221329</p>
+<p class="version">版本 202612221550</p>
 <p class="lede">呢個係公測版，淨係轉到<strong>一面碟</strong>嘅 .nes 檔案。放一個檔案入嚟，就會即刻出碟檔，兼自動預覽（可以玩，有聲）。已經有 .A 碟檔嘅，可以直接拖入嚟試玩同反映意見。遊戲檔案只會喺你部機處理，唔會上傳。只有你撳「直接提交」反映意見，先會上傳意見資料同診斷 zip（唔包 ROM）。</p>
 <nav class="tabs" role="tablist" aria-label="轉換或者支援清單">
 <button type="button" id="convertTab" role="tab" aria-selected="true">轉換</button>
@@ -187,7 +187,7 @@ footer{margin-top:36px;color:#666;font-size:13px;line-height:1.8}
 <p class="note" id="listEmpty" hidden>搵唔到，試下改搜尋字眼。</p>
 </section>
 <footer>
-© 2026 VintageGadgetHK。版本 202612221329。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
+© 2026 VintageGadgetHK。版本 202612221550。保留一切權利。<strong>禁止未經許可公開轉載。</strong><br>
 轉換核心來自 gdconv v3.20。預覽核心改編自 NintendulatorNRS（Quietust 原作、NewRisingSun 維護），GPL v2 授權；對應源碼見 gdconv/tester-source/。
 </footer>
 </main>
@@ -251,6 +251,32 @@ var GD = (function () {
     var prg = bytes.subarray(offset, offset + prgSize);
     var chrAvail = Math.max(0, Math.min(chrSize, bytes.length - offset - prgSize));
     var chr = bytes.subarray(offset + prgSize, offset + prgSize + chrAvail);
+    /* Doubled-dump trim (2026-12-22): some old dumps declare doubled
+       PRG/CHR sizes in the header. Only trim when declared shape exceeds
+       every supported shape AND duplicate halves byte-identical, so a
+       currently-convertible ROM can never change. */
+    var doubledTrim = null;
+    if ((prgSize > 524288 || chrSize > 262144 ||
+         prgSize + chrSize > 786432) && chrAvail === chrSize &&
+        prgSize % 32768 === 0 && chrSize % 16384 === 0) {
+      var halvesEq = function (a) {
+        if (!a.length || a.length % 2) return false;
+        var half = a.length / 2;
+        for (var i = 0; i < half; i++) if (a[i] !== a[i + half]) return false;
+        return true;
+      };
+      var bodyAll = bytes.subarray(offset, offset + prgSize + chrSize);
+      if (halvesEq(bodyAll)) {
+        prg = bodyAll.subarray(0, prgSize / 2);
+        chr = bodyAll.subarray(prgSize / 2, prgSize / 2 + chrSize / 2);
+        doubledTrim = "concat";
+      } else if (halvesEq(prg) && (chrSize === 0 || halvesEq(chr))) {
+        prg = prg.subarray(0, prgSize / 2);
+        chr = chr.subarray(0, chrSize / 2);
+        doubledTrim = "each";
+      }
+      if (doubledTrim) { prgSize /= 2; chrSize /= 2; chrAvail = chrSize; }
+    }
     return {
       mapper: ((flags7 & 0xF0) | (flags6 >> 4)) + (nes2 ? ((bytes[8] & 0x0F) << 8) : 0),
       prgKB: prgSize / 1024,
@@ -258,6 +284,7 @@ var GD = (function () {
       prg: prg,
       chr: chr,
       chrTruncated: chrAvail < chrSize,
+      doubledTrim: doubledTrim,
       mirroring: (flags6 & 0x01) ? "vertical" : "horizontal",
       fourScreen: (flags6 & 0x08) !== 0,
       battery: (flags6 & 0x02) !== 0,
@@ -1187,7 +1214,7 @@ var createGD=(()=>{var _scriptName=globalThis.document?.currentScript?.src;retur
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id);};
-var PAGE_VERSION="202612221329";
+var PAGE_VERSION="202612221550";
 function log(msg){try{var el=$("log");el.textContent=(el.textContent?el.textContent+"\n":"")+msg;}catch(e){}}
 function baseNameOf(name){return String(name||"game").replace(/\.[^.]+$/,"").replace(/[\\/:*?"<>|]/g,"_")||"game";}
 /* Pure decision/conversion, exposed for testing. Returns one side or a plain refusal. */

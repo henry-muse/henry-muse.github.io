@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.24</title>
+<title>gdconv 更新紀錄 v3.25</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,17 +29,19 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.24）。</p>
+  <p class="sub">只顯示最新一次更新（v3.25）。</p>
 
   <div class="card">
-    <h2>v3.24 更新內容</h2>
+    <h2>v3.25 更新內容</h2>
     <ul>
-      <li>修復 Klax (J) 爛圖＋黑屏：呢隻 game 嘅 raster IRQ 處理好密集，trainer 插隊拖遲咗成串時序，畫面就花。v3.24 針對呢類寫法（密集 IRQ＋table-pair）用零延遲 inline 寫法同專用 IRQ 時序，模擬器證明 title／選關／gameplay 乾淨、冇黑屏；真機待 Benny 測試。Klax 舊碟要重新轉。</li>
-      <li>呢個修法有嚴格 gate：只有同時有齊兩種寫法嘅 game 先會用，其他 game 嘅轉換輸出同 v3.23 逐 byte 相同（226 隻 mapper 4 regression 全數相同），舊碟唔使重新轉。</li>
-      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531（數字不變，Klax 備註已更新）。</li>
+      <li>支援 header 宣告雙倍 size 嘅舊 dump：檢查到檔案兩半完全相同，先至自動 trim 返正常 size 再轉；兩半唔同就照舊拒絕，唔會亂估。</li>
+      <li>呢個 trim 只會喺宣告 size 超出所有支援形狀（本身轉唔到）嘅檔案生效，而家轉到嘅 game 輸出逐 byte 不變（343 隻 regression 零改動），舊碟唔使重新轉。</li>
+      <li>1side 同步更新（版本 202612221550）。</li>
+      <li>支援清單重新產生：已驗證 16／可行・測試 1182／不支援 531（數字不變）。</li>
     </ul>
     <p class="note">寫法唔規律、證明唔到安全嘅遊戲會照舊拒絕，唔會亂估。</p>
   </div>
+</div>
 </div>
 <footer class="brand">VintageGadgetHK</footer>
 <script>
