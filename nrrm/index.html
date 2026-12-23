@@ -4960,6 +4960,12 @@ function tick(){G.frame++;AudioSys.tick();if(popupT>0)popupT--;
   let pSpeed=G.fuel<=0?Math.max(0.75*CELL/24,(player.speed||sp.player)*0.995)
                        :lerp(player.speed||0,sp.player,0.12);
   moveCar(player,pSpeed,playerChoose);placeSmoke();
+  /* Original smoke lives only in tile VRAM: scroll redraw overwrites
+     it once off-screen (~156px in original 24px cells = 6.5 cells),
+     gone on return. No timer, no count cap. */
+  {let dirty=false;for(const k of [...G.smoke.keys()]){const sx=k%MW,sy=(k/MW)|0;
+    if(Math.abs(sx*CELL-player.x)>6.5*CELL||Math.abs(sy*CELL-player.y)>6.5*CELL){
+      G.smoke.delete(k);dirty=true;}}if(dirty)syncSmoke();}
   const pcx=cellOf(player.x),pcy=cellOf(player.y);
   for(const f of G.flags)if(f.alive&&f.x===pcx&&f.y===pcy){collectFlag(f);if(G.state!=='play')return;}
   for(const[rx,ry]of G.rocks)if(rx===pcx&&ry===pcy&&
