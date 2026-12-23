@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>gdconv 更新紀錄 v3.27</title>
+<title>gdconv 更新紀錄 v3.28</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -29,14 +29,14 @@ ul{margin:0;padding-left:20px;line-height:1.75;font-size:15px}
 <div class="vignette" aria-hidden="true"></div>
 <div class="wrap">
   <h1>gdconv 更新紀錄</h1>
-  <p class="sub">只顯示最新一次更新（v3.27）。</p>
+  <p class="sub">只顯示最新一次更新（v3.28）。</p>
 
   <div class="card">
-    <h2>v3.27 更新內容</h2>
+    <h2>v3.28 更新內容</h2>
     <ul>
-      <li>Mapper 1 CHR RAM 遊戲而家可以轉，包括 PRG 256K／512K outer-bank（SUROM）版本：Zelda、Metroid、Kid Icarus、Dragon Quest IV、Final Fantasy、Mega Man 2 等已喺 emulator 驗證畫面；真機仲待 Benny 師兄測試。</li>
-      <li>CHR RAM 遊戲唔使 CHR 碟面，遊戲自己上載圖案；battery 存檔只會保留到斷電為止，斷電就會冇。</li>
-      <li>原有 Mapper 1 CHR ROM 遊戲輸出逐 byte 不變（431 隻 regression 零改動），舊碟唔使重新轉。寫法唔規律、證明唔到安全嘅遊戲會照舊拒絕，唔會亂估。</li>
+      <li>修復忍者らホイ!（Ninjara Hoi!）真機黑屏：v3.27 嗰版 trainer 將狀態放喺博士 cache，真機讀唔返就開機黑屏（emulator 當 cache 係 RAM，所以一直正常）。而家狀態改放證明冇遊戲寫入嘅 WRAM 位置，emulator 畫面同歷史轉換版逐格相同；真機仲待 Benny 師兄再試。</li>
+      <li>同一類寫法嘅遊戲（Hillsfar、Heraklesの栄光 II、Deep Dungeon IV、Maniac Mansion 歐版等）trainer 改用無狀態寫法，完全唔使存狀態，唔再掂博士 cache。呢幾隻嘅舊碟要重新轉。</li>
+      <li>其他遊戲輸出逐 byte 不變（mapper 1 研究包 651 隻 regression：只有上述一類 10 隻輸出改變，其餘相同，5 隻壞檔兩版一樣拒絕）。證明唔到安全位置嘅同類遊戲會拒絕，唔會亂估。</li>
       <li>支援清單重新產生：已驗證 16／可行・測試 1428／不支援 285。</li>
     </ul>
     <p class="note">寫法唔規律、證明唔到安全嘅遊戲會照舊拒絕，唔會亂估。</p>

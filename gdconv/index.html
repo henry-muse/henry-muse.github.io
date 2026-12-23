@@ -549,7 +549,7 @@
 
   <footer>
     gdconv · MUSE<br />
-    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.27">· v3.27</span>
+    <button type="button" class="footer-link" id="creditsOpen" data-i18n="creditsBtn">鳴謝</button><button type="button" class="footer-link" id="disclaimerOpen">免責聲明 · Disclaimer</button><span aria-label="Version 3.28">· v3.28</span>
     <p class="footer-copyright">© 2026 VintageGadgetHK。gdconv 原創轉換程式、圖示、音樂及文字版權所有，保留一切權利；未經事先書面許可，不得作商業用途、轉售或以銷售為目的再分發。測試核心不在此聲明範圍內，繼續以 GPL v2 授權，源碼見 gdconv/tester-source/。<br />© 2026 VintageGadgetHK. The original gdconv converter code, icon, music and text are © 2026 VintageGadgetHK, all rights reserved. No commercial use, resale, or redistribution for sale without prior written permission. The tester core is not covered by this notice: it remains under GPL v2, with source in gdconv/tester-source/.</p>
   </footer>
 </main>
@@ -5915,7 +5915,9 @@ var GDMapper1 = (function () {
    * (mirroring + CHR 4K/8K), compact8k (CHR 8K proven, chr1=RTS),
    * compact8k-fixedmirror (mirroring constant proven, control=RTS).
    * Placement: live $7000, WRAM-hole relocation, or PRG-resident
-   * in a free run common to both fixed copies (cache shadows).
+   * in a free run common to both fixed copies (v3.28: zero-state
+   * trainer for 256k-full, proven WRAM shadows otherwise --
+   * device-cache shadows black-screened Ninjara on hardware).
    * PRG mode 3 must be proven at every control call site. */
   var SUROM_OPS = {
     "LDA #":0xA9, "LDA a":0xAD, "LDA ax":0xBD, "STA a":0x8D,
@@ -6054,6 +6056,43 @@ var GDMapper1 = (function () {
       e(" CLC"); e(" ADC #$01"); e(" STA $4406");
       e(" CLC"); e(" ADC #$01"); e(" STA $4407"); e(" RTS");
     }
+    return L.join("\n");
+  }
+
+  /* Zero-state trainer (v3.28, PRG-resident 256k-full only):
+   * outer bit is constant 0 and CHR RAM is identity, so no
+   * cross-entry state exists -- chr0/chr1/control(fixedmirror)
+   * are RTS and prg computes latches directly from the stack
+   * value. No cache shadows, no WRAM slot: several titles in
+   * this class (Herakles 2) write every WRAM page, so no slot
+   * could ever be proven. Fixed latch writes are same-bank,
+   * so the trainer never remaps its own execution window. */
+  function suromTrainerSrcZero(variant) {
+    var L = [];
+    function e(s) { L.push(s); }
+    if (variant === "compact8k-fixedmirror") e("control: RTS");
+    e("chr0: RTS");
+    e("chr1: RTS");
+    e("prg: PHP"); e(" PHA"); e(" TXA"); e(" PHA"); e(" TYA"); e(" PHA");
+    e(" TSX"); e(" LDA $0103,X"); e(" BMI restore");
+    e(" AND #$0F"); e(" AND #$__PRGMASK__");
+    e(" ASL A"); e(" ASL A"); e(" ASL A");
+    e(" STA $8000"); e(" ORA #$04"); e(" STA $A000");
+    e(" LDA #$__FIXED__"); e(" STA $C000"); e(" ORA #$04");
+    e(" STA $E000"); e(" JMP restore");
+    if (variant !== "compact8k-fixedmirror") {
+      /* control: mirroring from value bit0/1; bit7 reset leaves
+         $42FF mirroring as-is (no other writer in this model) */
+      e("control: PHP"); e(" PHA"); e(" TXA"); e(" PHA"); e(" TYA");
+      e(" PHA"); e(" TSX"); e(" LDA $0103,X"); e(" BMI restore");
+      e(" AND #$03"); e(" CMP #$02"); e(" BCC single");
+      e(" AND #$01"); e(" ASL A"); e(" ASL A"); e(" ASL A"); e(" ASL A");
+      e(" ORA #$20"); e(" STA $42FF"); e(" JMP restore");
+      e("single: AND #$01"); e(" ASL A"); e(" ASL A"); e(" ASL A");
+      e(" ASL A"); e(" ORA #$20"); e(" STA $42FE"); e(" JMP restore");
+    }
+    e("restore: PLA"); e(" TAY"); e(" PLA"); e(" TAX"); e(" PLA");
+    e(" PLP"); e(" RTS");
     return L.join("\n");
   }
 
@@ -6690,6 +6729,12 @@ var GDMapper1 = (function () {
         });
       return suromAssemble(src, org);
     }
+    function buildImageZero(org) {
+      var src = suromTrainerSrcZero(variant)
+        .replace(/__PRGMASK__/g, hex2(prgMask))
+        .replace(/__FIXED__/g, hex2(fixedLatch));
+      return suromAssemble(src, org);
+    }
     function holeFree(lo, hi) {
       for (var hi2 = 0; hi2 < wramRanges.length; hi2++) {
         if (wramRanges[hi2][0] <= hi && wramRanges[hi2][1] >= lo) return false;
@@ -6711,13 +6756,15 @@ var GDMapper1 = (function () {
       L.push(" LDX #$00");
       L.push("chrloop: TXA"); L.push(" STA $4400,X"); L.push(" INX");
       L.push(" CPX #$08"); L.push(" BNE chrloop");
-      L.push(" LDA #$" + hex2(0x0C | mirrorInit));
-      L.push(" STA $" + hex4(shadowBase));
-      L.push(" LDA #$00");
-      L.push(" STA $" + hex4(shadowBase + 1));
-      L.push(" STA $" + hex4(shadowBase + 2));
-      L.push(" STA $" + hex4(shadowBase + 3));
-      L.push(" STA $" + hex4(shadowBase + 4));
+      if (shadowBase !== null) {
+        L.push(" LDA #$" + hex2(0x0C | mirrorInit));
+        L.push(" STA $" + hex4(shadowBase));
+        L.push(" LDA #$00");
+        L.push(" STA $" + hex4(shadowBase + 1));
+        L.push(" STA $" + hex4(shadowBase + 2));
+        L.push(" STA $" + hex4(shadowBase + 3));
+        L.push(" STA $" + hex4(shadowBase + 4));
+      }
       /* mirroring */
       if (mirrorInit >= 2) {
         L.push(" LDA #$" + hex2(0x20 | ((mirrorInit & 1) << 4)));
@@ -6757,9 +6804,10 @@ var GDMapper1 = (function () {
     if (hdr.battery) warnings.push("battery-save-not-persistent");
     warnings.push("surom-prototype-unproven-on-hardware");
     /* Placement order: live $7000, PRG-resident free run
-       (historical DQ4/Ninjara shape; reloc hole proof is
-       incomplete against indirect WRAM stores - Ninjara
-       $7400 hole crashed), then WRAM-hole relocation. */
+       with WRAM shadows (v3.28; historical DQ4 shape --
+       historical Ninjara was WRAM reloc $6F00; reloc hole
+       proof is incomplete against indirect WRAM stores,
+       Ninjara $7400 hole crashed), then WRAM-hole reloc. */
     function tryPlacement() {
       var placement = null, trainerFile = null, entryAddr = null;
 
@@ -6778,11 +6826,101 @@ var GDMapper1 = (function () {
                       chr1: liveImg.labels.chr1, prg: liveImg.labels.prg };
         placement = { kind: "live", base: 0x7000, codeBytes: liveImg.code.length };
       }
-      /* 2. WRAM hole relocation */
-    /* 3. PRG-resident in common free run, cache shadows */
+      /* 2. PRG-resident in common free run.
+       v3.28: shadows must not live in device cache $45C0 --
+       Ninjara Hoi! black-screened on real 6M hardware while
+       every emulator (cache modelled as RAM) ran it fine;
+       cache read-back on hardware is unproven/likely absent.
+       256k-full fixedmirror/compact8k needs no state at all
+       (zero-state trainer). Outer/full shapes pick a 16-byte
+       WRAM slot no recognised write range touches and whose
+       page no boot-clear loop sweeps. No proven slot ->
+       refuse, no reloc fallthrough (false-hole class) and
+       no compact8k downgrade. */
     prgResident = null;
+    var prgBlockedNoShadow = false;
     if (!placement) {
-      var imgLen = buildImage(0xC000, 0x45C0).code.length;
+      var zeroState = shape === "256k-full" && variant !== "full";
+      var shadowSlot = 0;
+      if (!zeroState) {
+        /* boot-clear page scan: sequential STA $PP00,X/Y runs
+           and indirect-pointer clear setups in switchable
+           banks (fixed-bank code and its duplicated copies
+           are the recogniser's own evidence, skipped). */
+        var clearPages = {};
+        var isFixedBank = {};
+        fixedBanks.forEach(function (b) { isFixedBank[b] = true; });
+        for (var cb = 0; cb < nb; cb++) {
+          if (isFixedBank[cb]) continue;
+          var base = cb << 14, pages = {};
+          for (var co = 0; co + 2 < 0x4000; co++) {
+            var cop = prg[base + co];
+            if ((cop === 0x9D || cop === 0x99) &&
+                prg[base + co + 1] === 0 &&
+                prg[base + co + 2] >= 0x60 && prg[base + co + 2] < 0x80) {
+              pages[prg[base + co + 2]] = true;
+            }
+            if (cop === 0xA9 && prg[base + co + 1] >= 0x60 &&
+                prg[base + co + 1] < 0x80 &&
+                prg[base + co + 2] === 0x85) {
+              var zpHi = prg[base + co + 3], zpLo = zpHi - 1;
+              var dupFixed = fixedBanks.some(function (fb) {
+                var fo = (fb << 14) + co;
+                return prg[fo] === 0xA9 &&
+                       prg[fo + 1] === prg[base + co + 1] &&
+                       prg[fo + 2] === 0x85 && prg[fo + 3] === zpHi;
+              });
+              if (dupFixed) continue;
+              var hasInd = false, hasInc = false;
+              for (var cw = co; cw < Math.min(co + 64, 0x4000 - 1); cw++) {
+                if (prg[base + cw] === 0x91 &&
+                    prg[base + cw + 1] === zpLo) hasInd = true;
+                if (prg[base + cw] === 0xE6 &&
+                    prg[base + cw + 1] === zpHi) hasInc = true;
+              }
+              if (hasInd && hasInc) {
+                for (var cp = 0; cp < 8; cp++) {
+                  if (prg[base + co + 1] + cp < 0x80) {
+                    clearPages[prg[base + co + 1] + cp] = true;
+                  }
+                }
+              }
+            }
+          }
+          Object.keys(pages).forEach(function (pg) {
+            pg = +pg;
+            var runLen = 1;
+            while (pages[pg + runLen]) runLen++;
+            if (runLen >= 4) {
+              for (var rp = 0; rp < runLen; rp++) {
+                clearPages[pg + rp] = true;
+              }
+            }
+          });
+        }
+        var slotPages = [0x6F,0x6E,0x6D,0x6C,0x6B,0x6A,0x69,0x68,
+                         0x67,0x66,0x65,0x64,0x63,0x62,0x61,0x60,
+                         0x7F,0x7E,0x7D,0x7C,0x7B,0x7A,0x79,0x78,
+                         0x77,0x76,0x75,0x74,0x73,0x72];
+        for (var sp = 0; sp < slotPages.length && !shadowSlot; sp++) {
+          if (clearPages[slotPages[sp]]) continue;
+          var cand = (slotPages[sp] << 8) | 0xF0;
+          if (holeFree(cand, cand + 15)) shadowSlot = cand;
+        }
+        for (var sp2 = 0; sp2 < slotPages.length && !shadowSlot; sp2++) {
+          if (clearPages[slotPages[sp2]]) continue;
+          for (var so = 0; so < 0xF0 && !shadowSlot; so += 16) {
+            var cand2 = (slotPages[sp2] << 8) | so;
+            if (holeFree(cand2, cand2 + 15)) shadowSlot = cand2;
+          }
+        }
+      }
+      /* placement decision uses the old image length so the
+         smaller zero-state trainer does not pull titles out
+         of proven reloc/live placements (Defender of the
+         Crown class); it only replaces the shadow mechanism
+         where PRG-resident already won. */
+      var imgLen = buildImage(0xC000, shadowSlot || 0x6FF0).code.length;
       var bestRun = null;
       [0xFF, 0x00].forEach(function (val) {
         var run = 0, start = 0;
@@ -6799,24 +6937,30 @@ var GDMapper1 = (function () {
           } else run = 0;
         }
       });
-      if (bestRun) {
+      if (bestRun && !zeroState && !shadowSlot) {
+        prgBlockedNoShadow = true;
+      }
+      if (bestRun && (zeroState || shadowSlot)) {
         var org = 0xC000 + bestRun.boff;
-        var img3 = buildImage(org, 0x45C0);
+        var img3 = zeroState ? buildImageZero(org)
+                             : buildImage(org, shadowSlot);
         var stub3 = buildStub(
           { control: img3.labels.control, prg: img3.labels.prg,
             chr0: img3.labels.chr0, chr1: img3.labels.chr1 },
-          0x45C0, 0, 0);
+          zeroState ? null : shadowSlot, 0, 0);
         trainerFile = new Uint8Array(512);
         trainerFile.set(stub3.code, 0);
         entryAddr = { control: img3.labels.control, chr0: img3.labels.chr0,
                       chr1: img3.labels.chr1, prg: img3.labels.prg };
         placement = { kind: "prg-resident", base: org,
-                      codeBytes: img3.code.length, freeRun: bestRun.len };
+                      codeBytes: img3.code.length, freeRun: bestRun.len,
+                      shadowBase: zeroState ? null : shadowSlot };
         prgResident = { boff: bestRun.boff, code: img3.code };
-        warnings.push("cache-shadows-45c0");
+        warnings.push(zeroState ? "prg-resident-no-shadow"
+          : "wram-shadows-" + hex4(shadowSlot).toLowerCase());
       }
     }
-    if (!placement) {
+    if (!placement && !prgBlockedNoShadow) {
       var holeOrder = [0x6F00, 0x6E00, 0x6D00, 0x7F00, 0x7E00, 0x7D00,
                        0x7C00, 0x6800, 0x6400, 0x6000, 0x7400, 0x7800,
                        0x6900, 0x6A00, 0x6B00, 0x6C00, 0x7200, 0x7300,
@@ -6841,11 +6985,17 @@ var GDMapper1 = (function () {
         placement = { kind: "reloc", base: hole, codeBytes: img.code.length };
       }
     }
+      if (prgBlockedNoShadow) return { shadowRefuse: true };
       return placement ? { placement: placement,
         trainerFile: trainerFile, entryAddr: entryAddr,
         prgResident: prgResident } : null;
     }
     var placed = tryPlacement();
+    if (placed && placed.shadowRefuse) {
+      return refuse("prg-resident-no-wram-shadow",
+        "PRG-resident trainer needs WRAM shadows but no slot " +
+        "is proven untouched; cache shadows are not used");
+    }
     if (!placed && variant === "compact8k") {
       /* mirroring entry fits no proven placement; historical
          fixed-mirroring compact trainer may. Mirror from
@@ -6854,6 +7004,11 @@ var GDMapper1 = (function () {
       mirrorInit = hdr.mirroring === "vertical" ? 2 : 3;
       warnings.push("mirroring-constant-assumed");
       placed = tryPlacement();
+      if (placed && placed.shadowRefuse) {
+        return refuse("prg-resident-no-wram-shadow",
+          "PRG-resident trainer needs WRAM shadows but no slot " +
+          "is proven untouched; cache shadows are not used");
+      }
     }
     if (placed) {
       placement = placed.placement; trainerFile = placed.trainerFile;
@@ -14509,7 +14664,7 @@ var GD = (function () {
     });
     return Promise.all(regions.map(function (r) { return sha256Hex(r.bytes); })).then(function (hashes) {
       var manifest = {
-        format: "gdconv-memdump", version: 1, gdconv: "v3.27",
+        format: "gdconv-memdump", version: 1, gdconv: "v3.28",
         game: state.lastBaseName || "", sides: testerSideNames.slice(),
         frame: frame, pc: "0x" + pc.toString(16).toUpperCase().padStart(4, "0"),
         doctorMode: mode, header: headerText.trim(),
@@ -14551,7 +14706,7 @@ var GD = (function () {
      (collection feedback_1side shared with 1side, distinguished by the
      site field). Loaded lazily on click; failure falls back to
      download zip + email (subject gdconvbugreport). Never uploads ROM. */
-  var FB_SITE = "gdconv", FB_VERSION = "v3.27";
+  var FB_SITE = "gdconv", FB_VERSION = "v3.28";
   var fbChoice = "", fbSubmitted = false, fbBusy = false, fbBugUrl = null;
   function sha256HexFb(bytes) {
     if (!(window.crypto && crypto.subtle && crypto.subtle.digest)) return Promise.resolve("");
