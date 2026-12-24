@@ -3,12 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>博士模擬器 · emu v1.9</title>
+<title>博士模擬器 · emu v1.10</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:14px}
 h1{font-size:20px;margin:0 0 6px}.sub{color:#aaa;font-size:13px;line-height:1.6;margin:0 0 12px}
 .layout{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
-canvas{width:min(100%,640px);aspect-ratio:256/240;background:#000;image-rendering:pixelated;display:block;border:1px solid #333}
+#stage{width:min(100%,640px)}
+canvas{width:100%;aspect-ratio:256/240;background:#000;image-rendering:pixelated;display:block;border:1px solid #333}
+#stage:fullscreen{background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;width:100%}
+#stage:fullscreen canvas{width:min(100%,max(160px,calc((100vh - 228px)*256/240)))}
+#stage:fullscreen #joyZone{height:min(200px,34vh)}
+#stage:fullscreen #touchPad{width:min(100%,640px)}
 .side{min-width:220px;flex:1;max-width:340px}
 .side label{display:block;font-size:13px;color:#aaa;margin-bottom:6px}
 #remark{width:100%;background:#000;color:#eee;border:1px solid #444;border-radius:8px;padding:9px;font-size:14px}
@@ -20,7 +25,7 @@ select{background:#222;color:#eee;border:1px solid #444;border-radius:8px;paddin
 .pad{display:flex;gap:8px;flex-wrap:wrap}.pad button{padding:12px 14px;touch-action:none;user-select:none;-webkit-user-select:none}
 /* Floating mushroom joystick (New Rally-X style): touch anywhere in
    the zone, that point becomes the base centre; drag to steer. */
-#touchPad{display:flex;gap:10px;align-items:stretch;max-width:640px;margin:10px 0}
+#touchPad{display:flex;gap:10px;align-items:stretch;width:100%;margin:10px 0 0}
 #joyZone{flex:1;min-width:180px;height:200px;position:relative;border:1px dashed #333;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
 #joyZone .hint{position:absolute;left:10px;top:8px;color:#666;font-size:12px;pointer-events:none}
 #joyBase{position:absolute;width:156px;height:156px;border-radius:50%;background:rgba(13,20,32,.38);border:2px solid rgba(255,255,255,.5);box-shadow:inset 0 0 0 18px rgba(255,255,255,.06);transform:translate(-50%,-50%);pointer-events:none;opacity:.55}
@@ -39,40 +44,11 @@ input[type=file]{display:none}.hidden{display:none!important}
 </style>
 </head>
 <body>
-<h1>博士模擬器 <small>emu v1.9</small></h1>
+<h1>博士模擬器 <small>emu v1.10</small></h1>
 <p class="sub">可以跑 .nes（大部分 mapper，唔再限制）、博士磁碟面，同 FDS 磁碟。全部本地運行，唔上傳，唔儲存任何檔案。</p>
 <div class="layout">
+  <div id="stage">
   <canvas id="screen" width="256" height="240"></canvas>
-  <div class="side">
-    <label for="remark">備註</label>
-    <input id="remark" type="text" autocomplete="off" placeholder="">
-    <div class="bar">
-      <button id="dumpBtn" disabled>下載 RAM dump</button>
-    </div>
-    <p class="sub">Dump 係 zip（manifest + 各區 RAM bin），同 gdconv 一樣格式，可以直接寄返嚟分析。</p>
-  </div>
-</div>
-<div class="bar">
-  <label class="btn">揀 .nes<input type="file" id="nesFile" accept=".nes"></label>
-  <button id="pauseBtn" disabled>暫停</button>
-  <button id="resetBtn" disabled>Reset</button>
-  <button id="muteBtn">靜音：關</button>
-</div>
-<div class="bar">
-  <label class="btn">揀磁碟檔（可多個）<input type="file" id="diskFiles" multiple></label>
-  <select id="sideSel"><option value="-1">（未有碟）</option></select>
-</div>
-<div class="bar">
-  <button id="insertBtn" disabled>入碟</button>
-  <button id="ejectBtn" disabled>蚊碟</button>
-  <button id="prevBtn" disabled>◀ 換上一面</button>
-  <button id="nextBtn" disabled>換下一面 ▶</button>
-  <button id="hleBtn" disabled>直接載入全部碟面</button>
-</div>
-<div class="bar">
-  <label class="btn">揀 BIOS 檔<input type="file" id="biosFile"></label>
-  <button id="biosBoot" class="primary hidden">用 BIOS 開機</button>
-</div>
 <div id="touchPad">
   <div id="joyZone" aria-label="浮動 joystick">
     <span class="hint">撳住拖：邊度撳邊度係中心</span>
@@ -92,6 +68,38 @@ input[type=file]{display:none}.hidden{display:none!important}
       <button data-btn="4">Select</button><button data-btn="8">Start</button>
     </div>
   </div>
+</div>
+  </div>
+  <div class="side">
+    <label for="remark">備註</label>
+    <input id="remark" type="text" autocomplete="off" placeholder="">
+    <div class="bar">
+      <button id="dumpBtn" disabled>下載 RAM dump</button>
+    </div>
+    <p class="sub">Dump 係 zip（manifest + 各區 RAM bin），同 gdconv 一樣格式，可以直接寄返嚟分析。</p>
+  </div>
+</div>
+<div class="bar">
+  <label class="btn">揀 .nes<input type="file" id="nesFile" accept=".nes"></label>
+  <button id="pauseBtn" disabled>暫停</button>
+  <button id="resetBtn" disabled>Reset</button>
+  <button id="muteBtn">靜音：關</button>
+  <button id="fsBtn">全螢幕</button>
+</div>
+<div class="bar">
+  <label class="btn">揀磁碟檔（可多個）<input type="file" id="diskFiles" multiple></label>
+  <select id="sideSel"><option value="-1">（未有碟）</option></select>
+</div>
+<div class="bar">
+  <button id="insertBtn" disabled>入碟</button>
+  <button id="ejectBtn" disabled>蚊碟</button>
+  <button id="prevBtn" disabled>◀ 換上一面</button>
+  <button id="nextBtn" disabled>換下一面 ▶</button>
+  <button id="hleBtn" disabled>直接載入全部碟面</button>
+</div>
+<div class="bar">
+  <label class="btn">揀 BIOS 檔<input type="file" id="biosFile"></label>
+  <button id="biosBoot" class="primary hidden">用 BIOS 開機</button>
 </div>
 <p class="sub">Touch：左邊浮動 joystick（邊度撳邊度係中心，拖去邊就去邊，斜都得），右邊 A／B。鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select。換碟流程：BIOS 開機後逐面入碟（可以先蚊碟再入下一面，太早入會自動排隊）；跟 log 提示入齊就會開 game。</p>
 <div id="log">載入緊 core…</div>
@@ -439,7 +447,7 @@ $('dumpBtn').onclick=()=>{
       ['prg-8000-ffff.bin',mem.slice(0x8000,0x10000)],
       ['ppu-vram-0000-3fff.bin',nes.ppu.vramMem.slice(0,0x4000)],
     ];
-    manifest='emu v1.9 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
+    manifest='emu v1.10 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
     for(const [name,data] of regions){
       const bytes=Uint8Array.from(data);
       files.push({name,data:bytes});
@@ -454,7 +462,7 @@ $('dumpBtn').onclick=()=>{
     // Core dump is a text container with == name N bytes == sections;
     // split it into manifest + raw bins like gdconv.
     const s=new TextDecoder('latin1').decode(text);
-    manifest='emu v1.9 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
+    manifest='emu v1.10 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
       '\npc='+M._gd_pc().toString(16).padStart(4,'0')+'\n';
     let pos=0;
     while(true){
@@ -545,6 +553,21 @@ joyZone.addEventListener('pointercancel',joyEnd);
 joyZone.addEventListener('contextmenu',e=>e.preventDefault());
 joyGhost();
 addEventListener('resize',()=>{if(joyId===null)joyGhost();});
+
+// Fullscreen: stage = screen + touch controls together, so touch stays usable.
+$('fsBtn').onclick=()=>{
+  const stage=$('stage');
+  try{
+    if(document.fullscreenElement||document.webkitFullscreenElement){
+      (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+    }else if(stage.requestFullscreen){stage.requestFullscreen();}
+    else if(stage.webkitRequestFullscreen){stage.webkitRequestFullscreen();}
+    else{log('呢個瀏覽器唔支援全螢幕');}
+  }catch(err){log('全螢幕失敗：'+err.message);}
+};
+const fsSync=()=>{$('fsBtn').textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'退出全螢幕':'全螢幕';if(typeof joyId!=='undefined'&&joyId===null&&typeof joyGhost==='function')joyGhost();};
+document.addEventListener('fullscreenchange',fsSync);
+document.addEventListener('webkitfullscreenchange',fsSync);
 </script>
 </body>
 </html>
