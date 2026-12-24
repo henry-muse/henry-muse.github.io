@@ -1362,7 +1362,11 @@ static void patchBiosLogo() {
   static const int text[] = {0,1,2,3,4,5,6,7,5}; // VGHK-TEST
   static uint8_t bm[32][160];
   for (int y = 0; y < 32; y++) for (int x = 0; x < 160; x++) bm[y][x] = 3;
-  const int sx = 3, sy = 4, gap = 2, x0 = (160 - (9 * 5 * sx + 8 * gap)) / 2, y0 = 2;
+  // x0 is one pixel right of exact centre: at exact centre the bitmap
+  // dedupes to 62 tiles, one more than the 61 slots available, which
+  // left the final T's bottom cell unpatched (garbled).  Shifted, it
+  // dedupes to exactly 61.
+  const int sx = 3, sy = 4, gap = 2, x0 = (160 - (9 * 5 * sx + 8 * gap)) / 2 + 1, y0 = 2;
   for (int i = 0; i < 9; i++)
     for (int gy = 0; gy < 7; gy++)
       for (int gx = 0; gx < 5; gx++)
@@ -1375,8 +1379,12 @@ static void patchBiosLogo() {
               bm[y][x] = 2;
             }
   // Dedupe tiles; blank tiles reuse 0x24, the rest take 0x30..0x6C
-  // (61 tiles available, this bitmap needs exactly 61).
+  // (61 tiles available, this bitmap needs exactly 61).  Build the
+  // tile set and nametable first and only write into the BIOS once
+  // everything fits, so an over-budget bitmap can never leave a
+  // half-patched logo behind.
   static uint8_t tiles[61][16];
+  static uint8_t newNT[4][20];
   int nTiles = 0;
   for (int ty = 0; ty < 4; ty++)
     for (int tx = 0; tx < 20; tx++) {
@@ -1389,18 +1397,21 @@ static void patchBiosLogo() {
           if (v & 1) t[y] |= 0x80 >> x;
           if (v & 2) t[8 + y] |= 0x80 >> x;
         }
-      if (blank) { Doctor::bios[ntOff[ty] + tx] = 0x24; continue; }
+      if (blank) { newNT[ty][tx] = 0x24; continue; }
       int idx = -1;
       for (int i = 0; i < nTiles; i++)
         if (!memcmp(tiles[i], t, 16)) { idx = i; break; }
       if (idx < 0) {
-        if (nTiles >= 61) return; // cannot happen with the bitmap above
+        if (nTiles >= 61) return; // over budget: BIOS untouched
         idx = nTiles++;
         memcpy(tiles[idx], t, 16);
-        memcpy(&Doctor::bios[0x1735 + idx * 16], t, 16);
       }
-      Doctor::bios[ntOff[ty] + tx] = (uint8_t)(0x30 + idx);
+      newNT[ty][tx] = (uint8_t)(0x30 + idx);
     }
+  for (int i = 0; i < nTiles; i++)
+    memcpy(&Doctor::bios[0x1735 + i * 16], tiles[i], 16);
+  for (int ty = 0; ty < 4; ty++)
+    memcpy(&Doctor::bios[ntOff[ty]], newNT[ty], 20);
 }
 
 extern "C" {

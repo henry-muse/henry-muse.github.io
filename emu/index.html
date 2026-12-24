@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>博士模擬器 · emu v1.10</title>
+<title>博士模擬器 · emu v1.11</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:14px}
 h1{font-size:20px;margin:0 0 6px}.sub{color:#aaa;font-size:13px;line-height:1.6;margin:0 0 12px}
@@ -44,7 +44,7 @@ input[type=file]{display:none}.hidden{display:none!important}
 </style>
 </head>
 <body>
-<h1>博士模擬器 <small>emu v1.10</small></h1>
+<h1>博士模擬器 <small>emu v1.11</small></h1>
 <p class="sub">可以跑 .nes（大部分 mapper，唔再限制）、博士磁碟面，同 FDS 磁碟。全部本地運行，唔上傳，唔儲存任何檔案。</p>
 <div class="layout">
   <div id="stage">
@@ -104,7 +104,7 @@ input[type=file]{display:none}.hidden{display:none!important}
 <p class="sub">Touch：左邊浮動 joystick（邊度撳邊度係中心，拖去邊就去邊，斜都得），右邊 A／B。鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select。換碟流程：BIOS 開機後逐面入碟（可以先蚊碟再入下一面，太早入會自動排隊）；跟 log 提示入齊就會開 game。</p>
 <div id="log">載入緊 core…</div>
 <p class="sub">VintageGadgetHK · 博士／磁碟 core 改編自 NintendulatorNRS（Quietust／NewRisingSun），GPL v2，源碼見 <a href="source/gd_emu.cpp" style="color:#8ab4ff">source/</a> 同 ../gdconv/tester-source/。.nes 用 jsnes（Ben Firshman 等，Apache-2.0，見 LICENSE-jsnes）加 extra-mappers.js 補返其他 mapper；擴充音效（VRC6／VRC7／N163 等）未有聲。本站唔提供 BIOS、ROM 或磁碟檔案。</p>
-<script src="emu-core.js?v=1.7"></script>
+<script src="emu-core.js?v=1.11"></script>
 <script src="jsnes.min.js?v=1.6"></script>
 <script src="extra-mappers.js?v=1.6"></script>
 <script>
@@ -447,7 +447,7 @@ $('dumpBtn').onclick=()=>{
       ['prg-8000-ffff.bin',mem.slice(0x8000,0x10000)],
       ['ppu-vram-0000-3fff.bin',nes.ppu.vramMem.slice(0,0x4000)],
     ];
-    manifest='emu v1.10 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
+    manifest='emu v1.11 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
     for(const [name,data] of regions){
       const bytes=Uint8Array.from(data);
       files.push({name,data:bytes});
@@ -462,7 +462,7 @@ $('dumpBtn').onclick=()=>{
     // Core dump is a text container with == name N bytes == sections;
     // split it into manifest + raw bins like gdconv.
     const s=new TextDecoder('latin1').decode(text);
-    manifest='emu v1.10 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
+    manifest='emu v1.11 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
       '\npc='+M._gd_pc().toString(16).padStart(4,'0')+'\n';
     let pos=0;
     while(true){
