@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>博士模擬器 · emu v1.7</title>
+<title>博士模擬器 · emu v1.8</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:14px}
 h1{font-size:20px;margin:0 0 6px}.sub{color:#aaa;font-size:13px;line-height:1.6;margin:0 0 12px}
@@ -22,7 +22,7 @@ input[type=file]{display:none}.hidden{display:none!important}
 </style>
 </head>
 <body>
-<h1>博士模擬器 <small>emu v1.7</small></h1>
+<h1>博士模擬器 <small>emu v1.8</small></h1>
 <p class="sub">可以跑 .nes（大部分 mapper，唔再限制）、博士磁碟面，同 FDS 磁碟。全部本地運行，唔上傳，唔儲存任何檔案。</p>
 <div class="layout">
   <canvas id="screen" width="256" height="240"></canvas>
@@ -197,9 +197,17 @@ const nesBtnMap=[[1,0],[2,1],[4,2],[8,3],[16,4],[32,5],[64,6],[128,7]];
 function startLoop(){
   if(running)return;running=true;refreshBtns();
   const ctx=$('screen').getContext('2d');const img=ctx.createImageData(256,240);
-  function frame(){
+  let lastT=0,acc=0;
+  function frame(now){
     requestAnimationFrame(frame);
-    if(paused)return;
+    if(paused){lastT=now;acc=0;return;}
+    if(!lastT)lastT=now;
+    acc+=Math.min(now-lastT,100);lastT=now;
+    const frameMs=1000/60.0988;let n=0;
+    while(acc>=frameMs&&n<4){runOneFrame();acc-=frameMs;n++;}
+    if(n===4)acc=0;
+  }
+  function runOneFrame(){
     frameNo++;
     try{
       if(mode==='doctor'){
@@ -399,7 +407,7 @@ $('dumpBtn').onclick=()=>{
       ['prg-8000-ffff.bin',mem.slice(0x8000,0x10000)],
       ['ppu-vram-0000-3fff.bin',nes.ppu.vramMem.slice(0,0x4000)],
     ];
-    manifest='emu v1.7 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
+    manifest='emu v1.8 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
     for(const [name,data] of regions){
       const bytes=Uint8Array.from(data);
       files.push({name,data:bytes});
@@ -414,7 +422,7 @@ $('dumpBtn').onclick=()=>{
     // Core dump is a text container with == name N bytes == sections;
     // split it into manifest + raw bins like gdconv.
     const s=new TextDecoder('latin1').decode(text);
-    manifest='emu v1.7 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
+    manifest='emu v1.8 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
       '\npc='+M._gd_pc().toString(16).padStart(4,'0')+'\n';
     let pos=0;
     while(true){
