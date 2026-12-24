@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>博士模擬器 · emu v1.8</title>
+<title>博士模擬器 · emu v1.9</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;padding:14px}
 h1{font-size:20px;margin:0 0 6px}.sub{color:#aaa;font-size:13px;line-height:1.6;margin:0 0 12px}
@@ -17,12 +17,29 @@ button,label.btn{background:#222;color:#eee;border:1px solid #444;border-radius:
 button:disabled{opacity:.4}button.primary{background:#ffd60a;color:#111;border-color:#ffd60a;font-weight:700}
 select{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:9px;max-width:100%}
 #log{background:#000;border:1px solid #333;border-radius:8px;padding:10px;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto}
-.pad{display:flex;gap:8px;flex-wrap:wrap}.pad button{padding:12px 14px;touch-action:none;user-select:none}
+.pad{display:flex;gap:8px;flex-wrap:wrap}.pad button{padding:12px 14px;touch-action:none;user-select:none;-webkit-user-select:none}
+/* Floating mushroom joystick (New Rally-X style): touch anywhere in
+   the zone, that point becomes the base centre; drag to steer. */
+#touchPad{display:flex;gap:10px;align-items:stretch;max-width:640px;margin:10px 0}
+#joyZone{flex:1;min-width:180px;height:200px;position:relative;border:1px dashed #333;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#joyZone .hint{position:absolute;left:10px;top:8px;color:#666;font-size:12px;pointer-events:none}
+#joyBase{position:absolute;width:156px;height:156px;border-radius:50%;background:rgba(13,20,32,.38);border:2px solid rgba(255,255,255,.5);box-shadow:inset 0 0 0 18px rgba(255,255,255,.06);transform:translate(-50%,-50%);pointer-events:none;opacity:.55}
+#joyBase .tick{position:absolute;width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.65)}
+#joyKnob{position:absolute;width:80px;height:80px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
+ background:radial-gradient(circle at 36% 30%,#ff8a5c 0 34%,#eb5c38 55%,#c93a24 100%);
+ border:3px solid rgba(89,33,20,.9);box-shadow:0 6px 14px rgba(0,0,0,.5)}
+#joyKnob i{position:absolute;width:13px;height:13px;border-radius:50%;background:rgba(255,247,230,.95)}
+#abBtns{display:flex;flex-direction:column;gap:10px;justify-content:center}
+#abBtns .row{display:flex;gap:10px;align-items:center}
+.ab{width:82px;height:82px;border-radius:50%;font-size:26px;font-weight:700;touch-action:none;user-select:none;-webkit-user-select:none}
+.ab:active,.pad button:active{background:#ffd60a;color:#111}
+#selStart{display:flex;gap:8px;justify-content:center}
+#selStart button{padding:8px 12px;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none}
 input[type=file]{display:none}.hidden{display:none!important}
 </style>
 </head>
 <body>
-<h1>博士模擬器 <small>emu v1.8</small></h1>
+<h1>博士模擬器 <small>emu v1.9</small></h1>
 <p class="sub">可以跑 .nes（大部分 mapper，唔再限制）、博士磁碟面，同 FDS 磁碟。全部本地運行，唔上傳，唔儲存任何檔案。</p>
 <div class="layout">
   <canvas id="screen" width="256" height="240"></canvas>
@@ -56,13 +73,27 @@ input[type=file]{display:none}.hidden{display:none!important}
   <label class="btn">揀 BIOS 檔<input type="file" id="biosFile"></label>
   <button id="biosBoot" class="primary hidden">用 BIOS 開機</button>
 </div>
-<div class="bar pad" id="pad">
-  <button data-btn="16">↑</button><button data-btn="32">↓</button>
-  <button data-btn="64">←</button><button data-btn="128">→</button>
-  <button data-btn="2">B</button><button data-btn="1">A</button>
-  <button data-btn="4">Select</button><button data-btn="8">Start</button>
+<div id="touchPad">
+  <div id="joyZone" aria-label="浮動 joystick">
+    <span class="hint">撳住拖：邊度撳邊度係中心</span>
+    <div id="joyBase">
+      <span class="tick" style="left:73px;top:8px"></span>
+      <span class="tick" style="left:73px;bottom:8px"></span>
+      <span class="tick" style="left:8px;top:73px"></span>
+      <span class="tick" style="right:8px;top:73px"></span>
+    </div>
+    <div id="joyKnob"><i style="left:16px;top:22px"></i><i style="left:42px;top:14px"></i><i style="left:50px;top:42px"></i><i style="left:26px;top:50px"></i></div>
+  </div>
+  <div id="abBtns">
+    <div class="row pad" id="pad">
+      <button class="ab" data-btn="2">B</button><button class="ab" data-btn="1">A</button>
+    </div>
+    <div id="selStart" class="pad">
+      <button data-btn="4">Select</button><button data-btn="8">Start</button>
+    </div>
+  </div>
 </div>
-<p class="sub">鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select。換碟流程：BIOS 開機後逐面入碟（可以先蚊碟再入下一面，太早入會自動排隊）；跟 log 提示入齊就會開 game。</p>
+<p class="sub">Touch：左邊浮動 joystick（邊度撳邊度係中心，拖去邊就去邊，斜都得），右邊 A／B。鍵盤：方向鍵／WASD、X=A、Z=B、Enter=Start、Shift=Select。換碟流程：BIOS 開機後逐面入碟（可以先蚊碟再入下一面，太早入會自動排隊）；跟 log 提示入齊就會開 game。</p>
 <div id="log">載入緊 core…</div>
 <p class="sub">VintageGadgetHK · 博士／磁碟 core 改編自 NintendulatorNRS（Quietust／NewRisingSun），GPL v2，源碼見 <a href="source/gd_emu.cpp" style="color:#8ab4ff">source/</a> 同 ../gdconv/tester-source/。.nes 用 jsnes（Ben Firshman 等，Apache-2.0，見 LICENSE-jsnes）加 extra-mappers.js 補返其他 mapper；擴充音效（VRC6／VRC7／N163 等）未有聲。本站唔提供 BIOS、ROM 或磁碟檔案。</p>
 <script src="emu-core.js?v=1.7"></script>
@@ -72,7 +103,8 @@ input[type=file]{display:none}.hidden{display:none!important}
 const $=id=>document.getElementById(id);
 const logEl=$('log');let logLines=[];
 function log(m){logLines.push(m);if(logLines.length>30)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=1e9;}
-let M=null,running=false,paused=false,muted=false,buttons=0,sides=[],insertedIdx=-1;
+let M=null,running=false,paused=false,muted=false,buttons=0,keyBits=0,padBits=0,joyBits=0,sides=[],insertedIdx=-1;
+function syncButtons(){buttons=keyBits|padBits|joyBits;}
 let audioCtx=null,audioNext=0,audioHP=null,audioGain=null,dcPrev=0,dcOut=0;
 let audioPending=[],audioPendingLen=0,audioSources=[];
 let mode='none',lastStatus='',awaitingPrompt=false; // 'doctor' (WASM core) or 'nes' (jsnes)
@@ -407,7 +439,7 @@ $('dumpBtn').onclick=()=>{
       ['prg-8000-ffff.bin',mem.slice(0x8000,0x10000)],
       ['ppu-vram-0000-3fff.bin',nes.ppu.vramMem.slice(0,0x4000)],
     ];
-    manifest='emu v1.8 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
+    manifest='emu v1.9 memory dump\nmode=.nes\nfile='+nesName+'\nframe='+frameNo+'\n';
     for(const [name,data] of regions){
       const bytes=Uint8Array.from(data);
       files.push({name,data:bytes});
@@ -422,7 +454,7 @@ $('dumpBtn').onclick=()=>{
     // Core dump is a text container with == name N bytes == sections;
     // split it into manifest + raw bins like gdconv.
     const s=new TextDecoder('latin1').decode(text);
-    manifest='emu v1.8 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
+    manifest='emu v1.9 memory dump\nmode=doctor\nframe='+M._gd_frame_count()+
       '\npc='+M._gd_pc().toString(16).padStart(4,'0')+'\n';
     let pos=0;
     while(true){
@@ -446,15 +478,73 @@ $('dumpBtn').onclick=()=>{
 const keyMap={ArrowUp:16,ArrowDown:32,ArrowLeft:64,ArrowRight:128,KeyW:16,KeyS:32,KeyA:64,KeyD:128,KeyX:1,KeyZ:2,Enter:8,ShiftLeft:4,ShiftRight:4};
 addEventListener('keydown',e=>{
   if(e.target&&e.target.id==='remark')return;
-  const b=keyMap[e.code];if(b){buttons|=b;e.preventDefault();}
+  const b=keyMap[e.code];if(b){keyBits|=b;syncButtons();e.preventDefault();}
 });
-addEventListener('keyup',e=>{const b=keyMap[e.code];if(b){buttons&=~b;e.preventDefault();}});
-document.querySelectorAll('#pad button').forEach(btn=>{
+addEventListener('keyup',e=>{const b=keyMap[e.code];if(b){keyBits&=~b;syncButtons();e.preventDefault();}});
+addEventListener('blur',()=>{keyBits=0;padBits=0;joyBits=0;syncButtons();joyRelease();});
+document.querySelectorAll('.pad button').forEach(btn=>{
   const b=parseInt(btn.dataset.btn,10);
-  const on=e=>{buttons|=b;e.preventDefault();},off=e=>{buttons&=~b;e.preventDefault();};
+  const on=e=>{padBits|=b;syncButtons();e.preventDefault();},
+        off=e=>{padBits&=~b;syncButtons();e.preventDefault();};
   btn.addEventListener('pointerdown',on);btn.addEventListener('pointerup',off);
   btn.addEventListener('pointerleave',off);btn.addEventListener('pointercancel',off);
+  btn.addEventListener('contextmenu',e=>e.preventDefault());
 });
+/* Floating mushroom joystick, New Rally-X style: touch anywhere in
+   the zone and that point becomes the centre; drag steers (8-way,
+   diagonals included). Idle: faint ghost mushroom bottom-left. */
+function joyDirBits(dx,dy){
+  const DEAD=14;let bits=0;
+  if(Math.hypot(dx,dy)<DEAD)return 0;
+  // Axis counts when it is at least ~40% of the dominant axis, so
+  // diagonals are reachable but straight pushes stay straight.
+  if(Math.abs(dx)>=Math.abs(dy)*0.4)bits|=dx>0?128:64;
+  if(Math.abs(dy)>=Math.abs(dx)*0.4)bits|=dy>0?32:16;
+  return bits;
+}
+const joyZone=$('joyZone'),joyBase=$('joyBase'),joyKnob=$('joyKnob');
+let joyId=null,joyCx=0,joyCy=0;
+function joyPlace(cx,cy,kx,ky,active){
+  joyBase.style.left=cx+'px';joyBase.style.top=cy+'px';
+  joyKnob.style.left=kx+'px';joyKnob.style.top=ky+'px';
+  joyBase.style.opacity=active?'0.95':'0.55';
+  joyKnob.style.opacity=active?'1':'0.55';
+}
+function joyGhost(){
+  const r=joyZone.getBoundingClientRect();
+  const cx=Math.min(96,Math.max(48,r.width-48)),cy=Math.max(48,r.height-92);
+  joyPlace(cx,cy,cx,cy,false);
+}
+function joyMove(e){
+  const r=joyZone.getBoundingClientRect();
+  let dx=e.clientX-r.left-joyCx,dy=e.clientY-r.top-joyCy;
+  const TRAVEL=56,len=Math.hypot(dx,dy);
+  if(len>TRAVEL){dx*=TRAVEL/len;dy*=TRAVEL/len;}
+  joyPlace(joyCx,joyCy,joyCx+dx,joyCy+dy,true);
+  joyBits=joyDirBits(dx,dy);syncButtons();
+}
+function joyRelease(){
+  joyId=null;joyBits=0;syncButtons();joyGhost();
+}
+joyZone.addEventListener('pointerdown',e=>{
+  if(joyId!==null)return;
+  joyId=e.pointerId;
+  try{joyZone.setPointerCapture(joyId);}catch(err){}
+  const r=joyZone.getBoundingClientRect();
+  joyCx=e.clientX-r.left;joyCy=e.clientY-r.top;
+  joyPlace(joyCx,joyCy,joyCx,joyCy,true);
+  joyBits=0;syncButtons();
+  e.preventDefault();
+});
+joyZone.addEventListener('pointermove',e=>{
+  if(e.pointerId===joyId){joyMove(e);e.preventDefault();}
+});
+const joyEnd=e=>{if(e.pointerId===joyId){joyRelease();e.preventDefault();}};
+joyZone.addEventListener('pointerup',joyEnd);
+joyZone.addEventListener('pointercancel',joyEnd);
+joyZone.addEventListener('contextmenu',e=>e.preventDefault());
+joyGhost();
+addEventListener('resize',()=>{if(joyId===null)joyGhost();});
 </script>
 </body>
 </html>
